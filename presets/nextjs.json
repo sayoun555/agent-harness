@@ -18,12 +18,6 @@
     "skipPattern": "\\b(it|test|describe)\\.skip\\(|\\bx(it|describe)\\("
   },
   "review": {
-    "scopeGlobs": [
-      "src/*.ts",
-      "src/*.tsx",
-      "app/*.tsx",
-      "components/*.tsx"
-    ],
     "guidance": [
       "디자인 토큰만 쓴다. Tailwind 임의값(text-[#333] 등)은 디자인 시스템 우회다.",
       "디자인 시스템에 이미 있는 컴포넌트는 새로 만들지 말고 variant로 확장한다.",

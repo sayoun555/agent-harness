@@ -1,5 +1,5 @@
 {
-  "_about": "Java 21 / Spring Boot / Gradle. 스택 전용 판단 기준과 footgun 은 코어가 아니라 여기에 둔다.",
+  "_about": "Java 21 · Kotlin / Spring Boot / Gradle. testClasses 는 main · test 를 Java · Kotlin 모두 컴파일한다. 스택 전용 판단 기준과 footgun 은 코어가 아니라 여기에 둔다.",
   "source": {
     "extensions": [
       "java",
@@ -7,12 +7,12 @@
     ]
   },
   "build": {
-    "compileCommand": "./gradlew compileJava --console=plain -q",
+    "compileCommand": "./gradlew testClasses --console=plain -q",
     "testCommand": "./gradlew test --console=plain -q"
   },
   "rules": {
     "maxFileLines": 200,
-    "stubMarkerPattern": "(//|/\\*|\\*)[[:space:]]*(TODO|FIXME|XXX|HACK|stub|STUB|placeholder|미구현)|throw new UnsupportedOperationException|(^|[^A-Za-z0-9_.])TODO\\(|NotImplementedError|[Nn]ot[ _-]?[Ii]mplemented",
+    "stubMarkerPattern": "(//|/\\*|\\*)[[:space:]]*(TODO|FIXME|XXX|HACK|stub|STUB|placeholder|미구현)|throw (new )?UnsupportedOperationException|(^|[^A-Za-z0-9_.])TODO\\(|NotImplementedError|[Nn]ot[ _-]?[Ii]mplemented",
     "hardcodePatterns": [
       {
         "id": "hardcoded-url",
@@ -56,10 +56,6 @@
     "skipPattern": "@Disabled\\b"
   },
   "review": {
-    "scopeGlobs": [
-      "*/src/main/java/*.java",
-      "*/src/main/kotlin/*.kt"
-    ],
     "guidance": [],
     "footguns": [
       {

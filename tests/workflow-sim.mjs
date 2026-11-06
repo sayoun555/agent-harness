@@ -221,6 +221,7 @@ function makeWorkspaceProject() {
   const add = (id, desc, acceptance, extra) => run(`bash ${HARNESS} feature add --id ${id} --desc '${desc}' --acceptance '${acceptance}' ${extra} 2>/dev/null`)
   add('ui', '화면', 'test -f web/src/app/new.tsx', '--workspaces web')
   add('api', 'API', 'test -f server/src/Api.kt', '--workspaces server')
+  add('tweak', '선언 없이 웹을 고침', 'test -f web/src/app/tweak.tsx', '')
   run('git add -A && git commit -qm init')
   return dir
 }
@@ -232,6 +233,7 @@ try {
   const writes = {
     ui: () => writeFileSync(join(wsProject, 'web/src/app/new.tsx'), 'export const New = () => null\n'),
     api: () => writeFileSync(join(wsProject, 'server/src/Api.kt'), 'fun api() = 1\n'),
+    tweak: () => writeFileSync(join(wsProject, 'web/src/app/tweak.tsx'), 'export const Tweak = () => null\n'),
   }
   const run = await loadWorkflow({
     agent: async (prompt, opts = {}) => {
@@ -258,12 +260,13 @@ try {
   })
   const result = await run()
   assert.equal(result.stopReason, 'all-done')
-  assert.deepEqual(result.passing.sort(), ['api', 'ui'])
+  assert.deepEqual(result.passing.sort(), ['api', 'tweak', 'ui'])
   assert.match(reviewPrompts.ui, /\[런타임 확인 — 연결된 MCP\]/)
   assert.match(reviewPrompts.ui, /먼저 백그라운드로 띄운다: cd web && npm run dev/)
   assert.doesNotMatch(reviewPrompts.api, /런타임 확인/, 'server 기능에는 Playwright 지시를 붙이지 않는다')
   assert.equal(reviewerTypes.ui, undefined, 'MCP 로 화면을 볼 검증자는 기본 에이전트')
   assert.equal(reviewerTypes.api, 'agent-harness:harness-reviewer', '지시가 없는 검증자는 가벼운 전용 정의')
+  assert.match(reviewPrompts.tweak, /cd web && npm run dev/, '선언하지 않고 web 을 바꾼 기능도 web 의 MCP 지시를 받는다')
   console.log('✓ 워크스페이스: MCP 지시는 그 워크스페이스의 기능에만')
 } finally {
   rmSync(wsProject, { recursive: true, force: true })

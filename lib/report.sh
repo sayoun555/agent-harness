@@ -114,6 +114,7 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
         ( [ ($t[] | select(.event == "loop-end" and (.result == "stuck" or .result == "ledger-unreadable" or .result == "budget" or .result == "usage-limit"))
               | "- \(.ts) 루프가 멈춤(\(.result))" + (if (.reason // "") != "" then ": \(.reason | cell)" else "" end)),
             ($t[] | select(.event == "agents-fallback") | "- \(.ts) 전용 에이전트를 띄우지 못해 기본 에이전트로 돌았다(도구 제한이 빠진다): \(.reason | cell) → 플러그인 업데이트 · 재설치 `claude plugin update agent-harness@agent-harness`"),
+            ($t[] | select(.event == "audit" and .result == "tests-failed") | "- \(.ts) 루프 끝 전체 테스트 실패(\(.step)) — 어느 기능이 깨뜨렸는지는 모른다. 고친 뒤, 자주 깨지면 build.testCommandWhen 을 verify 로 둔다: \(.detail // "" | cell)"),
             ($t[] | select(.event == "preflight" and .result == "released-stale") | "- \(.ts) 끊긴 실행이 남긴 진행 중 표시를 풀었다: \(.features)"),
             ($t[] | select(.event == "loop-run" and .exitCode != 0) | "- \(.ts) 헤드리스 루프가 종료 코드 \(.exitCode) 로 끝남 (\(.log))") ]
           | if length == 0 then "없음." else .[] end ),

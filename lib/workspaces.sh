@@ -37,7 +37,9 @@ readonly JQ_WORKSPACE_ROWS='
   def trimdir: if type == "string" then sub("/+$"; "") else . end;
   def dir_problem:
     if type != "string" or (trimdir | . == "" or . == ".") then "dir 에 저장소 안의 폴더를 저장소 기준 상대 경로로 적는다"
+    elif test("[[:cntrl:]]") then "dir 에 제어 문자(줄바꿈 등)를 쓰지 않는다"
     elif startswith("/") or test("^[A-Za-z]:") then "dir 는 저장소 기준 상대 경로다 (/ 로 시작하지 않는다)"
+    elif startswith("-") then "dir 는 - 로 시작하지 않는다 (명령의 옵션으로 읽힌다)"
     elif test("(^|/)\\.\\.?(/|$)") or test("\\\\") or test("//") then "dir 에 . · .. · \\ · // 를 쓰지 않는다"
     else empty end;
   def project_wide:
@@ -265,13 +267,17 @@ touched_workspaces() {  # touched_workspaces <id>
   return 0
 }
 
-# 이 기능의 게이트 · 기준이 쓰는 설정 = 선언 ∪ 건드린 곳 (선언 순서, 그다음 설정 순서). 비면 루트(-) 하나.
+# 이 기능의 게이트 · 기준이 쓰는 설정 = 선언 ∪ 건드린 곳 (선언 순서, 그다음 설정 순서).
 #   선언했지만 아직 건드리지 않은 워크스페이스도 넣는다 — 서버 API 를 바꾼 기능은 웹이 여전히 컴파일돼야 끝난다.
+#   둘 다 비면(drift 로 다시 연 기능 · 이미 구현돼 있던 기능) 루트와 폴더가 있는 워크스페이스 전부다.
+#   루트 하나로 두면 모노레포는 루트 build 가 보통 비어 있어 컴파일 없이 통과한다.
 feature_workspaces() {  # feature_workspaces <id>
   has_workspaces || { echo "$ROOT_WORKSPACE"; return 0; }
-  local found
+  local found name
   found="$({ declared_workspaces "$1"; touched_workspaces "$1"; } | awk 'NF && !seen[$0]++')"
-  printf '%s\n' "${found:-$ROOT_WORKSPACE}"
+  if [[ -n "$found" ]]; then printf '%s\n' "$found"; return 0; fi
+  while IFS= read -r name; do workspace_dir_exists "$name" && echo "$name"; done < <(all_config_names)
+  return 0
 }
 
 FEATURE_WORKSPACES=("$ROOT_WORKSPACE")
@@ -302,7 +308,10 @@ set_feature_criteria_scope() {  # set_feature_criteria_scope <id> → FEATURE_WO
   set_criteria_scope "${FEATURE_WORKSPACES[@]}"
 }
 
-all_config_names() { echo "$ROOT_WORKSPACE"; printf '%s\n' ${WS_NAMES[@]+"${WS_NAMES[@]}"}; }
+all_config_names() {   # 루트(-) 그다음 워크스페이스. 워크스페이스가 없으면 - 하나(printf 에 인자가 없으면 빈 줄을 내서 따로 거른다)
+  echo "$ROOT_WORKSPACE"
+  [[ ${#WS_NAMES[@]} -eq 0 ]] || printf '%s\n' "${WS_NAMES[@]}"
+}
 
 scope_config_names() {  # → 범위의 설정 이름: 루트(-) 먼저, 그다음 워크스페이스(설정 순서)
   has_workspaces || { echo "$ROOT_WORKSPACE"; return 0; }

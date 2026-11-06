@@ -55,6 +55,10 @@ run_gates() {  # run_gates <id> → 0 이면 모두 통과
   run_step "$guard" || { fail_gate "테스트 약화"; return; }
   run_locked_step "$acceptance" || { fail_gate "acceptance"; return; }
   for workspace in "${FEATURE_WORKSPACES[@]}"; do
+    [[ "$(workspace_cfg "$workspace" '.build.testCommandWhen')" == "verify" ]] || continue
+    run_build_step "$workspace" testCommand "테스트" || return
+  done
+  for workspace in "${FEATURE_WORKSPACES[@]}"; do
     ( use_workspace "$workspace"; runtime_enabled ) || continue
     run_locked_step "bash \"$HARNESS_HOME/commands/run.sh\" $(printf '%q' "$id")$(runtime_workspace_flag "$workspace")" \
       || { fail_gate "$(step_label "실행 확인" "$workspace")"; return; }
@@ -63,6 +67,14 @@ run_gates() {  # run_gates <id> → 0 이면 모두 통과
 }
 
 runtime_workspace_flag() { [[ "$1" == "$ROOT_WORKSPACE" ]] || printf ' --workspace %q' "$1"; }   # runtime_workspace_flag <이름|->
+
+# 통과 결과. 워크스페이스 프로젝트면 게이트가 돈 워크스페이스(선언 ∪ 건드린 곳)도 싣는다 — 루프가 검증 지시(MCP)를 고른다.
+verify_pass_json() {  # verify_pass_json <id>
+  local json
+  json="$(result_json "$1" pass "모든 게이트 통과")"
+  has_workspaces || { printf '%s\n' "$json"; return 0; }
+  jq -c --argjson ws "$(printf '%s\n' "${FEATURE_WORKSPACES[@]}" | lines_to_json)" '. + {workspaces: $ws}' <<<"$json"
+}
 
 cmd_verify() {
   local id="${1:-}"; shift || true
@@ -77,7 +89,7 @@ cmd_verify() {
     set_feature_fields "$id" "$(jq -cn --arg c "$(change_fingerprint "$id")" \
       '{status: "verified", repeats: 0, lastFailure: "", lastFailureDetail: "", lastFailureFingerprint: "", verifiedChange: $c}')"
     trace_add verify "$(jq -cn --arg id "$id" '{feature: $id, result: "pass"}')"
-    emit "$json_mode" "$(result_json "$id" pass "모든 게이트 통과")" "✅ verify $id: 통과 → verified (다음: 독립 검증)"
+    emit "$json_mode" "$(verify_pass_json "$id")" "✅ verify $id: 통과 → verified (다음: 독립 검증)"
     set_criteria_scope "${FEATURE_WORKSPACES[@]}"
     [[ "$json_mode" -eq 0 ]] && criteria_change_notice "$id" >&2
     return 0
@@ -177,12 +189,33 @@ cmd_audit() {
     trace_add audit "$(jq -cn --arg id "$id" '{feature: $id, result: "regressed"}')"
     regressed+=("$id")
   done < <(jq -r '.features[] | select(.status == "passing") | .id' "$(features_file)")
+  local tests_failed=()
+  while IFS= read -r id; do [[ -n "$id" ]] && tests_failed+=("$id"); done < <(audit_full_tests)
 
-  local regressed_json='[]' drifted_json='[]' text=()
+  local regressed_json='[]' drifted_json='[]' tests_json='[]' text=()
   [[ ${#regressed[@]} -gt 0 ]] && { regressed_json="$(printf '%s\n' "${regressed[@]}" | lines_to_json)"; text+=("⛔ audit: 회귀 → pending 으로 되돌림: ${regressed[*]}"); }
   [[ ${#drifted[@]} -gt 0 ]] && { drifted_json="$(printf '%s\n' "${drifted[@]}" | lines_to_json)"; text+=("⛔ audit: 검증 후 변경 → pending 으로 되돌림: ${drifted[*]}"); }
+  [[ ${#tests_failed[@]} -gt 0 ]] && { tests_json="$(printf '%s\n' "${tests_failed[@]}" | lines_to_json)"; text+=("⛔ audit: 전체 테스트 실패: ${tests_failed[*]} — 어느 기능이 깨뜨렸는지는 모른다 (build.testCommandWhen 을 verify 로 두면 기능마다 잡힌다)"); }
   [[ ${#text[@]} -eq 0 ]] && text=("✅ audit: 회귀 없음")
-  emit "$(json_mode_of "$@")" "$(jq -cn --argjson r "$regressed_json" --argjson d "$drifted_json" '{regressed: $r, drifted: $d}')" \
+  emit "$(json_mode_of "$@")" "$(jq -cn --argjson r "$regressed_json" --argjson d "$drifted_json" --argjson t "$tests_json" \
+      '{regressed: $r, drifted: $d, testsFailed: $t}')" \
     "$(printf '%s\n' "${text[@]}")"
-  [[ ${#regressed[@]} -eq 0 && ${#drifted[@]} -eq 0 ]]
+  [[ ${#regressed[@]} -eq 0 && ${#drifted[@]} -eq 0 && ${#tests_failed[@]} -eq 0 ]]
+}
+
+# testCommandWhen 이 audit 인 설정(루트 · 폴더가 있는 워크스페이스)마다 전체 테스트를 한 번 돌린다. 실패한 단계 이름을 한 줄씩.
+#   acceptance 는 기능마다 자기 것만 확인한다. 어느 acceptance 도 덮지 않는 기존 테스트가 깨져도 여기서 드러난다.
+audit_full_tests() {
+  local name command
+  load_config
+  while IFS= read -r name; do
+    [[ "$(workspace_cfg "$name" '.build.testCommandWhen')" == "audit" ]] || continue
+    workspace_dir_exists "$name" || continue
+    command="$(workspace_build_command "$name" testCommand)"
+    [[ -z "$command" ]] && continue
+    run_locked_step "$command" && continue
+    trace_add audit "$(jq -cn --arg step "$(step_label "테스트" "$name")" --arg d "$(tail -n 20 <<<"$STEP_OUTPUT")" \
+      '{result: "tests-failed", step: $step, detail: $d}')"
+    step_label "테스트" "$name"
+  done < <(all_config_names)
 }

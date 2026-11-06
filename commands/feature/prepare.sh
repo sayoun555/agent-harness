@@ -159,7 +159,7 @@ check_format_ready() {
   has_workspaces || return 0
   for name in "${WS_NAMES[@]}"; do
     if ! workspace_dir_exists "$name"; then
-      PREFLIGHT_NOTES+=("워크스페이스 $(workspace_label "$name") 의 폴더가 아직 없다 — 포맷 검사를 건너뛴다. 이 워크스페이스를 선언한 기능은 컴파일에서 실패한다")
+      PREFLIGHT_NOTES+=("워크스페이스 $(workspace_label "$name") 의 폴더가 아직 없다 — 포맷 검사를 건너뛴다. 이 워크스페이스를 선언한 기능은 그 폴더의 빌드 명령이 있으면 게이트에서 실패한다")
       continue
     fi
     check="$(workspace_build_command "$name" formatCheckCommand)"
@@ -168,6 +168,20 @@ check_format_ready() {
     PREFLIGHT_PROBLEMS+=("워크스페이스 $name 의 포맷 검사가 루프 전부터 실패한다($check) — 포매터($(workspace_build_command "$name" formatCommand))를 한 번 돌려 반영하거나 그 워크스페이스의 build.formatCheckCommand 를 비운다"$'\n'"$STEP_OUTPUT")
   done
   return 0
+}
+
+# testGuard 패턴이 없는 워크스페이스는 테스트 약화 감시 밖이다. 단일 스택일 때 루트 패턴에 걸리던 테스트가
+#   워크스페이스로 옮기며 조용히 빠지지 않게 알린다. 테스트가 없는 폴더(docs 등)면 그대로 둬도 된다.
+note_unwatched_test_workspaces() {
+  has_workspaces || return 0
+  local name unwatched=()
+  for name in "${WS_NAMES[@]}"; do
+    workspace_dir_exists "$name" || continue
+    [[ -n "$( use_workspace "$name"; cfg '.testGuard.testCasePattern'; cfg '.testGuard.assertionPattern'; cfg '.testGuard.skipPattern' )" ]] \
+      || unwatched+=("$name")
+  done
+  [[ ${#unwatched[@]} -eq 0 ]] && return 0
+  PREFLIGHT_NOTES+=("테스트 약화를 감시하지 않는 워크스페이스: ${unwatched[*]} — 테스트가 있으면 그 워크스페이스의 overrides.testGuard 를 채운다")
 }
 
 # 판단 대기 질문이 나온 뒤 커밋이 쌓였으면 알린다 — 사람이 낡은 전제로 답하지 않게(현장 보고 H11)
@@ -189,6 +203,7 @@ cmd_preflight() {
   reopen_drifted_for_loop
   check_working_tree_ready
   check_format_ready
+  note_unwatched_test_workspaces
   note_stale_questions
   local figma_notice
   figma_notice="$(figma_mcp_notice)"

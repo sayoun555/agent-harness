@@ -185,9 +185,10 @@ function implementPrompt(feature, mode) {
 let runtimeHints = []
 
 // 워크스페이스 프로젝트면 MCP 마다 그것을 권한 설정(workspaces, 루트는 -)이 달려 온다.
-// 그 워크스페이스를 선언한 기능에만 지시를 붙인다. 태그가 없거나 루트가 권한 것은 모든 기능에 붙인다(워크스페이스가 없는 프로젝트는 지금처럼 전부).
+// 그 워크스페이스의 기능에만 지시를 붙인다 — 게이트가 돈 워크스페이스(선언 ∪ 건드린 곳, verify 결과)가 있으면 그것, 없으면 선언.
+// 태그가 없거나 루트가 권한 것은 모든 기능에 붙인다(워크스페이스가 없는 프로젝트는 지금처럼 전부).
 function hintsFor(feature) {
-  const declared = feature.workspaces || []
+  const declared = feature.gateWorkspaces || feature.workspaces || []
   return runtimeHints
     .filter((m) => !m.workspaces || m.workspaces.includes('-') || m.workspaces.some((w) => declared.includes(w)))
     .map((m) => m.reviewHint)
@@ -246,6 +247,7 @@ async function gateReviewRecord(feature, iteration) {
   if (!(gate && gate.result === 'pass') && !(await reached(feature, gate, 'verified'))) {
     return stopped(step, 'gate', gate)
   }
+  if (gate && Array.isArray(gate.workspaces)) feature.gateWorkspaces = gate.workspaces
 
   // 검증자가 응답하지 않으면 빈 대조표를 낸다. 하네스가 "빠진 항목" 으로 반려한다.
   const verdict = await spawn(reviewPrompt(feature), { label: `검증:${tag}`, phase: 'Loop', schema: VERDICT }, reviewerOf(feature))
@@ -422,6 +424,7 @@ return {
   pending: byStatus('pending').map((f) => f.id),
   waiting,                                            // 사람: 앞 기능(waitingFor)을 승인 · reset 하면 이어서 한다
   auditRegressions: audit && Array.isArray(audit.regressed) ? audit.regressed : [],
+  auditTestsFailed: audit && Array.isArray(audit.testsFailed) ? audit.testsFailed : [],   // 사람: 전체 테스트가 깨졌다 — 어느 기능인지는 모른다
   mcpSuggestions,                                     // 사람: 설치할지 결정 (하네스는 설치하지 않는다)
   report: report && report.path ? report.path : null, // 사람: 기능별 문제와 해결 · 시간 · 할 일
   steps,

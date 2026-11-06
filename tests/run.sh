@@ -524,6 +524,37 @@ test_feature_audit_detects_regression() {
   assert_eq "$(status_of sub)" "pending"
 }
 
+test_full_tests_run_at_audit_by_default() {
+  jq '.build.testCommand = "test ! -e .git/BROKEN || { echo 기존 테스트 깨짐; exit 1; }"' .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "전체 테스트"
+  add_feature sub "빼기" 'grep -q "sub" src/math.js'
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  touch .git/BROKEN
+  assert_exit 0 h feature verify sub "(기본은 게이트에서 전체 테스트를 돌리지 않는다)"
+  h feature review sub --approve >/dev/null 2>&1; h feature record sub >/dev/null 2>&1
+  assert_exit 1 h feature audit
+  assert_eq "$(h feature audit --json | jq -c .testsFailed)" '["테스트"]'
+  assert_eq "$(status_of sub)" "passing" "(어느 기능인지 모르니 되돌리지 않는다)"
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "루프 끝 전체 테스트 실패(테스트)"
+  assert_contains "$(cat .harness/runs/report.md)" "기존 테스트 깨짐"
+  rm .git/BROKEN
+  assert_exit 0 h feature audit
+}
+
+test_full_tests_can_run_in_every_verify() {
+  jq '.build.testCommand = "test ! -e .git/BROKEN || { echo 기존 테스트 깨짐; exit 1; }" | .build.testCommandWhen = "verify"' .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "게이트마다 전체 테스트"
+  add_feature sub "빼기" 'grep -q "sub" src/math.js'
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  touch .git/BROKEN
+  assert_exit 1 h feature verify sub
+  assert_eq "$(field_of sub lastFailure)" "테스트 실패"
+  rm .git/BROKEN
+  assert_exit 0 h feature verify sub
+  assert_eq "$(h feature audit --json | jq -c .testsFailed)" '[]' "(verify 로 두면 audit 에서는 돌리지 않는다)"
+}
+
 test_preflight_reports_plugin_agents_only_when_enabled() {
   add_feature sub "빼기" 'true'
   mkdir -p .claude
@@ -2323,6 +2354,21 @@ test_project_can_change_remote_command_list() {
   assert_eq "$(pre_bash "make release" | jq -r .hookSpecificOutput.permissionDecision)" "ask"
 }
 
+test_guards_stay_closed_when_config_is_broken() {
+  local out
+  jq '.workspaces = [{name: "Web", dir: "web"}]' .harness/project.json > p && mv p .harness/project.json
+  out="$(pre_bash "terraform apply")"
+  assert_eq "$(jq -r .hookSpecificOutput.permissionDecision <<<"$out")" "ask" "(워크스페이스 설정 오류여도 원격 명령은 묻는다)"
+  assert_eq "$(pre_bash "ls")" ""
+  out="$(hook_input "$PWD/.harness/features.json" | CLAUDE_PROJECT_DIR="$PWD" h hook pre-edit)"
+  assert_eq "$(jq -r .hookSpecificOutput.permissionDecision <<<"$out")" "deny" "(원장 직접 편집은 계속 막는다)"
+  out="$(hook_input "$PWD/src/math.js" | CLAUDE_PROJECT_DIR="$PWD" h hook pre-edit)"
+  assert_contains "$(jq -r .hookSpecificOutput.additionalContext <<<"$out")" "하네스 설정 오류"
+  assert_contains "$(jq -r .hookSpecificOutput.additionalContext <<<"$out")" "kebab-case"
+  jq '.preset = "nope" | del(.workspaces)' .harness/project.json > p && mv p .harness/project.json
+  assert_eq "$(pre_bash "terraform apply" | jq -r .hookSpecificOutput.permissionDecision)" "ask" "(프리셋 오타도 같다)"
+}
+
 # ── 애드온 ─────────────────────────────────────────────────────────
 test_addons_stack_on_preset_without_dropping_its_lists() {
   jq '.preset = "nextjs" | .addons = ["supabase", "terraform"] | del(.approval)' .harness/project.json > p && mv p .harness/project.json
@@ -2512,6 +2558,10 @@ test_workspace_config_rejects_bad_entries() {
   assert_contains "$(h config 2>&1)" "같은 dir 의 워크스페이스"
   with_workspaces '.workspaces += [{name: "up", dir: "../other"}]'
   assert_exit 3 h config
+  with_workspaces '.workspaces += [{name: "nl", dir: "a\nb"}]'
+  assert_contains "$(h config 2>&1)" "nl: dir 에 제어 문자"
+  with_workspaces '.workspaces += [{name: "dash", dir: "-x"}]'
+  assert_contains "$(h config 2>&1)" "dash: dir 는 - 로 시작하지 않는다"
   with_workspaces '.workspaces += [{name: "ios", dir: "ios", preset: "swiftui"}]'
   assert_contains "$(h config 2>&1)" "프리셋이 없다: swiftui"
   with_workspaces '.workspaces[0].overrides.loop = {maxAttempts: 9}'
@@ -2614,6 +2664,18 @@ test_docs_only_feature_uses_root_gates() {
   assert_contains "$out" "- Q1:"
   assert_not_contains "$out" "- F1:"
   assert_not_contains "$out" "- B1:"
+}
+
+test_untouched_undeclared_feature_runs_every_workspace_gate() {
+  make_workspace_project
+  with_root_compile
+  add_feature done "이미 구현돼 있던 기능" 'true'
+  : > "$WS_LOG"
+  assert_exit 0 h feature verify done
+  assert_eq "$(ws_builds)" "root:$(basename "$(project_root)") server:server web:web" "(선언도 변경도 없으면 컴파일을 건너뛰지 않는다)"
+  ws_patch '.workspaces[1].overrides.build.compileCommand = "exit 1"'
+  h feature verify done >/dev/null 2>&1
+  assert_eq "$(field_of done lastFailure)" "컴파일(web) 실패"
 }
 
 test_rename_across_workspaces_touches_both() {
@@ -2747,6 +2809,13 @@ test_preflight_notes_missing_dir_and_stops_on_unknown_ledger_workspace() {
   assert_eq "$(jq -r .ok <<<"$out")" "true"
   assert_contains "$(jq -r '.notes[]' <<<"$out")" "android (android/ · android) 의 폴더가 아직 없다"
   assert_eq "$(jq -c '[.workspaces[].name]' <<<"$out")" '["server","web","android"]'
+  assert_not_contains "$(jq -r '.notes[]' <<<"$out")" "테스트 약화를 감시하지 않는"
+  ws_patch '.workspaces += [{name: "guide", dir: "docs", overrides: {testGuard: {testCasePattern: "", assertionPattern: "", skipPattern: ""}}}]'
+  git add -A && git commit -qm guide
+  out="$(PATH="$(path_without_extras)" h feature preflight --json)"
+  assert_contains "$(jq -r '.notes[]' <<<"$out")" "테스트 약화를 감시하지 않는 워크스페이스: guide"
+  ws_patch 'del(.workspaces[] | select(.name == "guide"))'
+  git add -A && git commit -qm "guide 뺌"
   h feature add --id ui --desc 화면 --acceptance true --workspaces web >/dev/null 2>&1
   ws_patch 'del(.workspaces[] | select(.name == "web"))'
   git add -A && git commit -qm "web 을 뺐다"

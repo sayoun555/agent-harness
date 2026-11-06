@@ -4,6 +4,7 @@
 #   stdin 으로 훅 JSON 을 받고, stdout 으로 훅 응답 JSON 을 낸다.
 #   하네스가 끼워지지 않은 프로젝트에서는 아무것도 하지 않는다.
 #   어떤 경우에도 턴을 멈추게 하지 않는다. 막는 것은 원장 직접 편집과, 사람에게 묻는 원격 변경 명령이다.
+#   이 둘은 설정이 깨져도 기본값으로 판정한다(아래 guard_with_fallback).
 #
 #   harness hook session     SessionStart — 진행 상태 + 기능 원장 요약 주입
 #   harness hook pre-edit    PreToolUse(Edit|Write) — 기능 원장 직접 편집 거부
@@ -60,8 +61,13 @@ on_pre_edit() {
   local target ledger
   target="$(edited_file)"
   [[ -z "$target" ]] && pass_silently
+  load_config   # 이 셸에서 읽는다 — $( ) 안에서 설정 오류로 멈추면 빈 값으로 계속 가서 가드가 열린다
   ledger="$(canonical_path "$(features_file)")"
-  [[ "$(canonical_path "$target")" == "$ledger" ]] || { point_to_governing_docs "$target"; return; }
+  if [[ "$(canonical_path "$target")" != "$ledger" ]]; then
+    [[ -n "$CONFIG_BROKEN" ]] || { point_to_governing_docs "$target"; return; }
+    jq -cn --arg ctx "$CONFIG_BROKEN" '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}'
+    return
+  fi
   jq -cn --arg reason "기능 원장($(cfg '.state.featuresFile'))은 직접 편집할 수 없다. 기능 추가는 '.harness/bin/harness feature add --id ID --desc 설명 --acceptance 명령', 통과 판정은 'harness feature verify ID' 가 한다." \
     '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
 }
@@ -71,6 +77,7 @@ on_pre_bash() {
   local command why
   command="$(jq -r '.tool_input.command // empty' <<<"$HOOK_INPUT" 2>/dev/null || true)"
   [[ -z "$command" ]] && pass_silently
+  load_config   # on_pre_edit 와 같은 이유
   why="$(remote_command_reason "$command")"
   [[ -z "$why" ]] && pass_silently
   jq -cn --arg reason "🛑 원격 변경 명령 — $why. 되돌리기 어렵고 돈이 들 수 있어 하네스는 에이전트가 직접 실행하지 않게 한다. 사람이 승인하거나 직접 실행한다(Claude Code 에서는 ! 로). 에이전트는 실행할 명령과 이유를 보고하고 멈춘다." \
@@ -122,10 +129,41 @@ on_stop() {
 $output" '{systemMessage: $msg}'
 }
 
+# ── 설정이 깨졌을 때 ─────────────────────────────────────────────────
+# 가드(원장 직접 편집 거부 · 원격 변경 명령 묻기)는 설정이 깨져도 열리지 않는다.
+#   Claude Code 는 훅이 2 가 아닌 코드로 끝나면 막지 않고 지나간다. 설정 오류(die 3)로 끝나면 가드가 꺼진다.
+#   그래서 가드 훅이 설정 오류로 끝나면 기본값 + project.json 의 나머지(preset · addons · workspaces 를 뺀 것)로
+#   한 번 더 판정한다. 정상일 때는 추가 비용이 없다.
+fallback_config() {
+  jq -s '.[0] * ((.[1] | objects | del(.preset, .addons, .workspaces)) // {})' "$DEFAULTS_FILE" "$PROJECT_CONFIG" 2>/dev/null \
+    || jq '.' "$DEFAULTS_FILE"
+}
+
+config_broken_notice() {  # config_broken_notice <오류> → 에이전트에게 붙이는 한 줄
+  printf '⚠️ 하네스 설정 오류 — 고칠 때까지 게이트 · 검사가 돌지 않는다. 먼저 %s 를 고친다: %s' \
+    "${PROJECT_CONFIG#"$PROJECT_ROOT"/}" "$(sed 's/^harness: //' <<<"$1" | tail -n 1)"
+}
+
+guard_with_fallback() {  # guard_with_fallback <핸들러>
+  local out err rc=0
+  err="$(mktemp)"
+  out="$("$1" 2>"$err")" || rc=$?
+  if [[ "$rc" -ne "$EXIT_CONFIG" ]]; then
+    cat "$err" >&2; rm -f "$err"
+    [[ -n "$out" ]] && printf '%s\n' "$out"
+    return "$rc"
+  fi
+  RESOLVED_CONFIG="$(fallback_config)"; ROOT_RESOLVED_CONFIG="$RESOLVED_CONFIG"
+  CONFIG_BROKEN="$(config_broken_notice "$(cat "$err")")"; rm -f "$err"
+  "$1"
+}
+
+CONFIG_BROKEN=""
+
 case "$EVENT" in
   session)   on_session ;;
-  pre-edit)  on_pre_edit ;;
-  pre-bash)  on_pre_bash ;;
+  pre-edit)  guard_with_fallback on_pre_edit ;;
+  pre-bash)  guard_with_fallback on_pre_bash ;;
   post-edit) on_post_edit ;;
   stop)      on_stop ;;
   *)         die "$EXIT_USAGE" "사용: harness hook <session|pre-edit|pre-bash|post-edit|stop>" ;;

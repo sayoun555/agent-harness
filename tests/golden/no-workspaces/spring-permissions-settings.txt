@@ -1,8 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Bash(./gradlew compileJava --console=plain -q)",
       "Bash(./gradlew test --console=plain -q)",
+      "Bash(./gradlew testClasses --console=plain -q)",
       "Bash(.harness/bin/harness *)",
       "Bash(echo compiled)",
       "Bash(echo tested)",
