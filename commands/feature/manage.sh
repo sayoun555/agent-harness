@@ -24,7 +24,7 @@ reopen_for_new_definition() {  # reopen_for_new_definition <id> <무엇이 바�
 
 cmd_edit() {
   local id="${1:-}" patch='{}' changed=() value deps problem; shift || true
-  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature edit ID [--desc 설명] [--acceptance 명령] [--design 문서] [--figma 링크] [--depends-on a,b]  (빈 값이면 지운다: --depends-on '')"
+  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature edit ID [--desc 설명] [--acceptance 명령] [--design 문서] [--figma 링크] [--depends-on a,b] [--workspaces a,b]  (빈 값이면 지운다: --depends-on '')"
   require_features_file; require_feature "$id"
   if has_flag --desc "$@" || has_flag --acceptance "$@"; then
     [[ "$(feature_field "$id" status)" != "$STATUS_PASSING" ]] \
@@ -50,12 +50,18 @@ cmd_edit() {
     [[ -z "$problem" ]] || die "$EXIT_USAGE" "$problem"
     patch="$(jq -c --argjson v "$deps" '. + {dependsOn: (if ($v | length) == 0 then null else $v end)}' <<<"$patch")"; changed+=("앞 기능")
   fi
-  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --design · --figma · --depends-on)"
-  # null 은 그 칸을 지운다(설계 문서 · Figma · 앞 기능 해제)
+  if has_flag --workspaces "$@"; then
+    value="$(flag_value --workspaces "$@")"
+    require_known_workspaces "$value"
+    patch="$(jq -c --argjson v "$(workspaces_json "$value")" '. + {workspaces: (if ($v | length) == 0 then null else $v end)}' <<<"$patch")"; changed+=(워크스페이스)
+  fi
+  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --design · --figma · --depends-on · --workspaces)"
+  # null 은 그 칸을 지운다(설계 문서 · Figma · 앞 기능 · 워크스페이스 해제)
   json_update "$(features_file)" \
     '(.features[] | select(.id == $id)) |= ((. + $patch) | delpaths([$patch | to_entries[] | select(.value == null) | [.key]]))' \
     --arg id "$id" --argjson patch "$patch"
-  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --design "$@"; then
+  # 워크스페이스가 바뀌면 게이트가 도는 폴더와 대조표 항목이 바뀐다 — 받은 판정은 무효다
+  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --design "$@" || has_flag --workspaces "$@"; then
     reopen_for_new_definition "$id" "$(IFS=,; echo "${changed[*]}") 이(가)"
   fi
   trace_add edit "$(jq -cn --arg id "$id" --arg what "$(IFS=,; echo "${changed[*]}")" '{feature: $id, changed: $what}')"

@@ -21,7 +21,24 @@ readonly MCP_UNKNOWN="unknown"   # claude CLI 가 없어 확인할 수 없음
 
 has_mcp_recommendations() {
   load_config
+  if has_workspaces; then [[ "$(workspace_mcp_recommendations | jq length)" -gt 0 ]]; return; fi
   [[ "$(jq '(.mcp.recommended // []) | length' <<<"$RESOLVED_CONFIG")" -gt 0 ]]
+}
+
+# 워크스페이스 프로젝트: 설정(루트 · 워크스페이스)마다 권하는 MCP 를 이름으로 모은다. 처음 나온 순서로.
+#   [{item, workspaces: [권한 설정 이름…], starts: [그 폴더에서 앱을 띄우는 명령…]}]
+workspace_mcp_recommendations() {
+  local name start
+  while IFS= read -r name; do
+    ( use_workspace "$name"
+      start="$(workspace_dir_command "$name" "$(cfg '.app.startCommand')")"
+      jq -c --arg ws "$name" --arg start "$start" '(.mcp.recommended // [])[] | {item: ., ws: $ws, start: $start}' <<<"$RESOLVED_CONFIG" )
+  done < <(all_config_names) | jq -sc '
+    reduce .[] as $r ([];
+      (map(.item.name) | index($r.item.name)) as $at
+      | ([$r.start] | map(select(. != ""))) as $start
+      | if $at == null then . + [{item: $r.item, workspaces: [$r.ws], starts: $start}]
+        else .[$at].workspaces += [$r.ws] | .[$at].starts += ($start - .[$at].starts) end)'
 }
 
 # "이름<TAB>상태" 한 줄씩. claude CLI 가 없으면 아무것도 출력하지 않는다.
@@ -53,11 +70,14 @@ state_for() {
 }
 
 # 권하는 MCP 마다 상태를 붙인 JSON 배열. reviewHint 의 {startCommand} 를 채운다.
+#   워크스페이스 프로젝트면 같은 이름은 하나로 모으고 권한 설정을 workspaces 로 단다(루프가 그 워크스페이스의 기능에만 지시를 붙인다).
+#   {startCommand} 는 그 폴더에서 앱을 띄우는 명령이다(cd frontend && npm run dev).
 mcp_status_json() {
   has_mcp_recommendations || { echo '[]'; return; }
   local states cli_available=1 start_command
   command -v claude >/dev/null 2>&1 || cli_available=0
   states="$(mcp_server_states)"
+  if has_workspaces; then workspace_mcp_status_json "$cli_available" "$states"; return; fi
   start_command="$(cfg '.app.startCommand')"
 
   local result='[]' item detect state
@@ -68,6 +88,19 @@ mcp_status_json() {
       '. + [($item | del(.detect) | .state = $state
              | .reviewHint = ((.reviewHint // "") | gsub("\\{startCommand\\}"; $start)))]' <<<"$result")"
   done < <(load_config; jq -c '(.mcp.recommended // [])[]' <<<"$RESOLVED_CONFIG")
+  printf '%s\n' "$result"
+}
+
+workspace_mcp_status_json() {  # workspace_mcp_status_json <cli 있음 1|0> <서버 상태들>
+  local result='[]' entry detect state
+  while IFS= read -r entry; do
+    detect="$(jq -r '.item.detect' <<<"$entry")"
+    if [[ "$1" -eq 1 ]]; then state="$(state_for "$detect" "$2")"; else state="$MCP_UNKNOWN"; fi
+    result="$(jq -c --argjson entry "$entry" --arg state "$state" \
+      '. + [($entry.item | del(.detect) | .state = $state
+             | .reviewHint = ((.reviewHint // "") | gsub("\\{startCommand\\}"; ($entry.starts | if length > 0 then join(" 또는 ") else "앱 실행 명령" end)))
+             | .workspaces = $entry.workspaces)]' <<<"$result")"
+  done < <(workspace_mcp_recommendations | jq -c '.[]')
   printf '%s\n' "$result"
 }
 

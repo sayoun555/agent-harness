@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# design.sh — 설계 문서. source 전용. lib/criteria.sh 가 필요하다.
+# design.sh — 설계 문서. source 전용. lib/criteria.sh · lib/cli.sh 가 필요하다.
 #
 # 설계 문서는 design/templates/design.md 양식을 따른다. 이 파일은 그 양식의
 # 절 제목과 표를 읽는다. HTML 주석(<!-- -->)은 안내문이라 내용으로 치지 않는다.
@@ -14,6 +14,7 @@ readonly DECISION_PENDING="사람 결정 필요"
 readonly BASELINE_SECTION="기본 동작 점검"
 readonly BASELINE_APPLIED="반영"
 readonly BASELINE_NOT_APPLICABLE="해당 없음"
+readonly WORKSPACE_COLUMN="워크스페이스"   # 기능 분해의 다섯째 열 (워크스페이스 프로젝트에서 design new 가 넣는다)
 
 # ── 기준 ── lib/criteria.sh 에 있다 (design_criteria_files · print_design_criteria)
 
@@ -60,6 +61,38 @@ table_rows() {
       }
       print out
     }'
+}
+
+# table_header <doc> <제목> → 표 머리줄의 칸, 탭으로
+table_header() {
+  section_body "$1" "$2" | awk '
+    /^[[:space:]]*\|/ {
+      line = $0
+      sub(/^[[:space:]]*\|/, "", line); sub(/\|[[:space:]]*$/, "", line)
+      n = split(line, cells, "|")
+      out = ""
+      for (i = 1; i <= n; i++) { c = cells[i]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", c); out = out (i > 1 ? "\t" : "") c }
+      print out
+      exit
+    }'
+}
+
+# 기능 분해 표에 워크스페이스 열이 있는가 (머리줄의 다섯째 칸으로 본다 — 열이 없는 예전 문서는 그대로 읽는다)
+has_workspace_column() { [[ "$(table_header "$1" "기능 분해" | cut -f5)" == "$WORKSPACE_COLUMN" ]]; }
+
+# 문서의 기능들이 적은 워크스페이스 (- 와 빈 칸은 빼고, 처음 나온 순서로)
+doc_workspaces() {  # doc_workspaces <doc>
+  has_workspace_column "$1" || return 0
+  table_rows "$1" "기능 분해" | cut -f5 | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
+    | awk -v root="$ROOT_WORKSPACE" 'NF && $0 != root && !seen[$0]++'
+}
+
+# 기본 동작 점검 · 설계 기준의 범위 = 루트 ∪ 문서의 워크스페이스 (워크스페이스 프로젝트만)
+set_doc_criteria_scope() {  # set_doc_criteria_scope <doc>
+  has_workspaces || return 0
+  local names=() name
+  while IFS= read -r name; do [[ -n "$name" ]] && find_workspace "$name" && names+=("$name"); done < <(doc_workspaces "$1")
+  set_criteria_scope "$ROOT_WORKSPACE" ${names[@]+"${names[@]}"}
 }
 
 # table_cells <doc> <제목> → table_rows 와 같지만 칸 구분이 CELL(0x1F). while read 로 읽을 때 쓴다.
@@ -123,16 +156,29 @@ check_components_are_verifiable() {
   return 0
 }
 
+# 다섯째 칸(워크스페이스)도 변수로 받는다. read 는 남은 칸을 마지막 변수에 몰아 넣어서, 없으면 화면 칸에 섞인다.
 check_feature_breakdown() {
-  local doc="$1" id desc acceptance screen count=0
-  while IFS="$CELL" read -r id desc acceptance screen; do
+  local doc="$1" id desc acceptance screen workspaces count=0 with_column=0
+  has_workspace_column "$doc" && with_column=1
+  while IFS="$CELL" read -r id desc acceptance screen workspaces; do
     [[ -z "$id$desc$acceptance" ]] && continue
     count=$((count + 1))
     [[ "$id" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || problem "기능 id 는 영문 소문자 kebab-case: '$id'"
     [[ -z "$acceptance" ]] && problem "기능 $id 에 acceptance 가 없다"
     [[ -z "$screen" || "$screen" == "-" || "$screen" =~ ^https?:// ]] || problem "기능 $id 의 화면은 Figma 링크(https://…) 또는 - : '$screen'"
+    [[ "$with_column" -eq 1 ]] && check_feature_workspaces "$id" "$workspaces"
   done < <(table_cells "$doc" "기능 분해")
   [[ "$count" -eq 0 ]] && problem "기능 분해가 비어 있다"
+  return 0
+}
+
+check_feature_workspaces() {  # check_feature_workspaces <기능 id> <워크스페이스 칸>
+  local name
+  while IFS= read -r name; do
+    [[ -z "$name" || "$name" == "$ROOT_WORKSPACE" ]] && continue
+    has_workspaces && find_workspace "$name" && continue
+    problem "기능 $1 의 워크스페이스 '$name' 가 설정에 없다 (harness config .workspaces, 폴더 밖만 바꾸면 -)"
+  done < <(split_commas "$2")
   return 0
 }
 
@@ -195,7 +241,14 @@ check_feature_load() {
 #   반영            기능 = 맡을 기능 id(쉼표로), 방법·이유 = 어떻게 (원장에 들어가 구현자·검증자에게 간다)
 #   해당 없음        방법·이유 = 왜 이 설계에 필요 없는가
 #   사람 결정 필요   방법·이유 = 선택지. 다른 사람 결정과 함께 묻는다. 답을 받으면 반영 · 해당 없음으로 바꾼다
-baseline_checks_json() { load_config; jq -c '.design.baselineChecks // []' <<<"$RESOLVED_CONFIG"; }
+#   워크스페이스 프로젝트면 범위(루트 ∪ 문서의 워크스페이스, 문서가 없으면 전부)의 항목을 합친다. 같은 ID 는 처음 것만.
+baseline_checks_json() {
+  if ! has_workspaces; then load_config; jq -c '.design.baselineChecks // []' <<<"$RESOLVED_CONFIG"; return; fi
+  local name
+  while IFS= read -r name; do
+    ( use_workspace "$name"; jq -c '.design.baselineChecks // []' <<<"$RESOLVED_CONFIG" )
+  done < <(scope_config_names) | jq -sc 'add // [] | reduce .[] as $c ([]; if any(.[]; .id == $c.id) then . else . + [$c] end)'
+}
 
 has_baseline_checks() { [[ "$(baseline_checks_json | jq length)" -gt 0 ]]; }
 

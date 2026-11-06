@@ -2445,6 +2445,348 @@ test_git_wrapper_blocks_no_verify() {
   assert_exit 0 "$ROOT/guard/bin/git" commit -qm x
 }
 
+# ── 워크스페이스 (폴더마다 스택) ─────────────────────────────────────
+# make_workspace_project — make_project 위에 server/(spring, Kotlin 값) · web/(nextjs) · docs/ 를 더한다.
+#   워크스페이스의 컴파일은 "이름:폴더 이름" 을 WS_LOG 에 적는다 — 어느 폴더에서 어떤 순서로 돌았는지 본다.
+#   WS_LOG 는 .git 안에 둔다(작업 트리 변경으로 보이지 않고, 테스트 저장소와 함께 지워진다).
+WS_LOG=""
+make_workspace_project() {
+  WS_LOG="$PWD/.git/ws-build.log"
+  : > "$WS_LOG"
+  mkdir -p server/src/main/kotlin/app/domain server/src/test/kotlin/app web/src/app web/tests docs
+  printf 'package app.domain\n\nclass Order(val amount: Long)\n' > server/src/main/kotlin/app/domain/Order.kt
+  printf 'class OrderTest {\n  @Test fun keeps() { assertThat(Order(3).amount).isEqualTo(3) }\n}\n' > server/src/test/kotlin/app/OrderTest.kt
+  printf 'export default function Page() {\n  return <main className="p-4">hi</main>;\n}\n' > web/src/app/page.tsx
+  printf 'test("page", () => {\n  expect(1).toBe(1);\n});\n' > web/tests/page.test.ts
+  echo '# 안내' > docs/guide.md
+  ws_patch '.workspaces = [
+      {name: "server", dir: "server", preset: "spring", overrides: {
+        build: {compileCommand: ("echo server:${PWD##*/} >> " + $log), testCommand: "./gradlew test --console=plain"},
+        source: {extensions: ["kt"]},
+        testGuard: {testCasePattern: "@Test", assertionPattern: "assertThat\\(", skipPattern: "@Disabled"},
+        rules: {forbiddenImports: [{id: "domain-adapter", files: "src/main/*/domain/*.kt",
+          pattern: "^import[[:space:]]+app\\.adapter\\.", message: "도메인이 adapter 를 import 한다", severity: "block"}]}}},
+      {name: "web", dir: "web", preset: "nextjs", overrides: {build: {compileCommand: ("echo web:${PWD##*/} >> " + $log)}}}]' \
+    --arg log "$WS_LOG"
+  git add -A && git commit -qm "workspaces"
+}
+
+ws_patch() {  # ws_patch <jq 필터> [jq 인자...] — project.json 을 고친다
+  local filter="$1"; shift
+  jq "$@" "$filter" .harness/project.json > p && mv p .harness/project.json
+}
+
+ws_builds() { awk 'NF' "$WS_LOG" | paste -sd ' ' -; }   # 돈 컴파일, 순서대로
+
+with_root_compile() {  # 루트에도 컴파일을 둔다 (어느 워크스페이스에도 없는 파일의 것)
+  ws_patch '.build.compileCommand = ("echo root:${PWD##*/} >> " + $log)' --arg log "$WS_LOG"
+  git add -A && git commit -qm "root build"
+}
+
+test_workspace_config_layers_root_preset_and_overrides() {
+  make_workspace_project
+  ws_patch '.build = {testCommand: "make root-test"} | .app = {startCommand: "root-start"} | .addons = ["supabase"]'
+  assert_contains "$(h config --workspace server -r .build.compileCommand)" "server:" "(overrides)"
+  assert_eq "$(h config --workspace server -r .rules.maxFileLines)" "200" "(spring 프리셋)"
+  assert_eq "$(h config --workspace server -r .loop.maxAttempts)" "3" "(루트 project.json 은 물려받는다)"
+  assert_eq "$(h config --workspace web -r .build.testCommand)" "" "(루트 build 는 물려받지 않는다)"
+  assert_eq "$(h config --workspace web -r .app.startCommand)" "npm run dev" "(루트 app 도)"
+  assert_eq "$(h config --workspace web -r '[.review.footguns[].id] | index("supabase-rls-missing") != null')" "true" "(루트 애드온은 물려받는다)"
+  assert_eq "$(h config -r .build.testCommand)" "make root-test"
+  assert_eq "$(h config -r '.workspaces | length')" "2" "(루트 설정에 목록이 남는다)"
+  assert_eq "$(h config --for web/src/app/page.tsx -r '.source.extensions[0]')" "ts"
+  assert_eq "$(h config --for docs/guide.md -r .build.testCommand)" "make root-test" "(어느 워크스페이스에도 없으면 루트)"
+  assert_eq "$(h config --for web-admin/x.ts -r .build.testCommand)" "make root-test" "(경로 조각 단위 — web 은 web-admin/ 을 품지 않는다)"
+  assert_exit 2 h config --workspace nope
+}
+
+test_workspace_config_rejects_bad_entries() {
+  make_workspace_project
+  local good
+  good="$(cat .harness/project.json)"
+  with_workspaces() { printf '%s\n' "$good" | jq "$1" > .harness/project.json; }
+  with_workspaces '.workspaces += [{name: "server", dir: "api"}]'
+  assert_exit 3 h config
+  assert_contains "$(h config 2>&1)" "같은 이름의 워크스페이스"
+  with_workspaces '.workspaces += [{name: "api", dir: "server/"}]'
+  assert_contains "$(h config 2>&1)" "같은 dir 의 워크스페이스"
+  with_workspaces '.workspaces += [{name: "up", dir: "../other"}]'
+  assert_exit 3 h config
+  with_workspaces '.workspaces += [{name: "ios", dir: "ios", preset: "swiftui"}]'
+  assert_contains "$(h config 2>&1)" "프리셋이 없다: swiftui"
+  with_workspaces '.workspaces[0].overrides.loop = {maxAttempts: 9}'
+  assert_exit 3 h config
+  assert_contains "$(h config 2>&1)" "overrides 에 프로젝트 전체 값 loop"
+  with_workspaces '.workspaces[1].overrides.rules = {driftIgnore: ["docs/*"]}'
+  assert_contains "$(h config 2>&1)" "rules.driftIgnore"
+  assert_exit 3 h check --all
+  printf '%s\n' "$good" > .harness/project.json
+  assert_exit 0 h config
+}
+
+test_check_follows_longest_prefix_workspace() {
+  make_workspace_project
+  ws_patch '.workspaces += [{name: "ui", dir: "web/src/ui", preset: "nextjs", overrides: {rules: {maxFileLines: 2}}}]'
+  mkdir -p web/src/ui web-admin
+  local arbitrary='export const P = () => <h1 className="text-[#333]">x</h1>;'
+  echo "$arbitrary" > web/src/app/pay.tsx
+  echo "$arbitrary" > docs/x.ts
+  echo "$arbitrary" > web-admin/x.ts
+  printf 'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n' > web/src/ui/long.ts
+  cp web/src/ui/long.ts web/src/app/long.ts
+  local out
+  out="$(h check web/src/app/pay.tsx docs/x.ts web-admin/x.ts web/src/ui/long.ts web/src/app/long.ts)"
+  assert_contains "$out" "[hardcode:tailwind-arbitrary] web/src/app/pay.tsx" "(web 은 nextjs 패턴)"
+  assert_not_contains "$out" "docs/x.ts" "(docs 는 루트 generic)"
+  assert_not_contains "$out" "web-admin/x.ts"
+  assert_contains "$out" "[size] web/src/ui/long.ts (3줄 > 2)" "(가장 긴 접두사 ui 의 한도)"
+  assert_not_contains "$out" "[size] web/src/app/long.ts"
+  printf 'package app.domain\n\nimport app.adapter.Repo\n\nclass Total\n' > server/src/main/kotlin/app/domain/Total.kt
+  assert_exit 1 h check server/src/main/kotlin/app/domain/Total.kt
+  assert_contains "$(h check server/src/main/kotlin/app/domain/Total.kt)" "⛔ [import:domain-adapter]"
+  assert_exit 1 h check
+}
+
+test_workspace_globs_match_workspace_relative_paths() {
+  make_workspace_project
+  ws_patch '(.workspaces[0].overrides) += {approval: {riskGlobs: ["src/main/*/auth/*", "server/scripts/*"]}}
+            | .workspaces[0].overrides.source.mainGlobs = ["src/main/*"]'
+  mkdir -p server/scripts server/src/main/kotlin/app/auth
+  printf 'fun gen() {} // TODO 나중에\n' > server/scripts/Gen.kt
+  printf 'class Token // TODO 나중에\n' > server/src/main/kotlin/app/auth/Token.kt
+  assert_exit 0 h check server/scripts/Gen.kt
+  assert_exit 1 h check server/src/main/kotlin/app/auth/Token.kt
+  assert_eq "$(h risk --json | jq -c .riskyFiles)" '["server/scripts/Gen.kt","server/src/main/kotlin/app/auth/Token.kt"]' \
+    "(워크스페이스 기준 글롭도, 저장소 기준 글롭도 맞는다)"
+}
+
+test_test_guard_compares_each_workspace_with_its_own_patterns() {
+  make_workspace_project
+  printf 'class OrderTest {\n  @Test fun keeps() { expect(Order(3).amount); expect(1) }\n}\n' > server/src/test/kotlin/app/OrderTest.kt
+  local out
+  out="$(h test-guard --json)"
+  assert_eq "$(jq -r .weakened <<<"$out")" "true" "(server 는 assertThat 을 센다 — expect 가 늘어도 줄었다)"
+  assert_contains "$(jq -r .reason <<<"$out")" "server: assertion 1 → 0"
+  assert_eq "$(jq -c .totals.workspaces.web.now <<<"$out")" '{"cases":1,"asserts":1,"skips":0}'
+  git checkout -q -- server
+  printf 'test.skip("later", () => {});\n' >> web/tests/page.test.ts
+  assert_contains "$(h test-guard --json | jq -r .reason)" "web: skip 0 → 1"
+}
+
+test_verify_runs_each_workspace_build_in_its_dir() {
+  make_workspace_project
+  with_root_compile
+  h feature add --id api --desc API --acceptance true --workspaces web,server >/dev/null 2>&1
+  printf 'package app.domain\n\nclass Total\n' > server/src/main/kotlin/app/domain/Total.kt
+  : > "$WS_LOG"
+  assert_exit 0 h feature verify api
+  assert_eq "$(ws_builds)" "web:web server:server" "(선언 순서로 각자 폴더에서. 루트 파일은 안 바꿔 루트 컴파일은 없다)"
+  ws_patch '.workspaces[1].overrides.build.compileCommand = "echo 웹 타입 오류; exit 1"'
+  h feature verify api >/dev/null 2>&1
+  assert_eq "$(field_of api lastFailure)" "컴파일(web) 실패"
+  assert_contains "$(field_of api lastFailureDetail)" "웹 타입 오류"
+}
+
+test_undeclared_touched_workspace_joins_gate_and_review() {
+  make_workspace_project
+  add_feature tweak "웹 손보기" 'true'
+  printf 'export const x = 1;\n' > web/src/app/x.ts
+  : > "$WS_LOG"
+  assert_exit 0 h feature verify tweak
+  assert_eq "$(ws_builds)" "web:web"
+  local out
+  out="$(h review --context tweak)"
+  assert_contains "$out" "선언하지 않은 워크스페이스를 바꿨다: web"
+  assert_contains "$out" "- F1:" "(web 기준이 대조표에 들어간다)"
+  assert_not_contains "$out" "- B1:"
+}
+
+test_docs_only_feature_uses_root_gates() {
+  make_workspace_project
+  with_root_compile
+  add_feature doc "문서" 'true'
+  echo '더' >> docs/guide.md
+  : > "$WS_LOG"
+  assert_exit 0 h feature verify doc
+  assert_eq "$(ws_builds)" "root:$(basename "$(project_root)")"
+  local out
+  out="$(h review --context doc)"
+  assert_contains "$out" "- Q1:"
+  assert_not_contains "$out" "- F1:"
+  assert_not_contains "$out" "- B1:"
+}
+
+test_rename_across_workspaces_touches_both() {
+  make_workspace_project
+  add_feature move "옮기기" 'true'
+  mkdir -p web/src/shared
+  git mv server/src/main/kotlin/app/domain/Order.kt web/src/shared/Order.kt
+  : > "$WS_LOG"
+  assert_exit 0 h feature verify move
+  assert_eq "$(ws_builds)" "server:server web:web" "(지운 쪽과 만든 쪽, 설정 순서)"
+}
+
+test_review_checklist_unions_workspace_criteria() {
+  make_workspace_project
+  ws_patch '.workspaces += [{name: "app", dir: "app", preset: "android"}]'   # 이 기능과 무관한 워크스페이스
+  git add -A && git commit -qm app
+  h feature add --id api --desc API --acceptance true --workspaces server,web >/dev/null 2>&1
+  printf 'package app.domain\n\nclass Total\n' > server/src/main/kotlin/app/domain/Total.kt
+  h feature verify api >/dev/null 2>&1
+  local prompt partial
+  prompt="$(h prompt review api)"
+  assert_contains "$prompt" "- B1:"
+  assert_contains "$prompt" "- F1:"
+  assert_contains "$prompt" "## 스택 footgun — server (spring) (각각 점검)"
+  assert_contains "$prompt" "## 스택 footgun — web (nextjs) (각각 점검)"
+  assert_not_contains "$prompt" "- A1:" "(선언도 변경도 없는 워크스페이스의 기준은 넣지 않는다)"
+  partial="$(full_checklist api | jq -c '.checks |= map(select(.id | test("^(REQ|REG|Q[0-9])$")))')"
+  h feature review api --verdict-json "$partial" >/dev/null 2>&1
+  assert_eq "$(status_of api)" "pending"
+  assert_contains "$(field_of api lastFailure)" "B1"
+  assert_contains "$(field_of api lastFailure)" "F1"
+  h feature verify api >/dev/null 2>&1
+  assert_exit 0 h feature review api --verdict-json "$(full_checklist api)"
+  assert_eq "$(status_of api)" "reviewed"
+}
+
+test_implement_prompt_names_workspace_and_its_format_command() {
+  make_workspace_project
+  ws_patch '.workspaces[1].overrides.build += {formatCommand: "npx prettier --write .", formatCheckCommand: "npx prettier --check ."}'
+  h feature add --id ui --desc 화면 --acceptance true --workspaces web >/dev/null 2>&1
+  local out
+  out="$(h prompt implement ui)"
+  assert_contains "$out" "워크스페이스: web (web/ · nextjs) — 빌드는 그 폴더에서 \`echo web:"
+  assert_contains "$out" "\`cd web && npx prettier --write .\` 로 포맷을 맞춘다"
+  assert_not_contains "$out" "워크스페이스: server"
+  assert_contains "$out" "## F1."
+  assert_not_contains "$out" "## B1."
+  assert_contains "$(h prompt implement ui --mode shared)" "게이트(\`cd web && npx prettier --check .\`)"
+}
+
+# 기능 분해 표에 화면 · 워크스페이스 열을 더한다 (write_design 의 표는 세 열이다)
+with_workspace_column() {  # with_workspace_column <doc> <calc-sub 칸> <calc-mul 칸>
+  awk -v a="$2" -v b="$3" '
+    /^\| id \| 설명 \| acceptance \|$/ { print "| id | 설명 | acceptance | 화면 | 워크스페이스 |"; header = 1; next }
+    header && /^\|---/ { print "|---|---|---|---|---|"; header = 0; next }
+    /^\| calc-sub \|/ { sub(/ \|$/, " | - | " a " |") }
+    /^\| calc-mul \|/ { sub(/ \|$/, " | - | " b " |") }
+    { print }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+
+test_design_workspace_column_scopes_baseline_and_import() {
+  make_workspace_project
+  ws_patch '.workspaces[0].overrides.design = {baselineChecks: [{id: "S1", title: "동시 수정 경합", ask: "동시에 고칠 수 있는가"}]}
+            | .workspaces[1].overrides.design = {baselineChecks: [{id: "W1", title: "로딩 · 에러 · 빈 상태", ask: "세 상태가 있는가"}]}'
+  local doc
+  doc="$(h design new screens)"
+  assert_contains "$(cat "$doc")" "| id | 설명 | acceptance | 화면 | 워크스페이스 |"
+  assert_contains "$(cat "$doc")" "| S1 | 동시 수정 경합 |"
+  assert_contains "$(cat "$doc")" "| W1 | 로딩 · 에러 · 빈 상태 |"
+  doc="$(h design new api-only --workspaces server)"
+  assert_contains "$(cat "$doc")" "| S1 |"
+  assert_not_contains "$(cat "$doc")" "| W1 |"
+
+  write_design docs/design/calc.md "결정됨"
+  with_workspace_column docs/design/calc.md server bogus
+  assert_contains "$(h design check docs/design/calc.md --json | jq -r '.problems[]')" "기능 calc-mul 의 워크스페이스 'bogus' 가 설정에 없다"
+  write_design docs/design/calc.md "결정됨"
+  with_workspace_column docs/design/calc.md server -
+  assert_contains "$(h design check docs/design/calc.md --json | jq -r '.problems[]')" "## 기본 동작 점검" "(server 의 점검 항목을 요구한다)"
+  append_baseline_section docs/design/calc.md '| S1 | 동시 수정 경합 | 해당 없음 |  | 값을 저장하지 않는다 |'
+  assert_exit 0 h design check docs/design/calc.md
+  assert_eq "$(h design features docs/design/calc.md --json | jq -c 'map(.workspaces)')" '[["server"],null]'
+  h design import docs/design/calc.md >/dev/null
+  assert_eq "$(jq -c '[.features[] | .workspaces]' .harness/features.json)" '[["server"],null]'
+}
+
+test_feature_workspaces_are_validated_and_edit_reopens() {
+  make_workspace_project
+  assert_exit 2 h feature add --id a --desc 에이 --acceptance true --workspaces nope
+  h feature add --id a --desc 에이 --acceptance true --workspaces web,-,web >/dev/null 2>&1
+  h feature add --id b --desc 비 --acceptance true --workspaces - >/dev/null 2>&1
+  assert_eq "$(jq -c '[.features[] | .workspaces]' .harness/features.json)" '[["web"],null]' "(- 는 적지 않는다, 비면 필드도 없다)"
+  assert_contains "$(h feature list)" "[web]"
+  git add -A && git commit -qm ledger
+  h feature verify a >/dev/null 2>&1
+  assert_eq "$(status_of a)" "verified"
+  h feature edit a --workspaces web,server >/dev/null
+  assert_eq "$(status_of a)" "pending" "(게이트가 도는 폴더가 바뀌면 판정은 무효)"
+  assert_eq "$(jq -c '.features[0].workspaces' .harness/features.json)" '["web","server"]'
+  h feature edit a --workspaces '' >/dev/null
+  assert_eq "$(jq -c '.features[0] | has("workspaces")' .harness/features.json)" "false"
+  assert_exit 2 h feature edit a --workspaces nope
+  ws_patch 'del(.workspaces)'
+  assert_exit 2 h feature add --id c --desc 씨 --acceptance true --workspaces web
+}
+
+test_permissions_cover_every_workspace_build_command() {
+  make_workspace_project
+  local added
+  added="$(h permissions --json | jq -r '.added[]')"
+  assert_contains "$added" 'Bash(./gradlew test --console=plain)'
+  assert_contains "$added" 'Bash(echo server:${PWD##*/} >> '
+  assert_contains "$added" 'Bash(echo web:${PWD##*/} >> '
+}
+
+test_mcp_recommendation_is_tagged_with_its_workspace() {
+  make_workspace_project
+  local bin out
+  bin="$(fake_claude_bin 'playwright: npx -y @playwright/mcp@latest - ✔ Connected')"
+  out="$(PATH="$bin:$PATH" h mcp --json)"
+  assert_eq "$(jq -c '[.[] | {name, workspaces, state}]' <<<"$out")" '[{"name":"playwright","workspaces":["web"],"state":"connected"}]'
+  assert_contains "$(jq -r '.[0].reviewHint' <<<"$out")" "먼저 백그라운드로 띄운다: cd web && npm run dev"
+}
+
+test_preflight_notes_missing_dir_and_stops_on_unknown_ledger_workspace() {
+  make_workspace_project
+  ws_patch '.workspaces += [{name: "android", dir: "android", preset: "android"}]'
+  git add -A && git commit -qm android
+  local out
+  out="$(PATH="$(path_without_extras)" h feature preflight --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "true"
+  assert_contains "$(jq -r '.notes[]' <<<"$out")" "android (android/ · android) 의 폴더가 아직 없다"
+  assert_eq "$(jq -c '[.workspaces[].name]' <<<"$out")" '["server","web","android"]'
+  h feature add --id ui --desc 화면 --acceptance true --workspaces web >/dev/null 2>&1
+  ws_patch 'del(.workspaces[] | select(.name == "web"))'
+  git add -A && git commit -qm "web 을 뺐다"
+  out="$(PATH="$(path_without_extras)" h feature preflight --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "false"
+  assert_contains "$(jq -r '.problems[]' <<<"$out")" "설정에 없는 워크스페이스를 가리킨다: ui(web)"
+}
+
+test_runtime_lens_runs_per_workspace_in_its_dir() {
+  make_workspace_project
+  ws_patch '.workspaces[1].overrides.runtime = {enabled: true, appId: "web-app",
+      setup: [{name: "실행", command: "basename \"$PWD\" > {dir}/where"}],
+      screens: [{name: "첫 화면", command: "printf PNG > {out}"}], log: "echo 웹 로그", teardown: []}'
+  h feature add --id ui --desc 화면 --acceptance true --workspaces web >/dev/null 2>&1
+  assert_exit 0 h feature verify ui
+  local dir
+  dir="$(jq -r '.features[0].lastRuns[0].dir' .harness/features.json)"
+  assert_eq "$(jq -r '.features[0].lastRuns[0].workspace' .harness/features.json)" "web"
+  assert_eq "$(jq -r '.features[0] | has("lastRun")' .harness/features.json)" "false" "(루트 실행 결과 칸은 그대로)"
+  assert_contains "$dir" "-web"
+  assert_eq "$(cat "$dir/where")" "web" "(그 폴더에서 돈다)"
+  local out
+  out="$(h review --context ui)"
+  assert_contains "$out" "## 실행 확인 — web"
+  assert_contains "$out" "웹 로그"
+  ws_patch '.workspaces[1].overrides.runtime.setup = [{name: "실행", command: "exit 1"}]'
+  h feature verify ui >/dev/null 2>&1
+  assert_eq "$(field_of ui lastFailure)" "실행 확인(web) 실패"
+}
+
+# 워크스페이스가 없는 프로젝트는 워크스페이스를 넣기 전(14b3c2e)과 출력이 글자 하나 다르지 않다 (tests/golden/no-workspaces.sh)
+test_no_workspaces_outputs_are_unchanged() {
+  local out difference
+  out="$(mktemp -d)"
+  bash "$ROOT/tests/golden/no-workspaces.sh" "$HARNESS" "$out" >/dev/null 2>&1
+  difference="$(diff -r "$ROOT/tests/golden/no-workspaces" "$out" | head -40)"
+  assert_eq "$difference" "" "(골든과 다르다)"
+  rm -rf "$out"
+}
+
 # ── 실행 ────────────────────────────────────────────────────────────
 echo "harness tests"
 for name in $(declare -F | awk '{print $3}' | grep '^test_'); do

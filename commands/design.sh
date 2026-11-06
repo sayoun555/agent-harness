@@ -3,7 +3,9 @@
 # harness design — 설계 단계.
 #
 #   criteria                 이 프로젝트에 적용되는 설계 기준 (공통 + 스택 + 프로젝트)과 기본 동작 점검 항목
-#   new 이름                  양식에서 설계 문서를 만든다 (design.docsDir/이름.md). 점검 표에 프리셋 항목을 미리 넣는다
+#   new 이름 [--workspaces a,b]  양식에서 설계 문서를 만든다 (design.docsDir/이름.md). 점검 표에 프리셋 항목을 미리 넣는다
+#                            워크스페이스 프로젝트면 기능 분해에 워크스페이스 열을 더하고, 점검 항목은 루트와
+#                            --workspaces 의 것(없으면 모든 워크스페이스의 것)을 넣는다
 #   check 문서 [--json]       절·결정·검증 가능성·기능 분해 검사. 통과해야 기능 목록으로 넘어간다
 #   review-context 문서       독립 검토자에게 줄 컨텍스트 (프로토콜 + 기준 + 문서)
 #   features 문서 [--json]    기능 분해 표를 기능 원장 형식으로 (추가는 하지 않음)
@@ -20,6 +22,7 @@ source "$HARNESS_HOME/lib/design.sh"
 require_commands jq
 project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 없다 (harness init)"
 cd "$PROJECT_ROOT"
+load_config
 
 require_doc() {
   [[ -n "${1:-}" ]] || die "$EXIT_USAGE" "설계 문서 경로가 필요하다"
@@ -27,13 +30,40 @@ require_doc() {
 }
 
 cmd_new() {
-  local name="${1:-}" path
-  [[ "$name" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "$EXIT_USAGE" "사용: design new 이름 (영문 소문자 kebab-case)"
+  local name="${1:-}" path workspaces
+  [[ "$name" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "$EXIT_USAGE" "사용: design new 이름 [--workspaces a,b] (이름은 영문 소문자 kebab-case)"
+  shift
+  workspaces="$(flag_value --workspaces "$@")"
+  if [[ -n "$workspaces" ]]; then
+    require_known_workspaces "$workspaces"
+    set_criteria_scope "$ROOT_WORKSPACE" $(split_commas "$workspaces")
+  fi
   path="$(design_docs_dir)/$name.md"
   [[ -e "$path" ]] && die "$EXIT_USAGE" "이미 있다: ${path#"$PROJECT_ROOT"/}"
   mkdir -p "$(dirname "$path")"
-  sed "s/{이름}/$name/" "$DESIGN_TEMPLATE" | fill_baseline_table > "$path"
+  if has_workspaces; then
+    sed "s/{이름}/$name/" "$DESIGN_TEMPLATE" | fill_baseline_table | add_workspace_column > "$path"
+  else
+    sed "s/{이름}/$name/" "$DESIGN_TEMPLATE" | fill_baseline_table > "$path"
+  fi
   printf '%s\n' "${path#"$PROJECT_ROOT"/}"
+}
+
+# 기능 분해 표에 워크스페이스 열을 더한다 (양식 파일은 그대로 — 워크스페이스가 없는 프로젝트는 지금 양식 그대로 쓴다)
+add_workspace_column() {
+  awk -v want="## 기능 분해" -v col="$WORKSPACE_COLUMN" -v names="$(workspace_names_text | sed 's/,/ · /g')" '
+    /^## / { inside = (index($0, want) == 1 && length($0) == length(want)); rows = 0 }
+    inside && /^\|/ {
+      rows++
+      if (rows == 1) {
+        print "<!-- " col ": 이 기능이 바꿀 폴더의 워크스페이스 이름(" names "). 여럿이면 쉼표로. 게이트가 그 폴더에서 빌드 · 포맷을 돌리고,"
+        print "     그 워크스페이스의 기준이 대조표에 들어간다. 폴더 밖 파일(문서 등)만 바꾸면 - -->"
+        print ""
+        print $0 " " col " |"; next
+      }
+      if (rows == 2) { print $0 "---|"; next }
+    }
+    { print }'
 }
 
 # 양식의 점검 표 구분줄 뒤에 프리셋 항목 행을 넣는다 (항목이 없으면 그대로)
@@ -52,6 +82,7 @@ fill_baseline_table() {
 cmd_check() {
   local doc="${1:-}"; shift || true
   require_doc "$doc"
+  set_doc_criteria_scope "$doc"   # 기본 동작 점검은 루트 ∪ 문서의 워크스페이스 항목만 요구한다
   check_design_doc "$doc"
   local problems_json='[]' unresolved_json='[]' warnings_json='[]' ok=true
   [[ ${#DESIGN_PROBLEMS[@]} -gt 0 ]] && problems_json="$(printf '%s\n' "${DESIGN_PROBLEMS[@]}" | lines_to_json)"
@@ -95,6 +126,7 @@ cmd_trace() {
 cmd_review_context() {
   local doc="${1:-}"
   require_doc "$doc"
+  set_doc_criteria_scope "$doc"
   cat "$HARNESS_HOME/design/review-protocol.md"
   echo
   echo "# 적용되는 설계 기준"
@@ -108,11 +140,14 @@ cmd_review_context() {
 cmd_features() {
   local doc="${1:-}"; shift || true
   require_doc "$doc"
-  local rows
-  rows="$(table_rows "$doc" "기능 분해" | jq -Rsc --arg doc "$doc" \
+  local rows with_column=false
+  has_workspace_column "$doc" && with_column=true
+  rows="$(table_rows "$doc" "기능 분해" | jq -Rsc --arg doc "$doc" --argjson withColumn "$with_column" --arg root "$ROOT_WORKSPACE" \
     'split("\n") | map(select(length > 0) | split("\t")
        | {id: .[0], description: .[1], acceptance: .[2], designDoc: $doc}
-         + (if ((.[3] // "") | . != "" and . != "-") then {figma: .[3]} else {} end))')"
+         + (if ((.[3] // "") | . != "" and . != "-") then {figma: .[3]} else {} end)
+         + (if $withColumn then ((.[4] // "") | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "" and . != $root))) as $w
+              | (if ($w | length) > 0 then {workspaces: $w} else {} end) else {} end))')"
   if [[ "${1:-}" == "--json" ]]; then printf '%s\n' "$rows"; else jq -r '.[] | "\(.id)\t\(.description)\t\(.acceptance)"' <<<"$rows"; fi
 }
 
@@ -123,18 +158,21 @@ cmd_import() {
     cmd_check "$doc" || true
     die "$EXIT_GATE_FAILED" "설계 검사를 통과하지 못해 원장에 넣지 않았다. 위 문제와 사람 결정을 먼저 해결한다."
   fi
-  local ledger added=0 skipped=0 id desc acceptance screen decisions baseline
+  local ledger added=0 skipped=0 id desc acceptance screen workspaces decisions baseline with_column=0
   ledger="$(project_path "$(cfg '.state.featuresFile')")"
   decisions="$(human_decisions_json "$doc")"   # 사람이 내린 결정은 기능마다 붙어 구현 지시문에 들어간다
   baseline="$(baseline_by_feature_json "$doc")" # 반영한 기본 동작은 맡은 기능에만 붙는다
-  while IFS="$CELL" read -r id desc acceptance screen; do
+  has_workspace_column "$doc" && with_column=1   # 워크스페이스 열이 있으면 기능마다 원장의 workspaces 로
+  while IFS="$CELL" read -r id desc acceptance screen workspaces; do
     [[ -z "$id" ]] && continue
     [[ "$screen" == "-" ]] && screen=""
+    [[ "$with_column" -eq 1 ]] || workspaces=""
+    workspaces="$(split_commas "$workspaces" | awk -v root="$ROOT_WORKSPACE" '$0 != root' | paste -sd, -)"
     if [[ -f "$ledger" ]] && jq -e --arg id "$id" '.features[] | select(.id == $id)' "$ledger" >/dev/null; then
       skipped=$((skipped + 1)); continue
     fi
     bash "$HARNESS_HOME/commands/feature.sh" add --id "$id" --desc "$desc" --acceptance "$acceptance" \
-      --design "$doc" --decisions-json "$decisions" ${screen:+--figma "$screen"} \
+      --design "$doc" --decisions-json "$decisions" ${screen:+--figma "$screen"} ${workspaces:+--workspaces "$workspaces"} \
       --baseline-json "$(jq -c --arg id "$id" '.[$id] // []' <<<"$baseline")" >/dev/null
     added=$((added + 1))
   done < <(table_cells "$doc" "기능 분해")
@@ -142,7 +180,7 @@ cmd_import() {
 }
 
 case "${1:-}" in
-  criteria)       print_design_criteria; print_baseline_checks ;;
+  criteria)       print_design_criteria; print_baseline_checks ;;   # 워크스페이스 프로젝트면 루트 ∪ 모든 워크스페이스
   new)            shift; cmd_new "$@" ;;
   check)          shift; cmd_check "$@" ;;
   review-context) shift; cmd_review_context "$@" ;;

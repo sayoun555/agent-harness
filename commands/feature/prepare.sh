@@ -4,7 +4,7 @@
 #
 
 cmd_add() {
-  local id desc acceptance design decisions figma baseline deps problem file
+  local id desc acceptance design decisions figma baseline deps problem file workspaces
   id="$(flag_value --id "$@")"
   desc="$(flag_value --desc "$@")"
   acceptance="$(flag_value --acceptance "$@")"
@@ -13,7 +13,9 @@ cmd_add() {
   figma="$(flag_value --figma "$@")"
   baseline="$(flag_value --baseline-json "$@")"
   deps="$(depends_on_json "$(flag_value --depends-on "$@")")"
-  [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--figma 링크] [--baseline-json JSON] [--depends-on a,b]"
+  [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--figma 링크] [--baseline-json JSON] [--depends-on a,b] [--workspaces a,b]"
+  require_known_workspaces "$(flag_value --workspaces "$@")"
+  workspaces="$(workspaces_json "$(flag_value --workspaces "$@")")"
   jq -e 'type == "array"' <<<"${decisions:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--decisions-json 은 [{question, answer}] 배열"
   jq -e 'type == "array"' <<<"${baseline:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--baseline-json 은 [{id, title, how}] 배열"
   file="$(features_file)"
@@ -27,9 +29,10 @@ cmd_add() {
                                       + (if ($decisions | length) == 0 then {} else {decisions: $decisions} end)
                                       + (if $figma == "" then {} else {figma: $figma} end)
                                       + (if ($baseline | length) == 0 then {} else {baseline: $baseline} end)
-                                      + (if ($deps | length) == 0 then {} else {dependsOn: $deps} end)]' \
+                                      + (if ($deps | length) == 0 then {} else {dependsOn: $deps} end)
+                                      + (if ($workspaces | length) == 0 then {} else {workspaces: $workspaces} end)]' \
     --arg id "$id" --arg desc "$desc" --arg acc "$acceptance" --arg design "$design" --arg figma "$figma" \
-    --argjson decisions "${decisions:-[]}" --argjson baseline "${baseline:-[]}" --argjson deps "$deps"
+    --argjson decisions "${decisions:-[]}" --argjson baseline "${baseline:-[]}" --argjson deps "$deps" --argjson workspaces "$workspaces"
   echo "➕ 기능 추가: $id"
 }
 
@@ -87,6 +90,12 @@ check_ledger_ready() {
   local missing
   missing="$(jq -r '[.features[] | select(.status == "pending" and ((.acceptance // "") == "")) | .id] | join(", ")' "$(features_file)")"
   [[ -n "$missing" ]] && PREFLIGHT_PROBLEMS+=("acceptance 명령이 없는 기능: $missing")
+  # 원장의 워크스페이스가 설정에서 사라졌으면 그 기능의 게이트가 어느 폴더에서 돌지 모른다 (통과한 기능은 다시 열릴 때 잡힌다)
+  local unknown
+  unknown="$(jq -r --argjson known "$(printf '%s\n' ${WS_NAMES[@]+"${WS_NAMES[@]}"} | lines_to_json)" '
+    [.features[] | select(.status != "passing") | .id as $id | (.workspaces // [])[] | select(. as $w | $known | index($w) | not) | "\($id)(\(.))"]
+    | join(", ")' "$(features_file)")"
+  [[ -n "$unknown" ]] && PREFLIGHT_PROBLEMS+=("원장의 기능이 설정에 없는 워크스페이스를 가리킨다: $unknown — 설정에 되살리거나 feature edit ID --workspaces 로 고친다")
   return 0
 }
 
@@ -140,12 +149,25 @@ reopen_drifted_for_loop() {
 
 # 포맷 검사가 루프 전부터 실패하면 모든 기능이 남의 코드 때문에 포맷 게이트에서 막힌다. 시작하기 전에 알린다.
 #   포매터를 한 번 돌려 커밋(또는 기준선)하면 그 뒤로는 기능이 바꾼 파일만 검사에 걸린다.
+#   워크스페이스마다 그 폴더에서 돌린다. 폴더가 아직 없는 워크스페이스는 알리고 건너뛴다.
 check_format_ready() {
-  local check
+  local check name
   check="$(cfg '.build.formatCheckCommand')"
-  [[ -z "$check" ]] && return 0
-  run_locked_step "$check" && return 0
-  PREFLIGHT_PROBLEMS+=("포맷 검사가 루프 전부터 실패한다($check) — 포매터($(cfg '.build.formatCommand'))를 한 번 돌려 반영하거나 build.formatCheckCommand 를 비운다"$'\n'"$STEP_OUTPUT")
+  if [[ -n "$check" ]] && ! run_locked_step "$check"; then
+    PREFLIGHT_PROBLEMS+=("포맷 검사가 루프 전부터 실패한다($check) — 포매터($(cfg '.build.formatCommand'))를 한 번 돌려 반영하거나 build.formatCheckCommand 를 비운다"$'\n'"$STEP_OUTPUT")
+  fi
+  has_workspaces || return 0
+  for name in "${WS_NAMES[@]}"; do
+    if ! workspace_dir_exists "$name"; then
+      PREFLIGHT_NOTES+=("워크스페이스 $(workspace_label "$name") 의 폴더가 아직 없다 — 포맷 검사를 건너뛴다. 이 워크스페이스를 선언한 기능은 컴파일에서 실패한다")
+      continue
+    fi
+    check="$(workspace_build_command "$name" formatCheckCommand)"
+    [[ -z "$check" ]] && continue
+    run_locked_step "$check" && continue
+    PREFLIGHT_PROBLEMS+=("워크스페이스 $name 의 포맷 검사가 루프 전부터 실패한다($check) — 포매터($(workspace_build_command "$name" formatCommand))를 한 번 돌려 반영하거나 그 워크스페이스의 build.formatCheckCommand 를 비운다"$'\n'"$STEP_OUTPUT")
+  done
+  return 0
 }
 
 # 판단 대기 질문이 나온 뒤 커밋이 쌓였으면 알린다 — 사람이 낡은 전제로 답하지 않게(현장 보고 H11)
@@ -171,16 +193,19 @@ cmd_preflight() {
   local figma_notice
   figma_notice="$(figma_mcp_notice)"
   [[ -n "$figma_notice" ]] && PREFLIGHT_NOTES+=("$figma_notice")
-  local ok=true problems_json='[]' notes_json='[]' mcp_json
+  local ok=true problems_json='[]' notes_json='[]' mcp_json workspaces_json=null
   [[ ${#PREFLIGHT_PROBLEMS[@]} -gt 0 ]] && { ok=false; problems_json="$(printf '%s\n' "${PREFLIGHT_PROBLEMS[@]}" | lines_to_json)"; }
   [[ ${#PREFLIGHT_NOTES[@]} -gt 0 ]] && notes_json="$(printf '%s\n' "${PREFLIGHT_NOTES[@]}" | lines_to_json)"
   # MCP 는 막지 않는다. 연결 상태만 싣는다 (루프가 검증자 지시를 고른다).
   mcp_json="$(mcp_status_json)"
+  # 워크스페이스가 있을 때만 싣는다. 루프가 기능의 workspaces 를 함께 읽고 MCP 지시를 그 기능에 맞춰 고른다.
+  has_workspaces && workspaces_json="$(workspaces_summary_json)"
   emit "$(json_mode_of "$@")" \
     "$(jq -cn --argjson ok "$ok" --argjson problems "$problems_json" --argjson notes "$notes_json" --argjson mcp "$mcp_json" \
        --argjson parallel "$(cfg '.loop.parallel')" --argjson autoCommit "$(auto_commit_enabled && echo true || echo false)" \
-       --argjson agents "$(plugin_agents_json)" \
-       '{ok: $ok, problems: $problems, notes: $notes, mcp: $mcp, parallel: $parallel, autoCommit: $autoCommit, agents: $agents}')" \
+       --argjson agents "$(plugin_agents_json)" --argjson workspaces "$workspaces_json" \
+       '{ok: $ok, problems: $problems, notes: $notes, mcp: $mcp, parallel: $parallel, autoCommit: $autoCommit, agents: $agents}
+        + (if $workspaces == null then {} else {workspaces: $workspaces} end)')" \
     "$([[ "$ok" == true ]] && echo "✅ preflight 통과" || { echo "⛔ preflight 실패"; printf '   - %s\n' "${PREFLIGHT_PROBLEMS[@]}"; })
 $([[ ${#PREFLIGHT_NOTES[@]} -gt 0 ]] && printf 'ℹ️ %s\n' "${PREFLIGHT_NOTES[@]}")
 $(mcp_status_text "$mcp_json")"

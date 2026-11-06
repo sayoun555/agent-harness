@@ -11,12 +11,14 @@ set -euo pipefail
 source "$HARNESS_HOME/lib/common.sh"
 source "$HARNESS_HOME/lib/cli.sh"
 source "$HARNESS_HOME/lib/features.sh"
+source "$HARNESS_HOME/lib/changes.sh"
 source "$HARNESS_HOME/lib/trace.sh"
 source "$HARNESS_HOME/lib/criteria.sh"
 source "$HARNESS_HOME/lib/prompts.sh"
 require_commands jq
 project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 없다 (harness init)"
 cd "$PROJECT_ROOT"
+load_config
 
 role="${1:-}"; id="${2:-}"
 [[ "$role" =~ ^(implement|review)$ && -n "$id" ]] || die "$EXIT_USAGE" "사용: harness prompt <implement|review> ID [--mode M] [--json]"

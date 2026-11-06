@@ -5,13 +5,14 @@
 #   조회     list [--json] · next [--json] [--limit N] · status [--json]   (--json 에 --fields a,b 면 그 필드만)
 #            show ID [--fields a,b]                                 기능 하나 (JSON 한 줄)
 #            brief ID [--mode M] [--json]                           harness prompt implement 와 같다 (읽기만)
-#   준비     add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--depends-on a,b]
-#            edit ID [--desc] [--acceptance] [--design] [--figma] [--depends-on a,b]   등록한 기능 고치기 (원장은 직접 편집 금지)
+#   준비     add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--depends-on a,b] [--workspaces a,b]
+#            edit ID [--desc] [--acceptance] [--design] [--figma] [--depends-on a,b] [--workspaces a,b]   등록한 기능 고치기 (원장은 직접 편집 금지)
 #            remove ID · move ID (--before ID | --after ID | --first | --last)
 #            start ID [--mode M] [--json]                          구현 시작: 구현 프롬프트 + 진행 중 표시 (구현자가 실행)
 #            claim ID --files 경로,경로                            같은 트리에서 기능이 맡은 파일 (범위에 더한다)
 #            preflight [--json]                                    시작 전 점검 (커밋 없이 운용하면 기준선 저장)
 #   판정     verify ID [--json]                                    컴파일 → 포맷 → 테스트 약화 → acceptance (→ 실행 렌즈). 통과면 verified
+#                                                                  워크스페이스 프로젝트면 컴파일 · 포맷 · 실행 렌즈는 기능의 워크스페이스마다 그 폴더에서
 #            review ID --verdict-json JSON | --verdict-file 파일     독립 검증자의 대조표. 승인·반려는 하네스가 정한다
 #            review ID --approve [--reason 근거] | --reject --reason 이유   사람이 직접 판정할 때
 #            reject ID --reason 이유                               review --reject 와 같다
@@ -51,6 +52,7 @@ done
 require_commands git jq "$SHA1_COMMAND"
 project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 없다 (harness init)"
 cd "$PROJECT_ROOT"
+load_config
 
 main() {
   local sub="${1:-}"; shift || true

@@ -20,7 +20,7 @@ cmd_list() {
   local filter
   filter="$(fields_filter "$@")"   # 따로 대입해야 이름이 틀렸을 때 여기서 멈춘다
   if has_flag --json "$@"; then jq -c "[.features[] | $filter]" "$(features_file)"; return; fi
-  jq -r '.features[] | "\(.status)\t\(.id)\t\(.description)\(if (.figma // "") != "" then "  [Figma]" else "" end)"' "$(features_file)" | column -t -s $'\t'
+  jq -r '.features[] | "\(.status)\t\(.id)\t\(.description)\(if (.figma // "") != "" then "  [Figma]" else "" end)\(if (.workspaces // []) | length > 0 then "  [\(.workspaces | join(","))]" else "" end)"' "$(features_file)" | column -t -s $'\t'
 }
 
 # 기능 하나만. 상태 하나를 확인하려고 모든 기능을 읽지 않는다.

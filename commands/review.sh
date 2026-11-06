@@ -23,25 +23,64 @@ source "$HARNESS_HOME/lib/design.sh"
 require_commands git jq
 project_is_plugged_in || { info "review: 이 프로젝트에 하네스가 없다 — 건너뜀"; exit 0; }
 cd "$PROJECT_ROOT"
+load_config
 
 # 재귀 가드: 적대자 LLM 안의 훅이 또 review 를 부르지 않게 한다.
 [[ "${HARNESS_REVIEWING:-0}" == "1" ]] && { info "review: 재귀 가드 — 건너뜀"; exit 0; }
 
 print_stack_criteria() {
   print_review_criteria
-  if [[ -n "$(cfg_lines '.review.guidance')" ]]; then
-    echo "## 스택 판단 기준"
-    cfg_lines '.review.guidance' | sed 's/^/- /'
+  if has_workspaces; then
+    print_workspace_stack_notes
+  else
+    if [[ -n "$(cfg_lines '.review.guidance')" ]]; then
+      echo "## 스택 판단 기준"
+      cfg_lines '.review.guidance' | sed 's/^/- /'
+      echo
+    fi
+    echo "## 스택 footgun (각각 점검)"
+    load_config
+    jq -r '(.review.footguns // [])[] | "- [\(.sev)] \(.id): \(.check)"' <<<"$RESOLVED_CONFIG"
     echo
   fi
-  echo "## 스택 footgun (각각 점검)"
-  load_config
-  jq -r '(.review.footguns // [])[] | "- [\(.sev)] \(.id): \(.check)"' <<<"$RESOLVED_CONFIG"
-  echo
   local docs
   docs="$(cfg '.designDocsDir')"
   [[ -n "$docs" ]] && { echo "## 설계 문서"; echo "- $docs/ 아래. 관련 절만 grep 으로 찾아 대조한다."; echo; }
   return 0
+}
+
+# 워크스페이스 프로젝트: 판단 기준과 footgun 을 범위의 설정(루트 · 워크스페이스)마다 묶는다. 빈 묶음은 싣지 않는다.
+print_workspace_stack_notes() {
+  local name
+  while IFS= read -r name; do
+    ( use_workspace "$name"
+      local label guidance footguns
+      label="$(workspace_stack_label "$name")"
+      guidance="$(cfg_lines '.review.guidance')"
+      footguns="$(jq -r '(.review.footguns // [])[] | "- [\(.sev)] \(.id): \(.check)"' <<<"$RESOLVED_CONFIG")"
+      [[ -n "$guidance" ]] && { echo "## 스택 판단 기준 — $label"; sed 's/^/- /' <<<"$guidance"; echo; }
+      [[ -n "$footguns" ]] && { echo "## 스택 footgun — $label (각각 점검)"; printf '%s\n' "$footguns"; echo; }
+      true )
+  done < <(scope_config_names)
+  return 0
+}
+
+# 워크스페이스 프로젝트: 이 기능의 게이트 · 기준이 쓴 워크스페이스. 선언하지 않았는데 바꾼 곳은 따로 알린다.
+print_workspace_note() {  # print_workspace_note <id>
+  has_workspaces || return 0
+  local declared name labels=() undeclared=()
+  declared=" $(declared_workspaces "$1" | tr '\n' ' ') "
+  for name in "${FEATURE_WORKSPACES[@]}"; do
+    labels+=("$(workspace_label "$name")")
+    [[ "$name" == "$ROOT_WORKSPACE" || "$declared" == *" $name "* ]] || undeclared+=("$name")
+  done
+  echo "## 워크스페이스"
+  echo "- 게이트 · 기준: $(printf '%s, ' "${labels[@]}" | sed 's/, $//')"
+  [[ "$declared" =~ [^[:space:]] ]] && echo "- 기능이 선언한 워크스페이스: $(echo $declared | sed 's/ /, /g')"
+  if [[ ${#undeclared[@]} -gt 0 ]]; then
+    echo "- 선언하지 않은 워크스페이스를 바꿨다: $(printf '%s, ' "${undeclared[@]}" | sed 's/, $//') — 이 기능에 필요한 변경인지 본다. 필요 없는 변경이면 REQ 위반이다. 그 워크스페이스의 기준도 대조표에 들어 있다."
+  fi
+  echo
 }
 
 print_feature_context() {  # print_feature_context <id>
@@ -50,6 +89,7 @@ print_feature_context() {  # print_feature_context <id>
   echo "## 검토 대상 기능"
   jq -r '"- id: \(.id)\n- 설명: \(.description)\n- acceptance: \(.acceptance)"' <<<"$(feature_json "$id")"
   echo
+  print_workspace_note "$id"
   print_design_reference "$id"
   print_figma_reference "$id"
   print_baseline_reference "$id"
@@ -186,6 +226,7 @@ run_llm_review() {
   [[ -z "$llm" ]] && { info "review: LLM CLI(codex·claude)가 없다 — 의미 검토 건너뜀"; exit 0; }
   while IFS= read -r f; do [[ -n "$f" ]] && files+=("$f"); done < <(target_files "$@")
   [[ ${#files[@]} -eq 0 ]] && { echo "✅ review: 검토할 파일 없음"; exit 0; }
+  if has_workspaces; then set_criteria_scope $(for f in "${files[@]}"; do workspace_for_path "$f"; done | awk '!seen[$0]++'); fi
 
   local prompt output
   prompt="$(mktemp)"
@@ -211,6 +252,8 @@ if [[ "${1:-}" == "--criteria" ]]; then
   print_review_criteria
 elif [[ "${1:-}" == "--context" ]]; then
   [[ -n "${2:-}" ]] || die "$EXIT_USAGE" "사용: harness review --context 기능ID"
+  # 워크스페이스 프로젝트면 기준 · footgun · 대조표가 이 기능의 워크스페이스(선언 ∪ 건드린 곳) 것이다
+  if has_workspaces; then require_features_file; require_feature "$2"; set_feature_criteria_scope "$2"; fi
   print_context "$2"
 else
   run_llm_review "$@"

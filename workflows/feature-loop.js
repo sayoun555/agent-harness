@@ -38,7 +38,7 @@ const MAX_ITERATIONS = (args && args.maxIterations) || 20
 const BUDGET_FLOOR = 50000
 
 // 원장은 필요한 필드만 읽는다. 전체에는 실패 출력 · 대조표가 실려 커지고, 명령 실행 에이전트가 옮기는 동안 걸러질 수 있다.
-const SELECT_FIELDS = 'id,attempts,figma'                 // 선택: 태그 · 시도 횟수 · 구현자 종류
+const SELECT_FIELDS = 'id,attempts,figma'                 // 선택: 태그 · 시도 횟수 · 구현자 종류 (워크스페이스 프로젝트면 workspaces 도 — MCP 지시를 고른다)
 const SUMMARY_FIELDS = 'id,status,lastFailure,question,askedAt,dependsOn'   // 끝 요약 (dependsOn: 앞 기능을 기다리는 기능)
 
 // ── 스키마 ─────────────────────────────────────────────────────────
@@ -128,7 +128,7 @@ async function spawn(prompt, opts, role) {
 // 실제 화면을 MCP 로 확인하라는 지시(runtimeHints)가 붙은 검증은 그 MCP 를 가진 기본 에이전트로.
 function implementerOf(feature) { return feature.figma ? 'figmaImplementer' : 'implementer' }
 function reviewerOf(feature) {
-  if (runtimeHints.length) return null
+  if (hintsFor(feature).length) return null
   return feature.figma ? 'figmaReviewer' : 'reviewer'
 }
 
@@ -184,9 +184,19 @@ function implementPrompt(feature, mode) {
 // 사전 점검에서 연결된 MCP 만 검증 지시로 붙인다. 없으면 지시도 없다.
 let runtimeHints = []
 
+// 워크스페이스 프로젝트면 MCP 마다 그것을 권한 설정(workspaces, 루트는 -)이 달려 온다.
+// 그 워크스페이스를 선언한 기능에만 지시를 붙인다. 태그가 없거나 루트가 권한 것은 모든 기능에 붙인다(워크스페이스가 없는 프로젝트는 지금처럼 전부).
+function hintsFor(feature) {
+  const declared = feature.workspaces || []
+  return runtimeHints
+    .filter((m) => !m.workspaces || m.workspaces.includes('-') || m.workspaces.some((w) => declared.includes(w)))
+    .map((m) => m.reviewHint)
+}
+
 function reviewPrompt(feature) {
-  const runtime = runtimeHints.length
-    ? ['', '[런타임 확인 — 연결된 MCP]', ...runtimeHints.map((h) => `- ${h}`)].join('\n')
+  const hints = hintsFor(feature)
+  const runtime = hints.length
+    ? ['', '[런타임 확인 — 연결된 MCP]', ...hints.map((h) => `- ${h}`)].join('\n')
     : ''
   return [
     `너는 기능 ${feature.id} 을 구현하지 않은 독립 검증자다.`,
@@ -322,7 +332,8 @@ const AUTO_COMMIT = preflight.autoCommit !== false
 AGENTS = preflight.agents || {}
 if (AGENTS.implementer && !agentsUnavailable) log('하네스 전용 에이전트 사용 (도구를 필요한 것만 가진 정의)')
 const mcp = Array.isArray(preflight.mcp) ? preflight.mcp : []
-runtimeHints = mcp.filter((m) => m.state === 'connected' && m.reviewHint).map((m) => m.reviewHint)
+runtimeHints = mcp.filter((m) => m.state === 'connected' && m.reviewHint)
+const selectFields = preflight.workspaces ? `${SELECT_FIELDS},workspaces` : SELECT_FIELDS
 const mcpSuggestions = mcp.filter((m) => m.state !== 'connected')
   .map((m) => ({ name: m.name, state: m.state, purpose: m.purpose, install: m.install }))
 if (runtimeHints.length) log(`런타임 검증 MCP 연결됨: ${mcp.filter((m) => m.state === 'connected').map((m) => m.name).join(', ')}`)
@@ -347,12 +358,12 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
   // 선택 응답을 잃었거나 거부됐으면 할 일이 없는 것이 아니다 — 원장을 읽지 못한 것이다. 완료로 끝내지 않고 멈춘다.
   let outcomes
   if (PARALLEL > 1) {
-    const batch = await runHarness(`feature next --json --limit ${PARALLEL} --fields ${SELECT_FIELDS}`, `선택#${iteration}`)
+    const batch = await runHarness(`feature next --json --limit ${PARALLEL} --fields ${selectFields}`, `선택#${iteration}`)
     if (!Array.isArray(batch)) { stopReason = 'ledger-unreadable'; break }
     if (batch.length === 0) { stopReason = 'all-done'; break }
     outcomes = await runParallel(batch, iteration, AUTO_COMMIT)
   } else {
-    const feature = await runHarness(`feature next --json --fields ${SELECT_FIELDS}`, `선택#${iteration}`)
+    const feature = await runHarness(`feature next --json --fields ${selectFields}`, `선택#${iteration}`)
     if (lostReply(feature)) { stopReason = 'ledger-unreadable'; break }
     if (!feature.id) { stopReason = 'all-done'; break }
     outcomes = [await runSequential(feature, iteration, AUTO_COMMIT)]

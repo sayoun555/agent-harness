@@ -62,6 +62,7 @@ project_is_plugged_in() { [[ -f "$PROJECT_CONFIG" ]]; }
 # ── 설정 해석 ───────────────────────────────────────────────────────
 # 해석 순서(뒤가 앞을 덮는다): defaults → preset → addons(배열은 이어 붙임) → project.json
 #   객체는 깊게 병합, 배열은 통째로 교체(jq `*` 의미).
+#   이것이 루트 설정이다. project.json 에 workspaces 가 있으면 폴더마다 해석한 설정이 더 있다(lib/workspaces.sh).
 DEFAULTS_FILE="$HARNESS_HOME/presets/_defaults.json"
 RESOLVED_CONFIG=""
 
@@ -77,6 +78,18 @@ preset_file_for() {
 #   project.json 은 지금처럼 맨 마지막에 덮는다(배열은 교체).
 addon_file_for() { printf '%s\n' "$HARNESS_HOME/presets/addons/$1.json"; }
 
+# 층을 쌓는 jq 정의. 루트 설정과 워크스페이스 설정(lib/workspaces.sh)이 같이 쓴다.
+readonly JQ_STACK_LAYERS='
+    def stack($base; $add):
+      if ($base | type) == "object" and ($add | type) == "object" then
+        reduce ($add | keys_unsorted[]) as $k ($base;
+          .[$k] = (if has($k) then stack(.[$k]; $add[$k]) else $add[$k] end))
+      elif ($base | type) == "array" and ($add | type) == "array" then
+        $base + [$add[] | select(. as $item | any($base[]; . == $item) | not)]
+      else $add end;'
+
+# 루트 설정. 워크스페이스 설정으로 바꿨다가 돌아올 때 쓴다(lib/workspaces.sh 의 use_root_config).
+ROOT_RESOLVED_CONFIG=""
 
 load_config() {
   [[ -n "$RESOLVED_CONFIG" ]] && return 0
@@ -91,17 +104,14 @@ load_config() {
     [[ -f "$file" ]] || die "$EXIT_CONFIG" "애드온이 없다: $name ($file)"
     addons+=("$file")
   done < <(jq -r '(.addons // [])[]' "$PROJECT_CONFIG" 2>/dev/null || true)
-  RESOLVED_CONFIG="$(jq -s '
-    def stack($base; $add):
-      if ($base | type) == "object" and ($add | type) == "object" then
-        reduce ($add | keys_unsorted[]) as $k ($base;
-          .[$k] = (if has($k) then stack(.[$k]; $add[$k]) else $add[$k] end))
-      elif ($base | type) == "array" and ($add | type) == "array" then
-        $base + [$add[] | select(. as $item | any($base[]; . == $item) | not)]
-      else $add end;
+  RESOLVED_CONFIG="$(jq -s "$JQ_STACK_LAYERS"'
     (reduce .[2:-1][] as $addon (.[0] * .[1]; stack(.; $addon))) * (.[-1] | del(.preset, .addons))' \
     "$DEFAULTS_FILE" "$preset_file" ${addons[@]+"${addons[@]}"} "$PROJECT_CONFIG")" \
     || die "$EXIT_CONFIG" "설정 병합 실패 — JSON 문법을 확인하라: $PROJECT_CONFIG"
+  ROOT_RESOLVED_CONFIG="$RESOLVED_CONFIG"
+  # 워크스페이스 목록은 있을 때만 읽고 검사한다. 없는 프로젝트는 문자열 비교 하나로 지나간다.
+  if [[ "$RESOLVED_CONFIG" == *'"workspaces"'* ]]; then load_workspaces; fi
+  return 0
 }
 
 # cfg <jq-path>  → 문자열 값(없으면 빈 문자열)
@@ -157,3 +167,6 @@ json_update() {
 }
 
 utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# 폴더마다 스택이 다른 저장소(워크스페이스). 설정 해석(load_config)이 쓰므로 여기서 함께 읽는다.
+source "$HARNESS_HOME/lib/workspaces.sh"

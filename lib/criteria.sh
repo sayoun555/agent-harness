@@ -7,6 +7,7 @@
 #
 # 이름만 적으면 하네스의 design/criteria/, 경로(/ 포함)면 프로젝트 파일.
 # 프로젝트가 직접 쌓은 기준은 .harness/criteria/ 에 두면 설정 없이 자동으로 들어간다.
+# 워크스페이스 프로젝트면 기준 범위(lib/workspaces.sh 의 CRITERIA_SCOPE)의 설정마다 모아 합친다(같은 이름은 한 번).
 #
 
 readonly PROJECT_CRITERIA_DIR_NAME="criteria"
@@ -31,7 +32,7 @@ resolve_criteria_files() {  # resolve_criteria_files < 이름 목록
   done
 }
 
-design_criteria_files() { cfg_lines '.design.criteria' | resolve_criteria_files; }
+design_criteria_files() { scoped_config_lines '.design.criteria' | resolve_criteria_files; }
 
 project_criteria_files() {
   local dir
@@ -41,7 +42,7 @@ project_criteria_files() {
 }
 
 review_criteria_files() {
-  { cfg_lines '.review.commonCriteria'; cfg_lines '.review.criteria'; } | resolve_criteria_files
+  scoped_config_lines '.review.commonCriteria' '.review.criteria' | resolve_criteria_files
   project_criteria_files
 }
 

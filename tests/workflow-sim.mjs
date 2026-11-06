@@ -193,5 +193,79 @@ try {
   console.log('  ' + nodes.join('\n  '))
 } finally {
   rmSync(project, { recursive: true, force: true })
+}
+
+// ── 워크스페이스: MCP 지시는 그 MCP 를 권한 워크스페이스의 기능에만 ──────────
+//   web(nextjs) 이 Playwright 를 권한다. web 기능의 검증자는 "cd web && npm run dev" 로 띄우라는 지시를 받고(기본 에이전트),
+//   server 기능의 검증자는 지시 없이 가벼운 전용 정의로 뜬다.
+function makeWorkspaceProject() {
+  const dir = mkdtempSync(join(tmpdir(), 'harness-sim-ws-'))
+  const run = (c) => { const r = sh(dir, c); if (r.status !== 0) throw new Error(`${c}\n${r.stderr}`) }
+  run('git init -q && git config user.email t@e && git config user.name t')
+  run('mkdir -p src tests web/src/app server/src && echo "export const add = (a, b) => a + b;" > src/math.js')
+  writeFileSync(join(dir, 'tests/math.test.js'), 'test("adds", () => { expect(add(1, 2)).toBe(3) })\n')
+  writeFileSync(join(dir, 'web/src/app/page.tsx'), 'export default function Page() { return null }\n')
+  writeFileSync(join(dir, 'server/src/Main.kt'), 'fun main() {}\n')
+  run(`bash ${HARNESS} init --preset generic --no-git-hooks 2>/dev/null`)
+  const configPath = join(dir, '.harness/project.json')
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  Object.assign(config, {
+    testGuard: { testCasePattern: '\\btest\\(', assertionPattern: '\\bexpect\\(', skipPattern: '\\btest\\.skip\\(' },
+    loop: { maxAttempts: 3, repeatLimit: 2 },
+    workspaces: [
+      { name: 'server', dir: 'server', preset: 'generic', overrides: { source: { extensions: ['kt'] } } },
+      { name: 'web', dir: 'web', preset: 'nextjs', overrides: { build: { compileCommand: 'test -d src' } } },
+    ],
+  })
+  writeFileSync(configPath, JSON.stringify(config, null, 2))
+  const add = (id, desc, acceptance, extra) => run(`bash ${HARNESS} feature add --id ${id} --desc '${desc}' --acceptance '${acceptance}' ${extra} 2>/dev/null`)
+  add('ui', '화면', 'test -f web/src/app/new.tsx', '--workspaces web')
+  add('api', 'API', 'test -f server/src/Api.kt', '--workspaces server')
+  run('git add -A && git commit -qm init')
+  return dir
+}
+
+const wsProject = makeWorkspaceProject()
+try {
+  const reviewPrompts = {}
+  const reviewerTypes = {}
+  const writes = {
+    ui: () => writeFileSync(join(wsProject, 'web/src/app/new.tsx'), 'export const New = () => null\n'),
+    api: () => writeFileSync(join(wsProject, 'server/src/Api.kt'), 'fun api() = 1\n'),
+  }
+  const run = await loadWorkflow({
+    agent: async (prompt, opts = {}) => {
+      const props = Object.keys((opts.schema && opts.schema.properties) || {})
+      if (props.includes('exitCode')) {
+        const r = sh(wsProject, prompt.trim().split('\n').pop().replace(/^\.harness\/bin\/harness/, `bash ${HARNESS}`))
+        return { exitCode: r.status, stdout: r.stdout }
+      }
+      const id = featureIdOf(prompt)
+      if (props.includes('filesChanged')) {
+        followBootstrap(wsProject, prompt)
+        writes[id]()
+        return { needsDecision: false, question: '', summary: `sim ${id}`, filesChanged: [] }
+      }
+      reviewPrompts[id] = prompt
+      reviewerTypes[id] = opts.agentType
+      return checklistVerdict(followBootstrap(wsProject, prompt))
+    },
+    parallel: fakeParallel,
+    phase: () => {},
+    log: () => {},
+    args: { maxIterations: 10 },
+    budget: { total: null, spent: () => 0, remaining: () => Infinity },
+  })
+  const result = await run()
+  assert.equal(result.stopReason, 'all-done')
+  assert.deepEqual(result.passing.sort(), ['api', 'ui'])
+  assert.match(reviewPrompts.ui, /\[런타임 확인 — 연결된 MCP\]/)
+  assert.match(reviewPrompts.ui, /먼저 백그라운드로 띄운다: cd web && npm run dev/)
+  assert.doesNotMatch(reviewPrompts.api, /런타임 확인/, 'server 기능에는 Playwright 지시를 붙이지 않는다')
+  assert.equal(reviewerTypes.ui, undefined, 'MCP 로 화면을 볼 검증자는 기본 에이전트')
+  assert.equal(reviewerTypes.api, 'agent-harness:harness-reviewer', '지시가 없는 검증자는 가벼운 전용 정의')
+  console.log('✓ 워크스페이스: MCP 지시는 그 워크스페이스의 기능에만')
+} finally {
+  rmSync(wsProject, { recursive: true, force: true })
   rmSync(FAKE_BIN, { recursive: true, force: true })
 }

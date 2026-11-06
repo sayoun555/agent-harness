@@ -215,6 +215,43 @@ GitHub 트리거는 main 에 직접 커밋하지 않고 PR 을 연다. 사람이
 
 `presets/_defaults.json` → `presets/<preset>.json` → `presets/addons/<addon>.json`(배열은 이어 붙임) → `.harness/project.json` 순서로 덮는다. 객체는 깊게 병합, 배열은 교체.
 스택 전용 내용(footgun·판단 기준·테스트 패턴·위험 경로)은 전부 프리셋에 있다. 코어 스크립트와 적대자 프로토콜에는 스택 이름이 나오지 않는다.
+이것이 루트 설정이다. 한 저장소에 스택이 여럿이면 폴더마다 설정을 하나씩 더 둔다(아래 워크스페이스).
+
+## 워크스페이스
+
+서버 · 웹 · 앱이 한 저장소에 있으면 `project.json` 에 `workspaces` 를 둔다. 폴더마다 프리셋을 하나씩 고른다.
+
+```json
+"workspaces": [
+  {"name": "server", "dir": "server", "preset": "spring", "overrides": {"build": {"compileCommand": "./gradlew testClasses --console=plain -q"}}},
+  {"name": "web", "dir": "frontend", "preset": "nextjs"}
+]
+```
+
+- **설정.** 워크스페이스의 설정은 `_defaults` → 그 `preset` → 애드온(루트 `addons` 에 자기 `addons` 를 더해 이어 붙임) → `project.json`(`preset` · `addons` · `workspaces` · `build` · `app` · `runtime` 은 빼고) → `overrides` 순서로 덮는다. 배열은 지금처럼 통째로 바뀐다.
+  루트 `project.json` 의 값은 모든 워크스페이스에 들어간다. 그래서 `loop` · `state` · `approval` 같은 프로젝트 전체 값은 어느 설정에서 읽어도 같다. 거꾸로, 스택에 묶인 값(`testGuard` · `source` · `rules` 의 패턴)은 루트가 아니라 그 워크스페이스의 `overrides` 에 적는다.
+  `build` · `app` · `runtime` 은 폴더에 묶여 있어 물려받지 않는다. 루트 `build` 는 어느 워크스페이스에도 없는 파일(문서 등)을 바꾼 기능에서만 돈다.
+  `overrides` 에는 프로젝트 전체 값(`loop` · `state` · `guard` · `governingDoc` · `figma` · `designDocsDir` · `rules.driftIgnore` · `design.docsDir` · `review.maxDiffLines`)을 적지 못한다. 이름 · `dir` 가 겹치거나, `dir` 에 `..` 가 있거나, 없는 프리셋을 고르면 설정 오류(exit 3)다.
+  확인은 `harness config --workspace server`, 파일 하나가 따르는 설정은 `harness config --for frontend/src/app/page.tsx` 다.
+- **파일이 따르는 설정.** `dir` 가 가장 긴 접두사인 워크스페이스다. 경로 조각 단위로 맞춘다(`frontend` 는 `frontend-admin/` 을 품지 않는다). 어디에도 없으면 루트이고, 이름은 `-` 로 적는다.
+  글롭과 경로 정규식(`approval.riskGlobs` · `rules.forbiddenImports[].files` · `source.mainGlobs` · `source.testPathPattern`)은 워크스페이스 기준 경로로 먼저, 그다음 저장소 기준 경로로 맞춘다. 프리셋이 저장소 루트 기준(`src/*` · `supabase/migrations/*`)으로 쓰여 있기 때문이다.
+- **기능.** 원장의 `workspaces` 에 그 기능이 바꿀 워크스페이스를 적는다. 설계 문서 기능 분해의 "워크스페이스" 열에서 `design import` 가 옮기고, `feature add|edit --workspaces a,b` 로도 적는다. 바꾸면 판정을 받은 기능은 게이트부터 다시 한다.
+  게이트와 기준이 쓰는 워크스페이스는 선언 ∪ 이번 변경이 건드린 곳이다. 선언했지만 아직 건드리지 않은 곳도 컴파일한다 — 서버 API 를 바꾼 기능은 웹이 여전히 컴파일돼야 끝난다. 선언하지 않았는데 건드린 곳도 돌고, 검증 컨텍스트가 그렇다고 알린다. 이름을 바꿔 다른 워크스페이스로 옮긴 파일은 두 곳을 다 센다. 문서만 바꾼 기능은 루트 게이트만 돈다.
+
+| 단계 | 워크스페이스가 있을 때 |
+|---|---|
+| check · 크기 | 파일마다 그 파일의 설정 |
+| 컴파일 · 포맷 | 기능의 워크스페이스마다 그 폴더에서(`cd frontend && …`), 빌드 잠금 안에서. 단계 이름이 `컴파일(web)` 이라 같은 실패의 반복도 워크스페이스마다 갈린다 |
+| 테스트 약화 | 전체를 한 번 보되, 테스트 파일을 워크스페이스별로 묶어 그 패턴으로 세고 비교한다(`server: assertion 12 → 10`). 패턴이 없는 묶음은 보지 않는다. 테스트를 다른 워크스페이스로 옮기면 옮긴 쪽 합계가 줄어 실패한다 |
+| acceptance | 저장소 루트에서 한 번. 설계 문서에 `cd server && …` 로 적는다 |
+| 실행 렌즈 | `runtime.enabled` 인 워크스페이스마다 그 폴더에서. 결과는 원장 `lastRuns[]` 에 워크스페이스마다 하나 |
+| 기준 · 대조표 · footgun | 기능의 워크스페이스(루트 파일을 바꿨으면 루트도)의 것을 합친다. 같은 기준 파일은 한 번. 구현 프롬프트 · 검증 프롬프트 · 대조표 판정이 같은 범위를 쓴다. 구현 프롬프트에 "워크스페이스: server (server/ · spring) — 빌드는 그 폴더에서 `…`" 줄과 그 폴더의 포맷 명령이 들어간다 |
+| 기본 동작 점검 | 루트 ∪ 그 설계 문서의 워크스페이스 항목만 요구한다. `design new 이름 --workspaces a,b` 는 그 항목만 표에 미리 넣는다(없으면 전부) |
+| MCP | 같은 이름은 하나로 모으고 권한 워크스페이스를 단다. 루프는 그 워크스페이스를 선언한 기능의 검증자에게만 지시를 붙인다. `{startCommand}` 는 `cd frontend && npm run dev` 가 된다 |
+| 허용 규칙 · ci | 워크스페이스마다의 빌드 명령(컴파일 · 테스트 · 포맷)도 넣고 돌린다. 폴더가 아직 없는 워크스페이스는 ci 가 건너뛴다 |
+| 사전 점검 | 포맷 검사를 워크스페이스마다 그 폴더에서 돌린다. 폴더가 아직 없으면 알리고 건너뛴다(그 워크스페이스를 선언한 기능은 컴파일에서 실패한다). 원장의 기능이 설정에 없는 워크스페이스를 가리키면 루프를 시작하지 않는다 |
+
+`workspaces` 가 없는 프로젝트는 넣기 전과 출력이 글자 하나 다르지 않다. `tests/golden/no-workspaces/` 에 넣기 전 코드의 출력(설정 · check · 프롬프트 · 원장 · 설계 · 허용 규칙 · MCP · 사전 점검)이 있고, 테스트가 매번 비교한다.
 
 ## 검증 판정
 
@@ -267,8 +304,8 @@ GitHub 트리거는 main 에 직접 커밋하지 않고 PR 을 연다. 사람이
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 210개, 모델 호출 없음
-node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 228개, 모델 호출 없음
+node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인
 node tests/workflow-sim-recovery.mjs  # 복구: 전용 에이전트 없는 세션 · 프로젝트 밖 작업 디렉터리 · 잃은 응답 · 헛도는 반복

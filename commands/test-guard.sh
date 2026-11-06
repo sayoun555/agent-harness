@@ -9,6 +9,8 @@
 #     기준은 기본으로 lib/changes.sh 의 기준 트리(커밋 운용이면 HEAD, 아니면 기준선).
 #     --ref 를 주면 그 커밋(예: CI 의 origin/main). 경로를 주면 그 범위의 테스트만 본다.
 #     비교할 기준이 없으면 통과시키되 "감시하지 못했다" 고 분명히 알린다.
+#   워크스페이스 프로젝트면 테스트 파일을 워크스페이스(어디에도 없으면 루트)별로 묶어, 묶음마다 그 설정의 패턴으로 세고 비교한다.
+#     패턴이 없는 묶음은 보지 않는다. 테스트를 다른 워크스페이스로 옮기면 옮긴 쪽 합계가 줄어 실패한다.
 #
 set -euo pipefail
 source "$HARNESS_HOME/lib/common.sh"
@@ -31,10 +33,22 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-TEST_PATH_RE="$(cfg '.source.testPathPattern')"
-CASE_RE="$(cfg '.testGuard.testCasePattern')"
-ASSERT_RE="$(cfg '.testGuard.assertionPattern')"
-SKIP_RE="$(cfg '.testGuard.skipPattern')"
+load_config
+
+# 묶음: 루트(-) 하나, 워크스페이스가 있으면 워크스페이스마다 하나 더. 묶음 번호 = 워크스페이스 번호 + 1.
+GUARD_GROUPS=("$ROOT_WORKSPACE")
+has_workspaces && GUARD_GROUPS+=("${WS_NAMES[@]}")
+G_TEST_RE=(); G_CASE_RE=(); G_ASSERT_RE=(); G_SKIP_RE=()
+for group in "${GUARD_GROUPS[@]}"; do
+  use_workspace "$group"
+  G_TEST_RE+=("$(cfg '.source.testPathPattern')")
+  G_CASE_RE+=("$(cfg '.testGuard.testCasePattern')")
+  G_ASSERT_RE+=("$(cfg '.testGuard.assertionPattern')")
+  G_SKIP_RE+=("$(cfg '.testGuard.skipPattern')")
+done
+use_root_config
+
+group_has_patterns() { [[ -n "${G_CASE_RE[$1]}${G_ASSERT_RE[$1]}${G_SKIP_RE[$1]}" ]]; }
 
 emit_result() {  # emit_result <weakened:true|false> <reason> <warnings-json> <totals-json> [skipped-reason]
   if [[ "$OUTPUT_JSON" -eq 1 ]]; then
@@ -60,18 +74,27 @@ resolve_base() {
   if uses_head_as_base || has_baseline; then BASE_TREE="$(base_tree)"; else BASE_TREE=""; fi
 }
 
-[[ -z "$CASE_RE$ASSERT_RE$SKIP_RE" ]] && { emit_result false "" '[]' '{}' "패턴 미설정 — 프리셋의 testGuard 를 채운다"; exit 0; }
+ANY_PATTERNS=0
+for i in "${!GUARD_GROUPS[@]}"; do if group_has_patterns "$i"; then ANY_PATTERNS=1; fi; done
+[[ "$ANY_PATTERNS" -eq 0 ]] && { emit_result false "" '[]' '{}' "패턴 미설정 — 프리셋의 testGuard 를 채운다"; exit 0; }
 resolve_base
 [[ -n "$BASE_TREE" ]] || { emit_result false "" '[]' '{}' "비교할 기준이 없다 (커밋 없이 운용하면 harness baseline save)"; exit 0; }
 CURRENT_TREE="$(current_tree)"
 
 # ── 파일 목록: 두 트리의 테스트 파일 (범위가 있으면 그 안에서만) ──────────
-is_test_path() { [[ "$1" =~ $TEST_PATH_RE ]]; }
-
+#   "묶음 번호<TAB>경로". 테스트 경로 패턴은 그 파일의 묶음 설정으로, 워크스페이스 기준 경로 → 저장소 기준 경로 순서로 맞춘다.
 test_files_in() {  # test_files_in <tree>
   git ls-tree -r --name-only "$1" ${SCOPE[@]+"${SCOPE[@]}"} | while IFS= read -r f; do
-    is_test_path "$f" && echo "$f"
+    locate_workspace "$f"
+    group=$((FOUND_INDEX + 1))
+    group_has_patterns "$group" || continue
+    re="${G_TEST_RE[$group]}"
+    [[ "$FOUND_RELATIVE" =~ $re || "$f" =~ $re ]] && printf '%s\t%s\n' "$group" "$f"
   done || true
+}
+
+files_of_group() {  # files_of_group <묶음> <test_files_in 출력>
+  awk -F'\t' -v g="$1" '$1 == g { print $2 }' <<<"$2"
 }
 
 # ── 세기: 줄 수가 아니라 등장 횟수 ───────────────────────────────────
@@ -84,7 +107,7 @@ count_in_tree() {  # count_in_tree <tree> <pattern> <path>
   git show "$1:$3" 2>/dev/null | count_matches "$2"
 }
 
-totals_for() {  # totals_for <tree> <files...>
+totals_for() {  # totals_for <tree> <files...>  (CASE_RE · ASSERT_RE · SKIP_RE 는 그 묶음의 것)
   local tree="$1" cases=0 asserts=0 skips=0 file; shift
   for file in "$@"; do
     cases=$((cases + $(count_in_tree "$tree" "$CASE_RE" "$file")))
@@ -93,14 +116,6 @@ totals_for() {  # totals_for <tree> <files...>
   done
   jq -cn --argjson c "$cases" --argjson a "$asserts" --argjson s "$skips" '{cases: $c, asserts: $a, skips: $s}'
 }
-
-BASE_FILES=()
-while IFS= read -r f; do [[ -n "$f" ]] && BASE_FILES+=("$f"); done < <(test_files_in "$BASE_TREE")
-NOW_FILES=()
-while IFS= read -r f; do [[ -n "$f" ]] && NOW_FILES+=("$f"); done < <(test_files_in "$CURRENT_TREE")
-
-BASE_TOTALS="$(totals_for "$BASE_TREE" ${BASE_FILES[@]+"${BASE_FILES[@]}"})"
-NOW_TOTALS="$(totals_for "$CURRENT_TREE" ${NOW_FILES[@]+"${NOW_FILES[@]}"})"
 
 # ── 파일별 경고 (차단하지 않음) ──────────────────────────────────────
 per_file_warnings() {
@@ -116,15 +131,53 @@ per_file_warnings() {
   done
   return 0
 }
-WARNINGS="$(per_file_warnings | lines_to_json)"
+
+weakening_reason() {  # weakening_reason <base totals> <now totals> → 줄어든 것 (", " 로)
+  jq -rn --argjson b "$1" --argjson n "$2" '
+    [ (if $n.cases   < $b.cases   then "테스트 케이스 \($b.cases) → \($n.cases)"   else empty end),
+      (if $n.asserts < $b.asserts then "assertion \($b.asserts) → \($n.asserts)" else empty end),
+      (if $n.skips   > $b.skips   then "skip \($b.skips) → \($n.skips)"         else empty end) ]
+    | join(", ")'
+}
+
+BASE_LIST="$(test_files_in "$BASE_TREE")"
+NOW_LIST="$(test_files_in "$CURRENT_TREE")"
+
+# ── 묶음마다 세고 비교 ──────────────────────────────────────────────
+REASONS=()
+WARNING_LINES=""
+GROUP_TOTALS='{}'
+SUM_TOTALS='{"base":{"cases":0,"asserts":0,"skips":0},"now":{"cases":0,"asserts":0,"skips":0}}'
+for i in "${!GUARD_GROUPS[@]}"; do
+  group_has_patterns "$i" || continue
+  CASE_RE="${G_CASE_RE[$i]}"; ASSERT_RE="${G_ASSERT_RE[$i]}"; SKIP_RE="${G_SKIP_RE[$i]}"
+  BASE_FILES=()
+  while IFS= read -r f; do [[ -n "$f" ]] && BASE_FILES+=("$f"); done < <(files_of_group "$i" "$BASE_LIST")
+  NOW_FILES=()
+  while IFS= read -r f; do [[ -n "$f" ]] && NOW_FILES+=("$f"); done < <(files_of_group "$i" "$NOW_LIST")
+  BASE_TOTALS="$(totals_for "$BASE_TREE" ${BASE_FILES[@]+"${BASE_FILES[@]}"})"
+  NOW_TOTALS="$(totals_for "$CURRENT_TREE" ${NOW_FILES[@]+"${NOW_FILES[@]}"})"
+  WARNING_LINES="$WARNING_LINES$(per_file_warnings)"$'\n'
+  reason="$(weakening_reason "$BASE_TOTALS" "$NOW_TOTALS")"
+  if has_workspaces; then
+    [[ -n "$reason" ]] && REASONS+=("$([[ "${GUARD_GROUPS[$i]}" == "$ROOT_WORKSPACE" ]] && echo 루트 || echo "${GUARD_GROUPS[$i]}"): $reason")
+    GROUP_TOTALS="$(jq -c --arg g "${GUARD_GROUPS[$i]}" --argjson b "$BASE_TOTALS" --argjson n "$NOW_TOTALS" '. + {($g): {base: $b, now: $n}}' <<<"$GROUP_TOTALS")"
+    SUM_TOTALS="$(jq -c --argjson b "$BASE_TOTALS" --argjson n "$NOW_TOTALS" \
+      '.base |= with_entries(.value += $b[.key]) | .now |= with_entries(.value += $n[.key])' <<<"$SUM_TOTALS")"
+  else
+    [[ -n "$reason" ]] && REASONS+=("$reason")
+  fi
+done
+WARNINGS="$(lines_to_json <<<"$WARNING_LINES")"
 
 # ── 판정 ────────────────────────────────────────────────────────────
-REASON="$(jq -rn --argjson b "$BASE_TOTALS" --argjson n "$NOW_TOTALS" '
-  [ (if $n.cases   < $b.cases   then "테스트 케이스 \($b.cases) → \($n.cases)"   else empty end),
-    (if $n.asserts < $b.asserts then "assertion \($b.asserts) → \($n.asserts)" else empty end),
-    (if $n.skips   > $b.skips   then "skip \($b.skips) → \($n.skips)"         else empty end) ]
-  | join(", ")')"
+if has_workspaces; then
+  BASE_TOTALS="$(jq -c .base <<<"$SUM_TOTALS")"
+  NOW_TOTALS="$(jq -c .now <<<"$SUM_TOTALS")"
+fi
+REASON="$(printf '%s\n' ${REASONS[@]+"${REASONS[@]}"} | awk 'NF' | paste -sd ';' - | sed 's/;/; /g')"
 TOTALS="$(jq -cn --argjson base "$BASE_TOTALS" --argjson now "$NOW_TOTALS" --arg label "$BASE_LABEL" '{base: $base, now: $now, against: $label}')"
+has_workspaces && TOTALS="$(jq -c --argjson w "$GROUP_TOTALS" '. + {workspaces: $w}' <<<"$TOTALS")"
 
 if [[ -n "$REASON" ]]; then
   emit_result true "테스트가 약해졌다 — $REASON" "$WARNINGS" "$TOTALS"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # prompts.sh — 구현자·검증자 표준 프롬프트. source 전용.
-#   lib/features.sh · lib/criteria.sh · lib/cli.sh 가 필요하다.
+#   lib/features.sh · lib/criteria.sh · lib/cli.sh · lib/changes.sh 가 필요하다(changes.sh: 기능이 건드린 워크스페이스).
 #
 # 루프(workflows/feature-loop.js), 루프 없이 진행하는 스킬, 사람이 모두 같은 프롬프트를 쓴다.
 # 에이전트는 이 프롬프트를 `harness feature start ID`(구현 — 진행 중 표시도 남긴다) · `harness prompt review ID` 로 직접 받아 온다
@@ -39,6 +39,21 @@ feature_brief_block() {  # feature_brief_block <id>
        then "\n\n[직전 시도 실패 — 이번에 반드시 해결한다. 그 자리를 막는 수정이 아니라 원인을 구조로 해결한다] \(.lastFailure)"
             + (if (.lastFailureDetail // "") != "" then "\n```\n\(.lastFailureDetail)\n```" else "" end)
        else "" end)' "$(features_file)"
+}
+
+# 워크스페이스 프로젝트에서 이 기능이 맡은 폴더와 그 폴더의 빌드 명령 (워크스페이스가 없거나 루트뿐이면 빈 출력)
+workspace_brief_block() {
+  local workspace compile
+  for workspace in "${FEATURE_WORKSPACES[@]}"; do
+    [[ "$workspace" == "$ROOT_WORKSPACE" ]] && continue
+    compile="$(workspace_cfg "$workspace" '.build.compileCommand')"
+    if [[ -n "$compile" ]]; then
+      printf '워크스페이스: %s — 빌드는 그 폴더에서 `%s`\n' "$(workspace_label "$workspace")" "$compile"
+    else
+      printf '워크스페이스: %s — 빌드 명령 없음\n' "$(workspace_label "$workspace")"
+    fi
+  done
+  return 0
 }
 
 implement_rules() {
@@ -85,20 +100,24 @@ RULES
 }
 
 # 포맷은 검증자가 보지 않고 게이트(formatCheckCommand)가 본다. 구현자가 미리 맞추면 포맷 때문에 다시 도는 바퀴가 없다.
+#   워크스페이스 프로젝트면 이 기능의 워크스페이스마다, 그 폴더에서 도는 명령(cd <dir> && …)으로 적는다.
 format_rule() {  # format_rule <mode>
-  local format check
-  format="$(cfg '.build.formatCommand')"
-  check="$(cfg '.build.formatCheckCommand')"
-  [[ -z "$format$check" ]] && return 0
-  if [[ "$1" == shared ]]; then
-    [[ -n "$check" ]] && echo "- 포맷은 게이트(\`$check\`)가 본다. 포매터는 다른 기능의 파일까지 바꾸니 돌리지 않는다 — 바꾼 파일을 주변 코드의 포맷에 맞춰 쓴다."
-  elif [[ -n "$format" ]]; then
-    echo "- 끝내기 전에 \`$format\` 로 포맷을 맞춘다. 게이트가 포맷을 검사한다."
-    # 워크트리에서는 git 저장소를 찾는 포매터(Spotless ratchet 의 JGit 등)가 실패한다(현장 보고 H10). 게이트는 메인 트리에서 돈다.
-    [[ "$1" == isolated ]] && echo "- 포매터가 이 워크트리에서 실패하면(git 저장소를 찾지 못하는 등) 건너뛴다. 하네스가 메인 작업 트리에서 포맷을 검사한다."
-  else
-    echo "- 끝내기 전에 \`$check\` 가 통과하는지 확인한다. 게이트가 같은 검사를 한다."
-  fi
+  local workspace format check formatter=0
+  for workspace in "${FEATURE_WORKSPACES[@]}"; do
+    format="$(workspace_build_command "$workspace" formatCommand)"
+    check="$(workspace_build_command "$workspace" formatCheckCommand)"
+    [[ -z "$format$check" ]] && continue
+    if [[ "$1" == shared ]]; then
+      [[ -n "$check" ]] && echo "- 포맷은 게이트(\`$check\`)가 본다. 포매터는 다른 기능의 파일까지 바꾸니 돌리지 않는다 — 바꾼 파일을 주변 코드의 포맷에 맞춰 쓴다."
+    elif [[ -n "$format" ]]; then
+      echo "- 끝내기 전에 \`$format\` 로 포맷을 맞춘다. 게이트가 포맷을 검사한다."
+      formatter=1
+    else
+      echo "- 끝내기 전에 \`$check\` 가 통과하는지 확인한다. 게이트가 같은 검사를 한다."
+    fi
+  done
+  # 워크트리에서는 git 저장소를 찾는 포매터(Spotless ratchet 의 JGit 등)가 실패한다(현장 보고 H10). 게이트는 메인 트리에서 돈다.
+  [[ "$1" == isolated && "$formatter" -eq 1 ]] && echo "- 포매터가 이 워크트리에서 실패하면(git 저장소를 찾지 못하는 등) 건너뛴다. 하네스가 메인 작업 트리에서 포맷을 검사한다."
   return 0
 }
 
@@ -114,6 +133,7 @@ implement_prompt() {  # implement_prompt <id> <mode>
   one_shot_notice "$1" "구현"
   printf '너는 기능 하나를 구현하는 코더다. 이 저장소의 CLAUDE.md·AGENTS.md 규칙을 따른다.\n\n'
   feature_brief_block "$1"
+  workspace_brief_block
   printf '\n'
   implement_rules
   implement_mode_rules "$1" "$2"
@@ -152,6 +172,7 @@ emit_implement_prompt() {
   mode="$(flag_value --mode "$@")"
   mode="${mode:-sequential}"
   [[ "$mode" =~ ^($IMPLEMENT_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 sequential · isolated · shared"
+  set_feature_criteria_scope "$id"   # 워크스페이스 · 기준 범위 (검증 프롬프트 · 대조표 판정과 같은 함수)
   prompt="$(implement_prompt "$id" "$mode")"
   has_flag --start "$@" && remember_implementation_start "$id" "$mode"
   emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg mode "$mode" --arg p "$prompt" '{id: $id, mode: $mode, prompt: $p}')" "$prompt"
@@ -189,6 +210,7 @@ emit_review_prompt() {  # emit_review_prompt <id> [--mode standalone|loop] [--js
   mode="$(flag_value --mode "$@")"
   mode="${mode:-standalone}"
   [[ "$mode" =~ ^($REVIEW_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 standalone · loop"
+  set_feature_criteria_scope "$id"
   prompt="$(review_prompt "$id" "$mode")"
   emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg p "$prompt" '{id: $id, prompt: $p}')" "$prompt"
 }

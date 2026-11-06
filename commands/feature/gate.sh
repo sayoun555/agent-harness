@@ -14,10 +14,11 @@ fail_gate() {  # fail_gate <단계> → 1
 }
 
 # rules.sizePolicy 가 block-growth 면, 이번 변경으로 한도를 넘은 파일이 게이트를 막는다 (기본 warn: 검증 컨텍스트에만).
+#   워크스페이스 프로젝트면 한도와 정책을 파일마다 그 파일의 설정에서 읽는다.
 size_blocks_gate() {
   local grown
-  [[ "$(cfg '.rules.sizePolicy')" == "block-growth" ]] || return 1
-  grown="$(grown_oversized_files ${SCOPE[@]+"${SCOPE[@]}"})"
+  has_workspaces || [[ "$(cfg '.rules.sizePolicy')" == "block-growth" ]] || return 1
+  grown="$(grown_oversized_files ${SCOPE[@]+"${SCOPE[@]}"} | awk -F'\t' '$5 == "block-growth"')"
   [[ -z "$grown" ]] && return 1
   STEP_OUTPUT="$(describe_grown_oversized <<<"$grown")"
 }
@@ -25,25 +26,43 @@ size_blocks_gate() {
 # 빌드·테스트는 빌드 잠금 안에서 돈다. 같은 트리의 다른 에이전트와 빌드 도구가 충돌하지 않게.
 run_locked_step() { run_step "bash \"$HARNESS_HOME/commands/lock.sh\" run -- bash -c $(printf '%q' "$1")"; }
 
+# 단계 이름: 루트는 그대로, 워크스페이스는 "컴파일(web)" — 같은 실패의 반복 판정이 워크스페이스마다 갈린다
+step_label() { if [[ "$2" == "$ROOT_WORKSPACE" ]]; then echo "$1"; else echo "$1($2)"; fi; }   # step_label <단계> <이름|->
+
+# 워크스페이스의 빌드 명령을 그 폴더에서 돌린다. 설정이 비면 건너뛴다.
+run_build_step() {  # run_build_step <이름|-> <build 키> <단계> → 실패면 1 (FAILED_STEP)
+  local command
+  command="$(workspace_build_command "$1" "$2")"
+  [[ -z "$command" ]] && return 0
+  run_locked_step "$command" && return 0
+  fail_gate "$(step_label "$3" "$1")"
+}
+
+# 게이트는 이 기능의 워크스페이스(FEATURE_WORKSPACES = 선언 ∪ 건드린 곳)마다 돈다. 워크스페이스가 없으면 루트 하나다.
+#   크기 → 컴파일(워크스페이스마다, 그 폴더에서) → 포맷(워크스페이스마다) → 테스트 약화(전체, 워크스페이스별 패턴)
+#   → acceptance(저장소 루트에서 한 번) → 실행 렌즈(runtime.enabled 인 워크스페이스마다). 처음 실패에서 멈춘다.
 run_gates() {  # run_gates <id> → 0 이면 모두 통과
-  local id="$1" compile format_check acceptance guard
-  compile="$(cfg '.build.compileCommand')"
-  format_check="$(cfg '.build.formatCheckCommand')"
+  local id="$1" acceptance guard workspace
   acceptance="$(feature_field "$id" acceptance)"
   scope_of "$id"
+  load_feature_workspaces "$id"
   guard="bash \"$HARNESS_HOME/commands/test-guard.sh\""
   [[ ${#SCOPE[@]} -gt 0 ]] && guard="$guard -- $(printf '%q ' "${SCOPE[@]}")"
 
   if size_blocks_gate; then fail_gate "크기 초과"; return; fi
-  if [[ -n "$compile" ]] && ! run_locked_step "$compile"; then fail_gate "컴파일"; return; fi
-  if [[ -n "$format_check" ]] && ! run_locked_step "$format_check"; then fail_gate "포맷"; return; fi
+  for workspace in "${FEATURE_WORKSPACES[@]}"; do run_build_step "$workspace" compileCommand "컴파일" || return; done
+  for workspace in "${FEATURE_WORKSPACES[@]}"; do run_build_step "$workspace" formatCheckCommand "포맷" || return; done
   run_step "$guard" || { fail_gate "테스트 약화"; return; }
   run_locked_step "$acceptance" || { fail_gate "acceptance"; return; }
-  if runtime_enabled; then
-    run_locked_step "bash \"$HARNESS_HOME/commands/run.sh\" $(printf '%q' "$id")" || { fail_gate "실행 확인"; return; }
-  fi
+  for workspace in "${FEATURE_WORKSPACES[@]}"; do
+    ( use_workspace "$workspace"; runtime_enabled ) || continue
+    run_locked_step "bash \"$HARNESS_HOME/commands/run.sh\" $(printf '%q' "$id")$(runtime_workspace_flag "$workspace")" \
+      || { fail_gate "$(step_label "실행 확인" "$workspace")"; return; }
+  done
   return 0
 }
+
+runtime_workspace_flag() { [[ "$1" == "$ROOT_WORKSPACE" ]] || printf ' --workspace %q' "$1"; }   # runtime_workspace_flag <이름|->
 
 cmd_verify() {
   local id="${1:-}"; shift || true
@@ -59,6 +78,7 @@ cmd_verify() {
       '{status: "verified", repeats: 0, lastFailure: "", lastFailureDetail: "", lastFailureFingerprint: "", verifiedChange: $c}')"
     trace_add verify "$(jq -cn --arg id "$id" '{feature: $id, result: "pass"}')"
     emit "$json_mode" "$(result_json "$id" pass "모든 게이트 통과")" "✅ verify $id: 통과 → verified (다음: 독립 검증)"
+    set_criteria_scope "${FEATURE_WORKSPACES[@]}"
     [[ "$json_mode" -eq 0 ]] && criteria_change_notice "$id" >&2
     return 0
   fi
@@ -103,6 +123,7 @@ verdict_from_args() {  # verdict_from_args <args...> → 대조표 JSON (없으�
 
 review_by_checklist() {  # review_by_checklist <id> <json-mode> <대조표>
   local id="$1" json_mode="$2" verdict="$3"
+  set_feature_criteria_scope "$id"   # 검증 프롬프트의 대조표 항목과 같은 범위 (lib/workspaces.sh)
   evaluate_verdict "$verdict"
   set_feature_fields "$id" "$(jq -cn --arg v "$verdict" '{lastReview: (try ($v | fromjson) catch $v)}')"
   if [[ "$VERDICT_DECISION" == approve ]]; then approve_review "$id" "$json_mode" "$VERDICT_REASON"

@@ -11,6 +11,7 @@
 #   harness check --all      전체 소스: 추적 중 + untracked(ignore 제외) (pre-push·CI)
 #   harness check 파일...     지정 파일 (에디터 훅)
 #   HARNESS_STRICT=1         경고도 차단
+#   워크스페이스 프로젝트면 파일마다 그 파일의 워크스페이스 설정(규칙 · 패턴)으로 본다(lib/workspaces.sh).
 #
 set -euo pipefail
 source "$HARNESS_HOME/lib/common.sh"
@@ -19,13 +20,22 @@ source "$HARNESS_HOME/lib/changes.sh"
 require_commands git jq
 project_is_plugged_in || { info "harness check: 이 프로젝트에 하네스가 없다 — 건너뜀"; exit 0; }
 cd "$PROJECT_ROOT"
+load_config
 
-STUB_RE="$(cfg '.rules.stubMarkerPattern')"
-SOFT_MARKER_RE="$(cfg '.rules.softMarkerPattern')"
-SECRET_RE="$(cfg '.rules.secretPattern')"
-SECRET_EXCLUDE_RE="$(cfg '.rules.secretExcludePattern')"
-MAX_FILE_LINES="$(cfg '.rules.maxFileLines')"
-MAX_PUBLIC_METHODS="$(cfg '.rules.maxPublicMethods')"
+# 지금 설정의 규칙을 읽는다. 파일의 워크스페이스 설정으로 바뀔 때마다 다시 읽는다.
+#   하드코딩 값 — 프리셋이 스택별 패턴을 준다. 경고만 한다(휴리스틱이라 오탐이 있다).
+#   금지된 import (B2 의존성 방향) — 파일 글롭마다 금지 패턴. 기본 경고, severity=block 이면 차단.
+load_check_rules() {
+  STUB_RE="$(cfg '.rules.stubMarkerPattern')"
+  SOFT_MARKER_RE="$(cfg '.rules.softMarkerPattern')"
+  SECRET_RE="$(cfg '.rules.secretPattern')"
+  SECRET_EXCLUDE_RE="$(cfg '.rules.secretExcludePattern')"
+  MAX_FILE_LINES="$(cfg '.rules.maxFileLines')"
+  MAX_PUBLIC_METHODS="$(cfg '.rules.maxPublicMethods')"
+  HARDCODE_PATTERNS="$(load_config; jq -c '(.rules.hardcodePatterns // [])[]' <<<"$RESOLVED_CONFIG")"
+  FORBIDDEN_IMPORTS="$(load_config; jq -c '(.rules.forbiddenImports // [])[]' <<<"$RESOLVED_CONFIG")"
+}
+load_check_rules
 
 candidate_files() {
   case "${1:-}" in
@@ -55,9 +65,6 @@ find_hardcoded_secrets() {
 
 line_count() { wc -l < "$1" | tr -d ' '; }
 
-# 하드코딩 값 — 프리셋이 스택별 패턴을 준다. 경고만 한다(휴리스틱이라 오탐이 있다).
-HARDCODE_PATTERNS="$(load_config; jq -c '(.rules.hardcodePatterns // [])[]' <<<"$RESOLVED_CONFIG")"
-
 warn_hardcodes() {  # warn_hardcodes <file>
   local file="$1" rule id pattern message hits
   [[ -z "$HARDCODE_PATTERNS" ]] && return 0
@@ -82,15 +89,12 @@ count_public_methods() {
     | grep -vE '(^|[[:space:]])(class|record|interface|enum)[[:space:]]' || true; } | wc -l | tr -d ' '
 }
 
-# 금지된 import (B2 의존성 방향) — 파일 글롭마다 금지 패턴. 기본 경고, severity=block 이면 차단.
-FORBIDDEN_IMPORTS="$(load_config; jq -c '(.rules.forbiddenImports // [])[]' <<<"$RESOLVED_CONFIG")"
-
 check_forbidden_imports() {  # check_forbidden_imports <file>
   local file="$1" rule glob pattern hits
   [[ -z "$FORBIDDEN_IMPORTS" ]] && return 0
   while IFS= read -r rule; do
     glob="$(jq -r .files <<<"$rule")"
-    path_matches_any "$file" "$glob" || continue
+    ws_path_matches_any "$file" "$glob" || continue
     pattern="$(jq -r .pattern <<<"$rule")"
     hits="$(grep -m 3 -nE -- "$pattern" "$file" 2>/dev/null || true)"
     [[ -z "$hits" ]] && continue
@@ -147,10 +151,12 @@ check_file() {
 
 while IFS= read -r file; do
   [[ -z "$file" ]] && continue
+  use_workspace_for_path "$file" && load_check_rules
   is_checked_source "$file" || continue
   checked=$((checked + 1))
   check_file "$file"
 done < <(candidate_files "$@")
+use_root_config
 
 [[ "$checked" -eq 0 ]] && { echo "✅ check: 검사할 소스 없음"; exit 0; }
 [[ "$warned" -eq 1 && "${HARNESS_STRICT:-0}" == "1" ]] && blocked=1

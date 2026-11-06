@@ -40,6 +40,9 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
      이 설계에 필요하면 `반영`(맡을 기능 id · 방법), 필요 없으면 `해당 없음`(이유), 사용자의 취향·정책이 갈리면 `사람 결정 필요`(선택지).
      예: 데이터를 동시에 고칠 수 있으면 동시 수정 경합은 반영이다. 종료 확인 대화상자처럼 앱 성격에 따라 갈리는 것은 사람 결정이다.
    - 화면을 만드는 기능은 "화면" 칸에 그 화면의 Figma 노드 링크(node-id 포함)를 적는다. 화면 하나에 기능 하나가 기본이다. Figma 가 없으면 `-`.
+   - 워크스페이스 프로젝트면(`.harness/bin/harness config .workspaces` 가 비어 있지 않으면) 기능 분해에 "워크스페이스" 열이 있다. 기능이 바꿀 폴더의 워크스페이스 이름을 적는다. 여럿이면 쉼표로, 폴더 밖 파일(문서 등)만 바꾸면 `-`. 게이트가 그 폴더에서 빌드 · 포맷을 돌리고 그 워크스페이스의 기준이 대조표에 들어간다. 서버 API 를 바꾸고 웹이 그것을 부르면 두 곳을 다 적는다.
+     acceptance 는 저장소 루트에서 돈다. 워크스페이스의 테스트는 `cd server && ./gradlew test …` 처럼 적는다.
+     문서를 만들 때 `design new 이름 --workspaces server,web` 이면 그 워크스페이스의 기본 동작 점검 항목만 표에 미리 들어간다.
    - 요구 추적: 1차 문서의 요구 ID 마다 기능 · 구성 요소 · 검증을 잇는다. 이번에 안 하는 요구는 기능을 `범위 밖` 으로 두고 범위 밖 절에 이유를 적는다.
    - 기능 하나가 요구를 너무 많이 맡으면(검사가 경고한다) 기능을 나눈다. 한 구현자에게 몰지 않는다.
 6. 검사를 돌린다. 문서 문제가 있으면 고치고 다시 돌린다. 요구 추적 요약도 본다.
@@ -74,13 +77,14 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    ```bash
    .harness/bin/harness feature add --id ID --desc '설명' --acceptance '명령'
    ```
+   워크스페이스 프로젝트면 기능이 바꿀 워크스페이스를 `--workspaces server,web` 으로 붙인다(1A 5의 워크스페이스 열과 같다).
 5. 원장 파일만 커밋한다. 다른 파일은 스테이징하지 않는다. 루프는 깨끗한 작업 트리에서만 시작하기 때문이다.
    ```bash
    git add .harness/features.json && git commit -m "chore(harness): 기능 N개 추가"
    ```
    다른 변경이 이미 작업 트리에 있으면 커밋하지 말고, 루프 전에 그 변경을 커밋하거나 stash 해야 한다고 알린다.
 6. `.harness/features.json` 은 Edit·Write 로 직접 고치지 않는다. 훅이 거부한다. 등록한 기능은 명령으로 고친다:
-   `feature edit ID [--desc …] [--acceptance …] [--depends-on a,b]` · `feature remove ID` · `feature move ID --before 다른ID`.
+   `feature edit ID [--desc …] [--acceptance …] [--depends-on a,b] [--workspaces a,b]` · `feature remove ID` · `feature move ID --before 다른ID`.
 
 ## 2A. 루프 실행 ("루프 돌려 줘")
 
