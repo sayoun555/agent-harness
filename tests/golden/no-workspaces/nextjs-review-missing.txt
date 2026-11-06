@@ -1,0 +1,4 @@
+--- stdout
+{"id":"add-total","result":"reject","status":"pending","attempts":1,"reason":"리뷰 반려: 검증 대조표에 빠진 항목: REG, Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8, Q9, F1, F2, F3, F4, F5","detail":""}
+--- stderr
+--- exit 0

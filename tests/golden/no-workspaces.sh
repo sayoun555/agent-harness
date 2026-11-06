@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+#
+# tests/golden/no-workspaces.sh — 워크스페이스가 없는 프로젝트에서 사람 · 루프가 보는 출력을 한곳에 모은다.
+#   bash tests/golden/no-workspaces.sh <harness 실행 파일> <출력 폴더>
+#
+#   tests/run.sh 의 test_no_workspaces_outputs_are_unchanged 가 이 출력을 tests/golden/no-workspaces/ 와 비교한다.
+#   골든은 워크스페이스를 넣기 전 코드(14b3c2e)로 만들었다. 워크스페이스가 없는 프로젝트는 그때와 글자 하나 다르지 않아야 한다.
+#   골든을 다시 만들 일이 있으면(출력을 일부러 바꿨을 때) 바꾼 하네스로 이 스크립트를 돌려 폴더를 덮고, diff 를 사람이 본다.
+#
+#   임시 경로는 <PROJECT>, 하네스 경로는 <HARNESS> 로 바꿔 적는다. claude CLI 는 PATH 에서 숨긴다(MCP 상태가 이 기계에 흔들리지 않게).
+#
+set -uo pipefail
+
+HARNESS_BIN="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+HARNESS_DIR="$(cd "$(dirname "$HARNESS_BIN")/.." && pwd)"
+OUT="$2"
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+
+# claude · uimatch 같은 외부 도구를 숨긴 PATH (tests/run.sh 의 path_without_extras 와 같다).
+#   claude 를 부르는 명령(init · mcp · preflight)에만 쓴다 — 나머지는 이 기계의 PATH 그대로(Windows 의 column 등).
+JQ_DIR="$(mktemp -d)"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P jq)" > "$JQ_DIR/jq"
+chmod +x "$JQ_DIR/jq"
+LIMITED_PATH="/usr/bin:/bin:$JQ_DIR"
+
+h() { bash "$HARNESS_BIN" "$@"; }
+h_without_claude() { PATH="$LIMITED_PATH" bash "$HARNESS_BIN" "$@"; }
+
+normalize() {  # normalize < 출력 → 임시 경로를 지운 출력
+  local logical physical top
+  logical="$PWD"; physical="$(pwd -P)"; top="$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")"
+  sed -e "s#$top#<PROJECT>#g" -e "s#$physical#<PROJECT>#g" -e "s#$logical#<PROJECT>#g" -e "s#$HARNESS_DIR#<HARNESS>#g"
+}
+
+# capture <이름> <명령...> — stdout · stderr · 종료 코드를 한 파일에
+capture() {
+  local name="$1" out err code=0; shift
+  out="$(mktemp)"; err="$(mktemp)"
+  "$@" > "$out" 2> "$err" || code=$?
+  { echo "--- stdout"; cat "$out"; echo "--- stderr"; cat "$err"; echo "--- exit $code"; } | normalize > "$OUT/$PRESET-$name.txt"
+  rm -f "$out" "$err"
+}
+
+save_file() {  # save_file <이름> <파일>
+  { cat "$2"; } | normalize > "$OUT/$PRESET-$1.txt"
+}
+
+write_sources_nextjs() {
+  mkdir -p src/app src/lib tests docs
+  printf 'export const add = (a: number, b: number) => a + b;\n' > src/lib/math.ts
+  printf 'export default function Page({ items }: { items: string[] }) {\n  return <ul className="p-4">{items.map((i) => <li key={i}>{i}</li>)}</ul>;\n}\n' > src/app/page.tsx
+  printf 'test("adds", () => {\n  expect(add(1, 2)).toBe(3);\n  expect(add(0, 0)).toBe(0);\n});\n' > tests/math.test.ts
+  printf '# 문서\n' > docs/README.md
+}
+
+change_sources_nextjs() {
+  printf 'export const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);\n' > src/lib/total.ts
+  cat > src/app/pay.tsx <<'TSX'
+// 임시 처리: 결제 화면
+export default function Pay() {
+  return <h1 className="text-[#333] p-[18px]">결제</h1>;
+}
+fetch("http://localhost:8080/api");
+TSX
+  printf 'test("total", () => {\n  expect(total([1, 2])).toBe(3);\n});\n' >> tests/math.test.ts
+  printf 'export const session = () => null;\n' > src/lib/auth.ts
+}
+
+write_sources_spring() {
+  mkdir -p src/main/java/com/x/domain src/main/java/com/x/adapter src/test/java/com/x docs
+  cat > src/main/java/com/x/domain/Order.java <<'JAVA'
+package com.x.domain;
+
+public class Order {
+    private final long amount;
+
+    public Order(long amount) { this.amount = amount; }
+
+    public long amount() { return amount; }
+}
+JAVA
+  cat > src/test/java/com/x/OrderTest.java <<'JAVA'
+package com.x;
+
+class OrderTest {
+    @Test
+    void keepsAmount() {
+        assertThat(new Order(3).amount()).isEqualTo(3);
+    }
+}
+JAVA
+  printf '# 문서\n' > docs/README.md
+}
+
+change_sources_spring() {
+  cat > src/main/java/com/x/domain/Total.java <<'JAVA'
+package com.x.domain;
+
+import com.x.infrastructure.Repo;
+
+public class Total {
+    // 임시 합계
+    public long sum(long a, long b) { return a + b; }
+    public long a() { return 1; }
+    public long b() { return 2; }
+    public long c() { return 3; }
+    public long d() { return 4; }
+    public long e() { return 5; }
+    public long f() { return 6; }
+    public long g() { return 7; }
+}
+JAVA
+  cat > src/main/java/com/x/adapter/PaymentClient.java <<'JAVA'
+package com.x.adapter;
+
+public class PaymentClient {
+    String url = "http://localhost:8080/pay";
+}
+JAVA
+  cat >> src/test/java/com/x/OrderTest.java <<'JAVA'
+class TotalTest {
+    @Test
+    void sums() {
+        assertThat(new Total().sum(1, 2)).isEqualTo(3);
+    }
+}
+JAVA
+}
+
+run_scenario() {  # run_scenario <preset>
+  PRESET="$1"
+  local dir
+  dir="$(mktemp -d)"
+  cd "$dir" || exit 1
+  git init -q
+  git config user.email test@example.com
+  git config user.name test
+  "write_sources_$PRESET"
+  h_without_claude init --preset "$PRESET" --no-git-hooks >/dev/null 2>&1
+  jq '. + {build: {compileCommand: "test -d src && echo compiled", testCommand: "echo tested",
+                   formatCommand: "echo formatted $(date)", formatCheckCommand: "test -d src"},
+           loop: {maxAttempts: 3, repeatLimit: 2}}' .harness/project.json > .harness/p.tmp && mv .harness/p.tmp .harness/project.json
+  git add -A && git commit -qm init
+
+  h feature add --id add-total --desc '합계' --acceptance 'test -n "$(ls src)"' >/dev/null 2>&1
+  h feature add --id pay-screen --desc '결제 화면' --acceptance 'test -d src' --design docs/design/pay.md \
+    --figma 'https://www.figma.com/design/abc?node-id=1-2' --depends-on add-total >/dev/null 2>&1
+  h feature add --id always-fails --desc '실패' --acceptance 'echo "실패 1회" && false' >/dev/null 2>&1
+
+  capture config h config
+  capture config-build h config -r .build.compileCommand
+  capture check-clean h check
+  "change_sources_$PRESET"
+  capture check h check
+  capture check-all h check --all
+  capture test-guard h test-guard --json
+  capture risk h risk --json
+  capture prompt-implement h prompt implement add-total
+  capture prompt-implement-design h prompt implement pay-screen --mode shared
+  capture review-criteria h review --criteria
+  capture criteria-list h criteria list
+  capture verify-fail h feature verify always-fails --json
+  capture verify h feature verify add-total --json
+  capture prompt-review h prompt review add-total --mode loop
+  capture review-missing h feature review add-total --verdict-json '{"checks":[{"id":"REQ","result":"kept"}],"summary":"x"}' --json
+  save_file ledger .harness/features.json
+  capture next h feature next --json
+  capture next-fields h feature next --json --fields id,attempts,figma
+  capture list h feature list
+  capture list-fields h feature list --json --fields id,status,lastFailure,dependsOn
+  capture design-criteria h design criteria
+  capture design-new h design new sample
+  save_file design-doc docs/design/sample.md
+  capture design-check h design check docs/design/sample.md --json
+  capture permissions h permissions --json
+  save_file permissions-settings .claude/settings.local.json
+  capture mcp h_without_claude mcp --json
+  capture mcp-text h_without_claude mcp
+  capture preflight h_without_claude feature preflight --json
+  capture ci h ci
+  capture hook-post-edit bash -c "printf '{\"tool_input\":{\"file_path\":\"%s\"}}' \"\$PWD/$HOOK_FILE\" | CLAUDE_PROJECT_DIR=\"\$PWD\" bash \"$HARNESS_BIN\" hook post-edit"
+  cd / && rm -rf "$dir"
+}
+
+HOOK_FILE=src/app/pay.tsx run_scenario nextjs
+HOOK_FILE=src/main/java/com/x/adapter/PaymentClient.java run_scenario spring
+rm -rf "$JQ_DIR"

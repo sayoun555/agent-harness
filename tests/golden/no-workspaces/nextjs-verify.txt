@@ -1,0 +1,4 @@
+--- stdout
+{"id":"add-total","result":"pass","status":"verified","attempts":0,"reason":"모든 게이트 통과","detail":""}
+--- stderr
+--- exit 0

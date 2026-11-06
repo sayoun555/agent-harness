@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.harness/bin/harness *)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(echo compiled)",
+      "Bash(echo tested)",
+      "Bash(test -d src)"
+    ]
+  }
+}

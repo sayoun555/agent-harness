@@ -1,0 +1,4 @@
+--- stdout
+✅ check: 검사할 소스 없음
+--- stderr
+--- exit 0

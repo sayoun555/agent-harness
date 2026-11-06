@@ -1,0 +1,4 @@
+--- stdout
+ℹ️ 이 프리셋이 권하는 MCP 는 없다
+--- stderr
+--- exit 0

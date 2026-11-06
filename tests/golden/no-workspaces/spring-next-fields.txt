@@ -1,0 +1,4 @@
+--- stdout
+{"id":"add-total","attempts":1,"figma":null}
+--- stderr
+--- exit 0

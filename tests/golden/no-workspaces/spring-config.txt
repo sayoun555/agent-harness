@@ -1,0 +1,301 @@
+--- stdout
+{
+  "_about": "프리셋(스택 하나)과 애드온(서비스 · 인프라) 위에 이 프로젝트만의 값을 덮어쓴다. 객체는 깊게 병합, 배열은 교체. 해석 결과: harness config",
+  "designDocsDir": "",
+  "source": {
+    "root": "",
+    "mainGlobs": [],
+    "extensions": [
+      "java",
+      "kt"
+    ],
+    "testPathPattern": "(^|/)(test|tests|__tests__|e2e)/|[._-](test|spec)\\.[a-z]+$"
+  },
+  "build": {
+    "_about": "formatCheckCommand 는 verify 의 컴파일 다음 게이트이고 루프 사전 점검에서도 돈다(루프 전부터 실패하면 시작하지 않는다). formatCommand 는 구현자가 끝내기 전에 돌린다(같은 트리 병렬 구현에서는 다른 기능의 파일까지 바꾸니 돌리지 않는다). 포맷은 검증자가 보지 않으니, 비어 있으면 아무도 보지 않는다. init 이 빌드 파일에 설정된 포매터(Spotless · ktlint · Prettier)를 찾으면 채운다.",
+    "compileCommand": "test -d src && echo compiled",
+    "testCommand": "echo tested",
+    "formatCommand": "echo formatted $(date)",
+    "formatCheckCommand": "test -d src"
+  },
+  "rules": {
+    "_driftIgnoreAbout": "검증 후 변경 감지(drift)에서 빼는 파일 글롭. 모든 기능이 고치는 공용 기록 · 색인 문서(목차 · 작업 기록)를 넣는다 — 사람이 한 줄 고칠 때마다 그 파일을 가진 통과 기능이 전부 다시 열리지 않게. 코드는 넣지 않는다(사람이 고친 코드를 다시 검증하는 것이 drift 의 목적). * 는 / 도 넘는다.",
+    "driftIgnore": [],
+    "maxFileLines": 200,
+    "stubMarkerPattern": "(//|/\\*|\\*)[[:space:]]*(TODO|FIXME|XXX|HACK|stub|STUB|placeholder|미구현)|throw new UnsupportedOperationException|(^|[^A-Za-z0-9_.])TODO\\(|NotImplementedError|[Nn]ot[ _-]?[Ii]mplemented",
+    "secretPattern": "(password|passwd|secret|api[_]?key|access[_]?key|private[_]?key|client[_]?secret|token)[[:space:]]*[:=][[:space:]]*[\"'][^\"']{8,}[\"']",
+    "secretExcludePattern": "\\$\\{|process\\.env|import\\.meta|getenv|os\\.environ|changeme|placeholder|example|your[_-]|xxxx|redacted|dummy|sample",
+    "softMarkerPattern": "(//|#|/\\*|\\*)[[:space:]]*(임시|추후|일단)",
+    "_about": "stubMarkerPattern 은 강한 신호라 차단한다. softMarkerPattern(임시·추후·일단)은 '현재는 이렇게 동작한다'는 설명일 수도 있는 약한 신호라 경고만 한다.",
+    "hardcodePatterns": [
+      {
+        "id": "hardcoded-url",
+        "pattern": "\"https?://[^\"$]+\"",
+        "message": "하드코딩된 URL — 설정의 ${...} 참조로 (B8)"
+      },
+      {
+        "id": "magic-port",
+        "pattern": "\"(localhost|127\\.0\\.0\\.1):[0-9]{2,5}\"",
+        "message": "하드코딩된 호스트·포트 — 설정으로 (B8)"
+      }
+    ],
+    "maxPublicMethods": 7,
+    "forbiddenImports": [
+      {
+        "id": "domain-outer-layer",
+        "files": "*/domain/*.java",
+        "pattern": "^import[[:space:]]+([A-Za-z0-9_]+\\.)+(infrastructure|api|application|web|controller)\\.",
+        "message": "도메인이 바깥 레이어를 import 한다 — 의존성 방향 (B2)",
+        "severity": "warn"
+      },
+      {
+        "id": "domain-spring-web",
+        "files": "*/domain/*.java",
+        "pattern": "^import[[:space:]]+org\\.springframework\\.(web|http)\\.",
+        "message": "도메인이 웹 계층에 의존한다 (B2)",
+        "severity": "warn"
+      },
+      {
+        "id": "application-infra",
+        "files": "*/application/*.java",
+        "pattern": "^import[[:space:]]+([A-Za-z0-9_]+\\.)+(infrastructure|api|web|controller)\\.",
+        "message": "Application 이 인프라·API 를 직접 import 한다 — 도메인 인터페이스로 받는다 (B2)",
+        "severity": "warn"
+      }
+    ],
+    "sizePolicy": "warn",
+    "_sizePolicyAbout": "warn: 크기 초과는 경고와 검증 컨텍스트에만. block-growth: 새로 만들었거나 이번에 커져서 maxFileLines 를 넘은 파일이 게이트를 막는다.",
+    "_stubAbout": "주석 마커 + 언어별 stub: Kotlin TODO(), Kotlin·Python NotImplementedError, Rust todo!/unimplemented!, 'not implemented' 문구."
+  },
+  "testGuard": {
+    "_about": "테스트 약화 감시. 합계가 줄면 실패(루프 게이트), 파일별 감소는 경고만(정당한 이동·리팩터를 막지 않기 위해).",
+    "testCasePattern": "@(Test|ParameterizedTest|RepeatedTest)\\b",
+    "assertionPattern": "\\b(assert[A-Z][A-Za-z]*|assertThat|verify|then)\\(",
+    "skipPattern": "@Disabled\\b"
+  },
+  "review": {
+    "scopeGlobs": [
+      "*/src/main/java/*.java",
+      "*/src/main/kotlin/*.kt"
+    ],
+    "guidance": [],
+    "footguns": [
+      {
+        "id": "tx-self-invocation",
+        "sev": "high",
+        "check": "@Transactional이 private 메서드나 같은 클래스 자기호출(this.)에 걸리면 프록시를 우회해 트랜잭션이 걸리지 않는다. 별도 빈의 public 메서드로 분리해야 한다."
+      },
+      {
+        "id": "tx-external-call",
+        "sev": "high",
+        "check": "@Transactional 안에서 외부 API(결제·HTTP)를 호출하면 커넥션을 점유하고 롤백할 수 없다. 외부 호출은 트랜잭션 밖에서, 보상 트랜잭션으로."
+      },
+      {
+        "id": "proxy-self-invocation-async-cache",
+        "sev": "med",
+        "check": "@Async·@Cacheable·@Retryable도 자기호출이면 프록시 우회로 무효다."
+      },
+      {
+        "id": "jpa-n-plus-1-lazy",
+        "sev": "med",
+        "check": "루프 안의 lazy 연관 접근(N+1), 트랜잭션 밖 lazy 초기화(LazyInitializationException)."
+      },
+      {
+        "id": "kafka-ack-paths",
+        "sev": "med",
+        "check": "수동 ack가 정상·예외 모든 경로에서 호출되나. @KafkaListener가 예외를 삼켜 DLT·재시도를 우회하지 않나."
+      }
+    ],
+    "criteria": [
+      "backend.md",
+      "oop-code.md",
+      "spring-code.md"
+    ],
+    "_criteriaAbout": "commonCriteria 는 스택과 상관없이 항상, criteria 는 스택 기준(design/criteria/ 의 이름이나 프로젝트 경로). 구현 프롬프트와 검증 대조표에 함께 들어간다.",
+    "maxDiffLines": 800,
+    "commonCriteria": [
+      "code-common.md"
+    ]
+  },
+  "state": {
+    "featuresFile": ".harness/features.json",
+    "progressFile": "progress.md",
+    "traceFile": ".harness/trace.jsonl",
+    "reportFile": ".harness/runs/report.md"
+  },
+  "loop": {
+    "_about": "maxAttempts: 기능 하나의 최대 시도. repeatLimit: 같은 실패가 연속 이 횟수면 막힘. maxIterations: 루프 한 번의 최대 바퀴. parallel: 한 바퀴에 동시에 구현할 기능 수(1 이면 순차). 2 이상이면 구현만 워크트리에서 병렬, 게이트·검증·기록은 하나씩. autoCommit: false 면 하네스가 커밋·브랜치를 만들지 않는다(기준선과 패치로 운용). usageStopPercent: 요금제 사용량(세션 · 주간 한도 중 높은 쪽)이 이 % 이상이면 다음 기능을 시작하지 않고 멈춘다(0 이면 끔). 한도에 걸려 기능 중간에 끊기지 않게 하려는 것.",
+    "maxAttempts": 3,
+    "repeatLimit": 2,
+    "maxIterations": 20,
+    "failureTailLines": 40,
+    "parallel": 1,
+    "usageStopPercent": 90,
+    "headless": {
+      "_about": "harness loop run 이 headless claude 에 넘기는 인자. 사람이 없으니 권한 확인 없이 돌 도구만 연다. CI 같은 격리된 러너가 아니면 넓히지 않는다.",
+      "claudeArgs": [
+        "--permission-mode",
+        "acceptEdits",
+        "--allowedTools",
+        "Bash,Read,Edit,Write,Glob,Grep,Workflow,Agent"
+      ]
+    },
+    "autoCommit": true,
+    "buildLockTimeoutSeconds": 900
+  },
+  "approval": {
+    "_about": "이 글롭에 걸리는 파일을 바꾼 기능은 자동 커밋하지 않고 사람 승인을 기다린다.",
+    "riskGlobs": [
+      "*payment*",
+      "*Payment*",
+      "*auth*",
+      "*Auth*",
+      "*security*",
+      "*Jwt*",
+      "*db/migration*",
+      "*flyway*",
+      "*liquibase*"
+    ]
+  },
+  "app": {
+    "startCommand": ""
+  },
+  "mcp": {
+    "_about": "프리셋이 권하는 MCP. 비어 있으면 MCP 확인을 하지 않는다(claude mcp list 호출 안 함).",
+    "recommended": []
+  },
+  "design": {
+    "_about": "설계 단계가 따르는 기준. 이름만 적으면 하네스의 design/criteria/, 경로(/ 포함)면 프로젝트 파일. 프로젝트 기준을 덧붙이려면 project.json 에서 배열을 통째로 다시 적는다.",
+    "criteria": [
+      "common.md",
+      "backend.md"
+    ],
+    "docsDir": "docs/design",
+    "maxRequirementsPerFeature": 6,
+    "_baselineAbout": "기본 동작 점검 항목. 설계 문서의 '기본 동작 점검' 표에서 항목마다 반영(맡을 기능) · 해당 없음(이유) · 사람 결정 필요 중 하나를 고른다. 의무가 아니라 빠뜨림을 막는 질문이다. 스택 항목은 프리셋에, 프로젝트는 project.json 에서 배열을 통째로 다시 적어 더하거나 뺀다.",
+    "baselineChecks": [
+      {
+        "id": "S1",
+        "title": "동시 수정 경합",
+        "ask": "같은 데이터를 동시에 고칠 수 있는가? 무엇으로 막는가(버전 · 낙관적 락 · 유니크 제약 · 원자적 갱신) (B4)"
+      },
+      {
+        "id": "S2",
+        "title": "멱등성",
+        "ask": "같은 요청이 두 번 와도(재시도 · 연타 · 네트워크 재전송) 결과가 한 번인가? 멱등 키나 상태 확인이 필요한가"
+      },
+      {
+        "id": "S3",
+        "title": "타임아웃과 재시도",
+        "ask": "외부 호출마다 타임아웃이 있는가? 재시도한다면 몇 번, 어떤 간격, 무엇을 재시도하지 않는가"
+      },
+      {
+        "id": "S4",
+        "title": "트랜잭션 경계",
+        "ask": "트랜잭션은 어디서 시작하고 끝나는가? 외부 호출이 트랜잭션 안에 들어가 있지 않은가"
+      },
+      {
+        "id": "S5",
+        "title": "입력 검증과 오류 응답",
+        "ask": "경계(API)에서 입력을 검증하는가? 오류 응답 형식이 저장소 전체에서 하나인가 (B6)"
+      },
+      {
+        "id": "S6",
+        "title": "인증과 인가",
+        "ask": "누가 무엇을 할 수 있는가? 남의 데이터에 접근하는 경로가 막혀 있는가 (C2: 방식은 사람 결정)"
+      },
+      {
+        "id": "S7",
+        "title": "목록 크기",
+        "ask": "커질 수 있는 목록 조회에 페이지 나누기와 상한이 있는가"
+      },
+      {
+        "id": "S8",
+        "title": "남용 방지",
+        "ask": "공개되거나 비용이 큰 엔드포인트에 호출 제한이 필요한가"
+      },
+      {
+        "id": "S9",
+        "title": "관측",
+        "ask": "실패를 추적할 로그와 지표가 있는가? 비밀·개인정보가 로그에 남지 않는가"
+      }
+    ]
+  },
+  "governingDoc": {
+    "_about": "편집 직전에 지배 설계 문서를 알려 준다. 기본은 꺼져 있다(파일럿에서 정확도 효과 ≈0). 예: map: [{globs: [\"*controller*\"], docs: [\"docs/API.md\"]}], alwaysForExtension: {java: [\"AGENTS.md\"]}",
+    "map": [],
+    "alwaysForExtension": {}
+  },
+  "figma": {
+    "_about": "Figma 시각 충실도 렌즈(harness figma). UI 프로젝트만. components 가 비면 꺼져 있다. 토큰은 환경 변수 FIGMA_ACCESS_TOKEN.",
+    "fileKey": "",
+    "profile": "component/strict",
+    "outDir": ".harness/figma",
+    "components": []
+  },
+  "runtime": {
+    "_about": "실행 렌즈(harness run). 앱을 설치·실행하고 화면을 찍고 로그를 받아 검증자에게 넘긴다. 무거우니 기본은 꺼짐. 켜면 feature verify 의 마지막 게이트로 기능마다 한 번 돈다. 명령의 {out}=스크린샷 경로, {appId}, {dir}=이번 실행 폴더.",
+    "enabled": false,
+    "appId": "",
+    "setup": [],
+    "screens": [],
+    "log": "",
+    "teardown": [],
+    "maxScreens": 6
+  },
+  "guard": {
+    "_about": "클라우드 · 운영 DB · 배포를 바꾸는 셸 명령. 에이전트가 실행하려 하면 훅이 사람에게 묻는다(사람이 없는 실행에서는 막힌다). 되돌리기 어렵고 돈이 들기 때문이다(C2). pattern 은 명령 이름부터 쓰는 ERE. 프로젝트는 project.json 에서 배열을 통째로 다시 적어 바꾼다.",
+    "remoteCommands": [
+      {
+        "pattern": "(terraform|tofu)[[:space:]]+(apply|destroy|import|state[[:space:]]+(rm|mv|push)|force-unlock)",
+        "why": "Terraform 이 실제 인프라나 상태를 바꾼다"
+      },
+      {
+        "pattern": "supabase[[:space:]]+(db[[:space:]]+(push|reset[[:space:]]([^;&|]*[[:space:]])?--linked)|migration[[:space:]]+(repair|squash[[:space:]]([^;&|]*[[:space:]])?--linked)|functions[[:space:]]+(deploy|delete)|secrets[[:space:]]+(set|unset)|projects[[:space:]]+(create|delete)|storage[[:space:]]+(rm|cp|mv))",
+        "why": "Supabase 원격 프로젝트(운영 DB · 함수 · 비밀 · 스토리지)를 바꾼다"
+      },
+      {
+        "pattern": "oci[[:space:]]([^;&|]*[[:space:]])?(create|delete|update|terminate|launch|action|put|remove|patch|change-compartment)([[:space:]]|$)",
+        "why": "Oracle Cloud 자원을 만들거나 바꾸거나 지운다"
+      },
+      {
+        "pattern": "aws[[:space:]]([^;&|]*[[:space:]])?((create|delete|put|update|terminate|modify|attach|detach|run)-[a-z0-9-]+|deploy|rm|sync|cp|mv)([[:space:]]|$)",
+        "why": "AWS 자원이나 저장소를 바꾼다"
+      },
+      {
+        "pattern": "gcloud[[:space:]]([^;&|]*[[:space:]])?(create|delete|update|deploy|set-iam-policy|add-iam-policy-binding|remove-iam-policy-binding)([[:space:]]|$)",
+        "why": "Google Cloud 자원을 바꾼다"
+      },
+      {
+        "pattern": "az[[:space:]]([^;&|]*[[:space:]])?(create|delete|update|deploy|set|start|stop|restart)([[:space:]]|$)",
+        "why": "Azure 자원을 바꾼다"
+      },
+      {
+        "pattern": "kubectl[[:space:]]([^;&|]*[[:space:]])?(apply|create|delete|patch|replace|scale|rollout|edit|set|drain|cordon)([[:space:]]|$)",
+        "why": "쿠버네티스 클러스터를 바꾼다"
+      },
+      {
+        "pattern": "helm[[:space:]]+(install|upgrade|uninstall|rollback|delete)([[:space:]]|$)",
+        "why": "쿠버네티스에 배포하거나 되돌린다"
+      },
+      {
+        "pattern": "(vercel[[:space:]]([^;&|]*[[:space:]])?--prod|vercel[[:space:]]+(env[[:space:]]+(add|rm)|promote|rollback|remove|rm)([[:space:]]|$))",
+        "why": "Vercel 운영 배포나 환경 변수를 바꾼다"
+      },
+      {
+        "pattern": "firebase[[:space:]]+deploy([[:space:]]|$)",
+        "why": "Firebase 에 배포한다"
+      },
+      {
+        "pattern": "fly(ctl)?[[:space:]]+(deploy|destroy|scale|secrets[[:space:]]+(set|unset)|apps[[:space:]]+(create|destroy))([[:space:]]|$)",
+        "why": "Fly.io 앱을 배포하거나 바꾼다"
+      },
+      {
+        "pattern": "wrangler[[:space:]]+(deploy|publish|delete|secret[[:space:]]+(put|delete))([[:space:]]|$)",
+        "why": "Cloudflare Workers 에 배포하거나 비밀을 바꾼다"
+      }
+    ]
+  }
+}
+--- stderr
+--- exit 0

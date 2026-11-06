@@ -1,0 +1,4 @@
+--- stdout
+test -d src && echo compiled
+--- stderr
+--- exit 0

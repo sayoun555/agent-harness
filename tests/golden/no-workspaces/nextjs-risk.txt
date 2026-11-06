@@ -1,0 +1,4 @@
+--- stdout
+{"riskyFiles":["src/lib/auth.ts"]}
+--- stderr
+--- exit 0

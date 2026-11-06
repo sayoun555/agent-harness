@@ -1,0 +1,4 @@
+--- stdout
+{"result":"ok","added":["Bash(echo compiled)","Bash(echo tested)","Bash(test -d src)"],"skipped":["echo formatted $(date)"],"file":"<PROJECT>/.claude/settings.local.json"}
+--- stderr
+--- exit 0

@@ -1,0 +1,49 @@
+{
+  "features": [
+    {
+      "id": "add-total",
+      "description": "합계",
+      "acceptance": "test -n \"$(ls src)\"",
+      "status": "pending",
+      "attempts": 1,
+      "repeats": 1,
+      "lastFailure": "리뷰 반려: 검증 대조표에 빠진 항목: REG, Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8, Q9, F1, F2, F3, F4, F5",
+      "lastFailureDetail": "",
+      "lastFailureFingerprint": "25475063de51",
+      "verifiedChange": "2edfe35055aadb316c02994d173a20772aef84fb",
+      "lastReview": {
+        "checks": [
+          {
+            "id": "REQ",
+            "result": "kept"
+          }
+        ],
+        "summary": "x"
+      }
+    },
+    {
+      "id": "pay-screen",
+      "description": "결제 화면",
+      "acceptance": "test -d src",
+      "status": "pending",
+      "attempts": 0,
+      "repeats": 0,
+      "designDoc": "docs/design/pay.md",
+      "figma": "https://www.figma.com/design/abc?node-id=1-2",
+      "dependsOn": [
+        "add-total"
+      ]
+    },
+    {
+      "id": "always-fails",
+      "description": "실패",
+      "acceptance": "echo \"실패 1회\" && false",
+      "status": "pending",
+      "attempts": 1,
+      "repeats": 1,
+      "lastFailure": "acceptance 실패",
+      "lastFailureDetail": "실패 1회",
+      "lastFailureFingerprint": "835e784fa707"
+    }
+  ]
+}

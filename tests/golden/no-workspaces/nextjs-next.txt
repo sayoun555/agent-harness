@@ -1,0 +1,4 @@
+--- stdout
+{"id":"add-total","description":"합계","acceptance":"test -n \"$(ls src)\"","status":"pending","attempts":1,"repeats":1,"lastFailure":"리뷰 반려: 검증 대조표에 빠진 항목: REG, Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8, Q9, F1, F2, F3, F4, F5","lastFailureDetail":"","lastFailureFingerprint":"25475063de51","verifiedChange":"2edfe35055aadb316c02994d173a20772aef84fb","lastReview":{"checks":[{"id":"REQ","result":"kept"}],"summary":"x"}}
+--- stderr
+--- exit 0

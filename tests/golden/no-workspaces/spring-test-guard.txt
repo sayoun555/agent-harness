@@ -1,0 +1,4 @@
+--- stdout
+{"weakened":false,"reason":"","warnings":[],"totals":{"base":{"cases":1,"asserts":1,"skips":0},"now":{"cases":2,"asserts":2,"skips":0},"against":"HEAD"}}
+--- stderr
+--- exit 0

@@ -1,0 +1,4 @@
+--- stdout
+❔ MCP playwright: claude CLI 가 없어 확인 못 함
+--- stderr
+--- exit 0

@@ -1,0 +1,16 @@
+--- stdout
+⚠️ [marker] src/app/pay.tsx — 미완성인지 설명인지 확인
+      1:// 임시 처리: 결제 화면
+⚠️ [hardcode:tailwind-arbitrary] src/app/pay.tsx — Tailwind 임의값 — 디자인 토큰이나 기본 스케일로 (F4)
+      3:  return <h1 className="text-[#333] p-[18px]">결제</h1>;
+⚠️ [hardcode:localhost-url] src/app/pay.tsx — 하드코딩된 URL — 환경 변수로
+      5:fetch("http://localhost:8080/api");
+✅ check 통과 (경고 있음)
+▶ compile: test -d src && echo compiled
+compiled
+▶ format: test -d src
+▶ test: echo tested
+tested
+✅ harness ci 통과
+--- stderr
+--- exit 0

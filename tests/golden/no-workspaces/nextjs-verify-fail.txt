@@ -1,0 +1,4 @@
+--- stdout
+{"id":"always-fails","result":"fail","status":"pending","attempts":1,"reason":"acceptance 실패","detail":"실패 1회"}
+--- stderr
+--- exit 1

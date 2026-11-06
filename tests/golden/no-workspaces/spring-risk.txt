@@ -1,0 +1,4 @@
+--- stdout
+{"riskyFiles":["src/main/java/com/x/adapter/PaymentClient.java"]}
+--- stderr
+--- exit 0

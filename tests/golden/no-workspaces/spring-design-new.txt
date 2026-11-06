@@ -1,0 +1,4 @@
+--- stdout
+docs/design/sample.md
+--- stderr
+--- exit 0
