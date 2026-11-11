@@ -167,6 +167,8 @@ GitHub 트리거는 main 에 직접 커밋하지 않고 PR 을 연다. 사람이
 
 **병렬.** `loop.parallel` 을 2 이상으로 두면 한 바퀴에 기능 여러 개를 각자 git 워크트리에서 동시에 구현한다. 가져오기·게이트·검증·기록은 하나씩 한다. 같은 곳을 고친 두 기능이 충돌하면 실패로 기록되고, 다음 시도에서 최신 HEAD 위에 다시 구현한다. 서로 독립적인 기능이 많을 때만 이득이다. 기본은 1(순차)이다.
 
+**추론 노력.** 구현자 · 검증자는 기본으로 루프를 띄운 세션의 effort 를 따른다. 그래서 세션을 어떻게 열었느냐에 따라 품질과 비용이 바뀐다. `loop.effort.implementer` · `loop.effort.reviewer` 에 `low` · `medium` · `high` · `xhigh` · `max` 를 적으면 그 값으로 고정된다. 틀린 값이면 preflight 가 멈춘다. 쓴 값은 보고서의 루프 종료 줄에 남는다. 값을 바꾸기 전후의 반려 · 실패 수와 시간을 그 보고서로 비교해 정한다. 결정론 명령을 실행하는 에이전트는 늘 `low` 다.
+
 **선택 기능.**
 - **설계 문서 라우팅**: `governingDoc.map` 을 채우면, 편집 직전에 그 파일을 지배하는 설계 문서를 알려 준다. 막지 않는다. 기본은 꺼져 있다.
 - **실행 렌즈**: `runtime.enabled` 를 켜면 게이트 마지막에 앱을 설치·실행하고 스크린샷과 로그를 `.harness/runs/<id>/` 에 모은다. 검증자 컨텍스트에 "실행 확인" 절로 들어간다. 명령은 프리셋에 예시가 있다(android: adb, nextjs: playwright). 기능 검증마다 한 번 돌아서 무겁다. 기본은 꺼져 있다.
@@ -306,7 +308,7 @@ GitHub 트리거는 main 에 직접 커밋하지 않고 PR 을 연다. 사람이
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 232개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 233개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인

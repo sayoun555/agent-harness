@@ -250,7 +250,7 @@ async function gateReviewRecord(feature, iteration) {
   if (gate && Array.isArray(gate.workspaces)) feature.gateWorkspaces = gate.workspaces
 
   // 검증자가 응답하지 않으면 빈 대조표를 낸다. 하네스가 "빠진 항목" 으로 반려한다.
-  const verdict = await spawn(reviewPrompt(feature), { label: `검증:${tag}`, phase: 'Loop', schema: VERDICT }, reviewerOf(feature))
+  const verdict = await spawn(reviewPrompt(feature), { label: `검증:${tag}`, phase: 'Loop', schema: VERDICT, ...effortFor('reviewer') }, reviewerOf(feature))
     || { checks: [], summary: '검증자 응답 없음' }
   const reviewed = await runHarness(
     `feature review ${feature.id} --verdict-json ${shellQuote(JSON.stringify(verdict))} --json`, `판정:${tag}`)
@@ -264,8 +264,12 @@ async function gateReviewRecord(feature, iteration) {
 }
 
 function implement(feature, mode, schema, extra = {}) {
-  return spawn(implementPrompt(feature, mode), { label: `구현:${tagOf(feature)}`, phase: 'Loop', schema, ...extra }, implementerOf(feature))
+  return spawn(implementPrompt(feature, mode), { label: `구현:${tagOf(feature)}`, phase: 'Loop', schema, ...extra, ...effortFor('implementer') }, implementerOf(feature))
 }
+
+// loop.effort 에 정한 값만 넘긴다. 없으면 루프를 띄운 세션의 값을 따른다.
+let EFFORT = {}
+function effortFor(role) { return EFFORT[role] ? { effort: EFFORT[role] } : {} }
 
 // 범위를 판단 요청보다 먼저 적는다. 판단 대기로 떠나며 보관할 때 그 기능의 파일만 치우게.
 //   커밋 운용에는 범위가 없다(트리가 깨끗한 데서 한 기능씩 · 병렬은 워크트리).
@@ -332,6 +336,8 @@ if (!preflight || !preflight.ok) {
 for (const note of preflight.notes || []) log(note)
 const AUTO_COMMIT = preflight.autoCommit !== false
 AGENTS = preflight.agents || {}
+EFFORT = preflight.effort || {}
+if (preflight.effort) log(`추론 노력: 구현 ${EFFORT.implementer || '세션 값'} · 검증 ${EFFORT.reviewer || '세션 값'}`)
 if (AGENTS.implementer && !agentsUnavailable) log('하네스 전용 에이전트 사용 (도구를 필요한 것만 가진 정의)')
 const mcp = Array.isArray(preflight.mcp) ? preflight.mcp : []
 runtimeHints = mcp.filter((m) => m.state === 'connected' && m.reviewHint)
@@ -403,6 +409,7 @@ if (stopReason === 'all-done' && waiting.length > 0) {
 const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${stuck.reason || ''}`
   : stopReason === 'usage-limit' ? `${usage.summary} (기준 ${usage.stopPercent}%)` : ''
 const stopNote = (stopWhy ? ` --reason ${shellQuote(stopWhy)}` : '') + (agentsFallback ? ` --agents-fallback ${shellQuote(agentsFallback)}` : '')
+  + (preflight.effort ? ` --effort ${shellQuote(JSON.stringify(EFFORT))}` : '')
 const report = await runHarness(`trace report --stop-reason ${stopReason}${stopNote} --json`, '보고서')
 const byStatus = (status) => features
   .filter((f) => f.status === status)

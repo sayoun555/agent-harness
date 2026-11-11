@@ -196,9 +196,27 @@ note_stale_questions() {
   return 0
 }
 
+# loop.effort 는 루프가 하위 에이전트에 그대로 넘긴다. 틀린 값이면 에이전트마다 실패하니 시작 전에 막는다.
+readonly EFFORT_LEVELS="low|medium|high|xhigh|max"
+check_effort_config() {
+  local role value
+  for role in implementer reviewer; do
+    value="$(cfg ".loop.effort.$role")"
+    [[ -z "$value" || "$value" =~ ^($EFFORT_LEVELS)$ ]] \
+      || PREFLIGHT_PROBLEMS+=("loop.effort.$role 는 low · medium · high · xhigh · max 중 하나다(비우면 세션 값): $value")
+  done
+  return 0
+}
+
+# 정한 값만 싣는다 (없으면 null — 루프는 세션 값을 쓴다)
+effort_json() {
+  jq -c '(.loop.effort // {}) | {implementer, reviewer} | with_entries(select((.value // "") != "")) | if . == {} then null else . end' <<<"$RESOLVED_CONFIG"
+}
+
 cmd_preflight() {
   PREFLIGHT_PROBLEMS=()
   PREFLIGHT_NOTES=()
+  check_effort_config
   check_ledger_ready
   reopen_drifted_for_loop
   check_working_tree_ready
@@ -218,9 +236,10 @@ cmd_preflight() {
   emit "$(json_mode_of "$@")" \
     "$(jq -cn --argjson ok "$ok" --argjson problems "$problems_json" --argjson notes "$notes_json" --argjson mcp "$mcp_json" \
        --argjson parallel "$(cfg '.loop.parallel')" --argjson autoCommit "$(auto_commit_enabled && echo true || echo false)" \
-       --argjson agents "$(plugin_agents_json)" --argjson workspaces "$workspaces_json" \
+       --argjson agents "$(plugin_agents_json)" --argjson workspaces "$workspaces_json" --argjson effort "$(effort_json)" \
        '{ok: $ok, problems: $problems, notes: $notes, mcp: $mcp, parallel: $parallel, autoCommit: $autoCommit, agents: $agents}
-        + (if $workspaces == null then {} else {workspaces: $workspaces} end)')" \
+        + (if $workspaces == null then {} else {workspaces: $workspaces} end)
+        + (if $effort == null then {} else {effort: $effort} end)')" \
     "$([[ "$ok" == true ]] && echo "✅ preflight 통과" || { echo "⛔ preflight 실패"; printf '   - %s\n' "${PREFLIGHT_PROBLEMS[@]}"; })
 $([[ ${#PREFLIGHT_NOTES[@]} -gt 0 ]] && printf 'ℹ️ %s\n' "${PREFLIGHT_NOTES[@]}")
 $(mcp_status_text "$mcp_json")"

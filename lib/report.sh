@@ -54,7 +54,7 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
         ($f | group_by(.status) | map("| \(.[0].status) | \(length) |") | .[]),
         "",
         (if any($t[]; .event == "loop-end") then
-          "루프 종료: " + ([$t[] | select(.event == "loop-end")] | .[-3:] | map("\(.ts) \(.result)") | join(" · "))
+          "루프 종료: " + ([$t[] | select(.event == "loop-end")] | .[-3:] | map("\(.ts) \(.result)" + (if .effort then " (추론 노력: 구현 \(.effort.implementer // "세션 값") · 검증 \(.effort.reviewer // "세션 값"))" else "" end)) | join(" · "))
          else empty end),
         "",
         "## 트러블슈팅 — 기능별 문제와 해결",

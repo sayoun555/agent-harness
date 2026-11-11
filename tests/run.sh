@@ -565,6 +565,18 @@ test_preflight_reports_plugin_agents_only_when_enabled() {
     "agent-harness:harness-runner agent-harness:harness-implementer agent-harness:harness-reviewer"
 }
 
+test_preflight_carries_only_configured_effort() {
+  add_feature sub "빼기" 'true'
+  assert_eq "$(h feature preflight --json | jq -c .effort)" "null" "(정하지 않으면 세션 값 — 루프에 넘기지 않는다)"
+  jq '.loop.effort.implementer = "medium"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "effort"
+  assert_eq "$(h feature preflight --json | jq -c .effort)" '{"implementer":"medium"}'
+  jq '.loop.effort.reviewer = "highest"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "틀린 effort"
+  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.effort.reviewer 는 low · medium · high · xhigh · max 중 하나다"
+  h trace report --stop-reason all-done --effort '{"implementer":"medium"}' >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "all-done (추론 노력: 구현 medium · 검증 세션 값)"
+  assert_exit 2 h trace report --effort 'medium'
+}
+
 test_feature_preflight_rejects_dirty_tree() {
   add_feature sub "빼기" 'true'
   assert_exit 0 h feature preflight

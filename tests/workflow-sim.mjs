@@ -45,7 +45,7 @@ function makeProject() {
   const config = JSON.parse(readFileSync(configPath, 'utf8'))
   Object.assign(config, {
     testGuard: { testCasePattern: '\\btest\\(', assertionPattern: '\\bexpect\\(', skipPattern: '\\btest\\.skip\\(' },
-    loop: { maxAttempts: 3, repeatLimit: 2 },
+    loop: { maxAttempts: 3, repeatLimit: 2, effort: { implementer: 'medium' } },
     approval: { riskGlobs: ['*payment*'] },
     app: { startCommand: 'npm run dev' },
     mcp: { recommended: [{ name: 'playwright', detect: '(^|:)playwright$', purpose: '화면 확인',
@@ -66,7 +66,8 @@ function makeProject() {
 
 // ── 가짜 agent(): 시나리오 ─────────────────────────────────────────
 function makeFakeAgent(project) {
-  const calls = { implement: {}, review: {}, reviewPrompts: [], implementPrompts: {}, agentTypes: { runner: new Set(), implement: new Set(), review: new Set() } }
+  const calls = { implement: {}, review: {}, reviewPrompts: [], implementPrompts: {}, agentTypes: { runner: new Set(), implement: new Set(), review: new Set() },
+    efforts: { runner: new Set(), implement: new Set(), review: new Set() } }
   const bump = (kind, id) => (calls[kind][id] = (calls[kind][id] || 0) + 1)
 
   const implement = {
@@ -85,6 +86,7 @@ function makeFakeAgent(project) {
     const props = Object.keys((opts.schema && opts.schema.properties) || {})
     if (props.includes('exitCode')) {                       // 결정론 노드: 명령 실제 실행
       if (!prompt.includes('feature preflight')) calls.agentTypes.runner.add(opts.agentType)
+      calls.efforts.runner.add(opts.effort)
       const command = prompt.trim().split('\n').pop().replace(/^\.harness\/bin\/harness/, `bash ${HARNESS}`)
       const r = sh(project, command)
       return { exitCode: r.status, stdout: r.stdout }
@@ -93,6 +95,7 @@ function makeFakeAgent(project) {
     if (props.includes('filesChanged')) {                   // 구현 노드
       calls.implementPrompts[id] = followBootstrap(project, prompt)
       calls.agentTypes.implement.add(opts.agentType)
+      calls.efforts.implement.add(opts.effort)
       bump('implement', id)
       if (questions[id]) return { needsDecision: true, question: questions[id], summary: '', filesChanged: [] }
       implement[id](calls.implement[id])
@@ -101,6 +104,7 @@ function makeFakeAgent(project) {
     if (props.includes('checks')) {                         // 검증 노드: 대조표
       calls.reviewPrompts.push(prompt)
       calls.agentTypes.review.add(opts.agentType)
+      calls.efforts.review.add(opts.effort)
       const n = bump('review', id)
       const approved = review[id] ? review[id](n) : true
       const reviewText = followBootstrap(project, prompt)
@@ -188,6 +192,13 @@ try {
   assert.deepEqual([...types.implement], ['agent-harness:harness-implementer', 'agent-harness:harness-figma-implementer'])
   assert.match(fakeAgent.calls.implementPrompts.tail, /\[화면 기준 — Figma\] https:\/\/www\.figma\.com\/design\/abc\?node-id=7-8/)
   assert.deepEqual([...types.review], [undefined])
+
+  // loop.effort 에 정한 역할만 그 값으로 띄우고, 정하지 않은 검증자는 세션 값(옵션 없음)을 따른다
+  const efforts = fakeAgent.calls.efforts
+  assert.deepEqual([...efforts.implement], ['medium'])
+  assert.deepEqual([...efforts.review], [undefined])
+  assert.deepEqual([...efforts.runner], ['low'])
+  assert.match(readFileSync(join(project, '.harness/runs/report.md'), 'utf8'), /\(추론 노력: 구현 medium · 검증 세션 값\)/)
 
   console.log('✓ feature-loop 그래프 시뮬레이션 통과')
   console.log('  ' + nodes.join('\n  '))
