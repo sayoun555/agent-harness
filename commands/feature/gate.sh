@@ -109,11 +109,15 @@ cmd_verify() {
 # 검증자(구현하지 않은 에이전트)의 판정을 원장에 남긴다. 기록(record)은 reviewed 에서만 할 수 있다.
 #   에이전트는 대조표(--verdict-json · --verdict-file)를 낸다. 승인·반려는 하네스가 대조표로 정한다(lib/verdict.sh).
 #   --approve · --reject 는 사람이 직접 판정할 때 쓴다.
+# 대조표로 판정했으면 기준별 결과(지킴 · 어김 · 해당 없음)를 trace 에 같이 남긴다.
+#   보고서가 이것으로 늘 해당 없는 프로젝트 기준을 찾아 정리를 제안한다. 사람이 직접 판정하면 비어 있다.
+REVIEW_CHECKS='{}'
+
 approve_review() {  # approve_review <id> <json-mode> <reason>
   local id="$1" reason="${3:-승인}"
   set_feature_fields "$id" "$(jq -cn --arg r "$reason" --arg c "$(change_fingerprint "$id")" \
     '{status: "reviewed", reviewNote: $r, reviewedChange: $c}')"
-  trace_add review "$(jq -cn --arg id "$id" --arg r "$reason" '{feature: $id, result: "approve", reason: $r}')"
+  trace_add review "$(jq -cn --arg id "$id" --arg r "$reason" --argjson c "$REVIEW_CHECKS" '{feature: $id, result: "approve", reason: $r} + $c')"
   emit "$2" "$(result_json "$id" approve "$reason")" "✅ review $id: 승인 → reviewed (다음: record)"
 }
 
@@ -121,8 +125,8 @@ reject_review() {  # reject_review <id> <json-mode> <reason>
   local id="$1" reason="$3" status
   status="$(record_failure "$id" "리뷰 반려: $reason" "")"
   set_aside_if_blocked "$id" "$status"
-  trace_add review "$(jq -cn --arg id "$id" --arg status "$status" --arg reason "$reason" \
-    '{feature: $id, result: "reject", status: $status, reason: $reason}')"
+  trace_add review "$(jq -cn --arg id "$id" --arg status "$status" --arg reason "$reason" --argjson c "$REVIEW_CHECKS" \
+    '{feature: $id, result: "reject", status: $status, reason: $reason} + $c')"
   emit "$2" "$(result_json "$id" reject "리뷰 반려: $reason")" "↩️ review $id: 반려 → $status"
 }
 
@@ -137,6 +141,8 @@ review_by_checklist() {  # review_by_checklist <id> <json-mode> <대조표>
   local id="$1" json_mode="$2" verdict="$3"
   set_feature_criteria_scope "$id"   # 검증 프롬프트의 대조표 항목과 같은 범위 (lib/workspaces.sh)
   evaluate_verdict "$verdict"
+  valid_verdict_shape "$verdict" && REVIEW_CHECKS="$(jq -c '.checks | {kept: [.[] | select(.result == "kept") | .id],
+    violated: [.[] | select(.result == "violated") | .id], na: [.[] | select(.result == "na") | .id]}' <<<"$verdict")"
   set_feature_fields "$id" "$(jq -cn --arg v "$verdict" '{lastReview: (try ($v | fromjson) catch $v)}')"
   if [[ "$VERDICT_DECISION" == approve ]]; then approve_review "$id" "$json_mode" "$VERDICT_REASON"
   else reject_review "$id" "$json_mode" "$VERDICT_REASON"; fi

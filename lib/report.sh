@@ -6,6 +6,9 @@
 
 report_file() { project_path "$(cfg '.state.reportFile')"; }
 
+# 프로젝트 기준이 이만큼의 검증에서 늘 해당 없음이면 빼라고 제안한다
+readonly IDLE_CRITERION_REVIEWS=10
+
 # 표 칸에 넣을 수 있게: 줄바꿈은 공백, | 는 \|. 길면 자른다.
 readonly JQ_REPORT_DEFS='
 def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|") | if length > 400 then .[0:400] + " …" else . end;
@@ -37,7 +40,7 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
   local stale="${4:-}" catalog="${5:-}"
   [[ -n "$stale" ]] || stale='{}'
   [[ -n "$catalog" ]] || catalog='{}'
-  jq -rn --slurpfile ledger "$2" --arg now "$3" --argjson stale "$stale" --argjson catalog "$catalog" "$JQ_REPORT_DEFS$JQ_QUESTION_AGE"'
+  jq -rn --slurpfile ledger "$2" --arg now "$3" --argjson stale "$stale" --argjson catalog "$catalog" --argjson IDLE_REVIEWS "$IDLE_CRITERION_REVIEWS" "$JQ_REPORT_DEFS$JQ_QUESTION_AGE"'
     [inputs] as $t
     | ($ledger[0].features // []) as $f
     | ($f | map({key: .id, value: .}) | from_entries) as $byId
@@ -109,6 +112,17 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
                     | if length == 0 then "없음 — 반복된 기준은 모두 프로젝트 기준으로 쌓았다." else .[] end ))
             end ),
         "",
+        ( [$t | to_entries[] | select(.value.event == "review" and (.value.na | type) == "array")] as $rv
+          | [ $catalog | to_entries[] | select(.value.project == true) | .key as $id | .value.title as $title
+              | ([$t | to_entries[] | select(.value.event == "criteria-add" and .value.id == $id) | .key] | max // -1) as $since
+              | [$rv[] | select(.key > $since) | .value | select(any((.kept + .violated + .na)[]; . == $id))] as $seen
+              | select(($seen | length) >= $IDLE_REVIEWS and all($seen[]; any(.na[]; . == $id)))
+              | "- **\($id)** \($title) — 붙인 뒤 이 기준이 든 검증 \($seen | length)번 모두 해당 없음 → 이 프로젝트에 더는 맞지 않으면 `harness criteria remove \($id) --why \("<뺀 이유>" | @sh)`" ]
+          | if length == 0 then empty
+            else ("## 프로젝트 기준 정리 — 늘 해당 없는 기준", "",
+                  "검증 \($IDLE_REVIEWS)번 이상 늘 해당 없음이었다. 기준은 구현 · 검증 프롬프트마다 들어가고, 쌓이면 구현자가 필요 없이 몸을 사린다. 반려가 없는 것만으로는 빼지 않는다 — 지켜지고 있는 규칙일 수 있다.", "",
+                  .[], "")
+            end ),
         "## 하네스 이상 신호",
         "",
         ( [ ($t[] | select(.event == "loop-end" and (.result == "stuck" or .result == "ledger-unreadable" or .result == "budget" or .result == "usage-limit"))

@@ -9,18 +9,26 @@
 #                             반려가 반복된 항목을 여기 쌓으면 다음 구현·검증에 자동으로 들어간다.
 #                             --from 은 반복된 반려 기준(trace report 의 제안)에서 왔다는 표시다. 보고서는 그 뒤에
 #                             같은 기준 반려가 다시 반복될 때만 다시 제안한다.
+#   remove ID [--why 이유]    프로젝트 기준(P…) 하나를 뺀다. 공통 · 스택 기준은 빼지 않는다(설정에서 파일을 뺀다).
+#                             trace report 가 늘 해당 없음인 기준을 제안한다. 뺀 번호는 다시 쓰지 않는다
+#                             (옛 반려 기록과 새 기준이 섞이지 않게) — .harness/criteria/removed.txt 에 번호 · 제목 · 이유를 남긴다.
+#                             .md 가 아니라 구현 · 검증 프롬프트에는 들어가지 않는다.
 #
 set -euo pipefail
 source "$HARNESS_HOME/lib/common.sh"
 source "$HARNESS_HOME/lib/cli.sh"
 source "$HARNESS_HOME/lib/criteria.sh"
 source "$HARNESS_HOME/lib/trace.sh"
+source "$HARNESS_HOME/lib/features.sh"
 require_commands jq
 project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 없다 (harness init)"
 cd "$PROJECT_ROOT"
 
 readonly PROJECT_CRITERION_PREFIX="P"
 readonly DEFAULT_PROJECT_CRITERIA_FILE="project.md"
+readonly REMOVED_CRITERIA_FILE_NAME="removed.txt"
+
+removed_criteria_file() { printf '%s/%s\n' "$(project_criteria_dir)" "$REMOVED_CRITERIA_FILE_NAME"; }
 
 cmd_list() {
   local file
@@ -33,7 +41,8 @@ cmd_list() {
 
 next_project_criterion_id() {
   local last
-  last="$(project_criteria_files | criterion_index | cut -f1 \
+  last="$( { project_criteria_files | criterion_index | cut -f1
+             [[ ! -f "$(removed_criteria_file)" ]] || cut -f1 "$(removed_criteria_file)"; } \
     | sed -n "s/^$PROJECT_CRITERION_PREFIX\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)"
   printf '%s%s\n' "$PROJECT_CRITERION_PREFIX" "$(( ${last:-0} + 1 ))"
 }
@@ -74,8 +83,36 @@ cmd_add() {
 - **적용 조건:** ${when:-이 규칙이 다루는 코드를 새로 쓰거나 바꿀 때.}
 - **확인 방법:** ${check:-검증자가 바뀐 코드에서 위반을 찾으면 파일:줄과 함께 지적한다.}
 ITEM
-  [[ -z "$from" ]] || trace_add criteria-add "$(jq -cn --arg id "$id" --arg from "$from" '{id: $id, from: $from}')"
+  # 언제 붙였는지 남긴다 — 보고서가 그 뒤의 검증만 세서 반복 반려 · 늘 해당 없음을 판단한다
+  trace_add criteria-add "$(jq -cn --arg id "$id" --arg from "$from" '{id: $id} + (if $from == "" then {} else {from: $from} end)')"
   echo "➕ 기준 추가: $id $title → ${file#"$PROJECT_ROOT"/}"
+}
+
+cmd_remove() {
+  local id="${1:-}" why file f title in_flight
+  [[ "$id" =~ ^$PROJECT_CRITERION_PREFIX[0-9]+$ ]] || die "$EXIT_USAGE" "사용: criteria remove P<번호> [--why 이유] — 프로젝트 기준만 뺀다"
+  shift
+  why="$(flag_value --why "$@")"
+  file=""
+  while IFS= read -r f; do grep -qE "^## $id\. " "$f" && { file="$f"; break; }; done < <(project_criteria_files)
+  [[ -n "$file" ]] || die "$EXIT_USAGE" "프로젝트 기준에 없다: $id (harness criteria list)"
+  # 기준을 느슨하게 하는 유일한 명령이다. 진행 중인 기능이 있으면 그 구현이 뺀 기준 없이 검증된다 —
+  #   루프 안의 에이전트가 자기가 어긴 기준을 빼서 통과하지 못하게, 진행 중인 기능이 없을 때(루프 사이)만 뺀다.
+  in_flight="$( [[ -f "$(features_file)" ]] && jq -r "$JQ_IN_FLIGHT"' [.features[] | select(in_flight) | .id] | join(", ")' "$(features_file)")"
+  [[ -z "$in_flight" ]] || die "$EXIT_USAGE" "진행 중인 기능이 있다($in_flight) — 그 검증이 끝난 뒤(루프 사이) 뺀다"
+  title="$(sed -nE "s/^## $id\. (.*)$/\1/p" "$file")"
+  # 항목 하나 = "## ID." 부터 다음 제목 전까지. 앞의 빈 줄도 같이 뺀다(붙일 때 넣은 것)
+  awk -v id="$id" '
+    /^#{1,2} / { if (skip) blanks = 1; skip = 0 }   # 뺀 항목 뒤의 제목 앞 빈 줄은 살린다
+    $0 ~ ("^## " id "\\. ") { skip = 1; blanks = 0; next }
+    skip { next }
+    /^$/ { blanks++; next }
+    { while (blanks > 0) { print ""; blanks-- } print }
+    ' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+  why="${why//$'\n'/ }"
+  printf '%s\t%s\t%s\n' "$id" "$title" "${why//$'\t'/ }" >> "$(removed_criteria_file)"
+  trace_add criteria-remove "$(jq -cn --arg id "$id" --arg why "$why" '{id: $id} + (if $why == "" then {} else {why: $why} end)')"
+  echo "➖ 기준 뺌: $id $title → ${file#"$PROJECT_ROOT"/}"
 }
 
 # 기준 항목 하나 = "## <ID>. 제목" 부터 다음 제목 전까지
@@ -98,5 +135,6 @@ case "${1:-}" in
   list) cmd_list ;;
   show) shift; cmd_show "$@" ;;
   add)  shift; cmd_add "$@" ;;
-  *)    die "$EXIT_USAGE" "사용: harness criteria <list | show [ID...] | add --title 제목 --rule 규칙 …>" ;;
+  remove) shift; cmd_remove "$@" ;;
+  *)    die "$EXIT_USAGE" "사용: harness criteria <list | show [ID...] | add --title 제목 --rule 규칙 … | remove P<번호> [--why 이유]>" ;;
 esac

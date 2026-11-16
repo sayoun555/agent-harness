@@ -166,6 +166,8 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 .harness/bin/harness criteria list
 ```
 
+보고서의 "프로젝트 기준 정리" 에 기준이 올라오면(검증 10번 이상 늘 해당 없음), 그 기준과 이유를 사용자에게 보여 주고 뺄지 묻는다. 빼라고 하면 `.harness/bin/harness criteria remove P<번호> --why '<이유>'`. 사용자에게 묻지 않고 빼지 않는다.
+
 ## 3. 상태 ("어디까지 됐어", "막힌 거 뭐 있어")
 
 ```bash

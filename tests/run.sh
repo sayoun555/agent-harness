@@ -688,7 +688,6 @@ test_report_suggests_project_criterion_for_repeated_rejects() {
   reject_with div "P1 src/math.js:3 — enum 을 안 씀"
   reject_with pow "P1 src/math.js:4 — enum 을 안 씀"
   h trace report >/dev/null 2>&1
-  cp $report /private/tmp/claude-501/-Users-<user>-han/4493d7ea-0580-4a1c-88c2-5043a8d7169e/scratchpad/r.md; cp .harness/trace.jsonl /private/tmp/claude-501/-Users-<user>-han/4493d7ea-0580-4a1c-88c2-5043a8d7169e/scratchpad/t.jsonl
   assert_contains "$(cat $report)" "이미 프로젝트 기준이다. \`.harness/criteria/\` 의 P1 규칙을"
 }
 
@@ -1513,6 +1512,40 @@ full_checklist() {
         | {checks: map(if . == $bad then {id: ., result: "violated", where: "src/math.js:2", note: "플래그로 흉내 낸 상태"}
                        else {id: ., result: "kept", where: "", note: "확인함"} end),
            summary: "요약"}'
+}
+
+# 붙인 뒤 이 기준이 든 검증이 10번 모두 해당 없음이면 빼라고 제안한다. 뺀 번호는 다시 쓰지 않는다.
+test_report_suggests_removing_project_criterion_that_never_applies() {
+  local report=.harness/runs/report.md line i
+  add_feature sub "빼기" 'true'
+  h criteria add --title "금액은 Money 로" --rule "금액을 숫자로 들고 다니지 않는다" >/dev/null
+  h feature verify sub >/dev/null 2>&1
+  h feature review sub --verdict-json "$(full_checklist sub | jq -c '.checks |= map(if .id == "P1" then .result = "na" else . end)')" >/dev/null
+  line="$(tail -n 1 .harness/trace.jsonl)"
+  assert_eq "$(jq -c '[(.na | index("P1") != null), (.kept | index("Q2") != null), .violated]' <<<"$line")" '[true,true,[]]'
+  for i in 1 2 3 4 5 6 7 8; do echo "$line" >> .harness/trace.jsonl; done
+  h trace report >/dev/null 2>&1
+  assert_not_contains "$(cat $report)" "## 프로젝트 기준 정리" "(9번은 아직 이르다)"
+  echo "$line" >> .harness/trace.jsonl
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat $report)" "**P1** 금액은 Money 로 — 붙인 뒤 이 기준이 든 검증 10번 모두 해당 없음"
+  assert_contains "$(cat $report)" "harness criteria remove P1 --why '<뺀 이유>'"
+
+  assert_exit 2 h criteria remove Q2
+  assert_exit 2 h criteria remove P7
+  h criteria add --title "로그에 토큰 금지" --rule "토큰을 로그로 남기지 않는다" >/dev/null
+  assert_exit 2 h criteria remove P1   # sub 는 검증을 마쳐 reviewed(진행 중) — 루프 안에서는 빼지 못한다
+  h feature record sub >/dev/null 2>&1
+  h criteria remove P1 --why "결제 모듈이 없어졌다" >/dev/null
+  assert_not_contains "$(cat .harness/criteria/project.md)" "Money"
+  assert_contains "$(cat .harness/criteria/project.md)" "## P2. 로그에 토큰 금지"
+  assert_eq "$(jq -r 'select(.event == "criteria-remove") | .why' .harness/trace.jsonl)" "결제 모듈이 없어졌다"
+  assert_eq "$(cat .harness/criteria/removed.txt)" "P1	금액은 Money 로	결제 모듈이 없어졌다" "(프롬프트에 들어가지 않는 파일에 남긴다)"
+  h criteria remove P2 >/dev/null
+  h criteria add --title "새 규칙" --rule "규칙" >/dev/null
+  assert_contains "$(h criteria list)" "P3    새 규칙" "(뺀 번호 P1 · P2 는 다시 쓰지 않는다)"
+  h trace report >/dev/null 2>&1
+  assert_not_contains "$(cat $report)" "## 프로젝트 기준 정리" "(뺀 기준은 다시 제안하지 않는다)"
 }
 
 test_review_checklist_all_kept_approves() {
