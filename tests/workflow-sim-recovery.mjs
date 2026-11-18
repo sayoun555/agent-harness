@@ -11,6 +11,9 @@
 //         같은 결과가 두 번 연속이면 루프를 멈춘다 (maxIterations 까지 돌지 않는다)
 // 실행 3  다음 기능을 고르는 명령의 응답을 잃었다 → 완료로 끝내지 않는다
 // 실행 4  요금제 사용량이 기준(90%)을 넘었다 → 다음 기능을 시작하지 않고 멈춘다. 이유가 보고서에 남는다
+// 실행 5  앞 기능이 막혔다 → 뒤 기능을 고르지 않고 대기로 끝난다
+// 실행 6  판정 제출 명령이 실행되지 않았다(현장 보고 J: 안전 분류기) → 한 번 더 내고, 그래도면 다른 기능으로 넘어가지 않고 멈춘다.
+//         대조표 파일은 남아 사람이 그대로 제출할 수 있다
 
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,7 +21,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import {
   makeProject, addFeature, loadWorkflow, fakeParallel, noBudget, runCommandNode, schemaKeys, mustRun, HARNESS,
-  featureIdOf, followBootstrap, checklistVerdict, SIM_ENV,
+  featureIdOf, followBootstrap, checklistVerdict, submitVerdict, SIM_ENV,
 } from './sim-helpers.mjs'
 
 const LEDGER = { loop: { maxAttempts: 3, repeatLimit: 2, autoCommit: false } }
@@ -54,10 +57,10 @@ async function runRecovery() {
       writeFileSync(join(project, `src/${id}.js`), `export const ${id} = 1;\n`)
       return { needsDecision: false, question: '', summary: id, filesChanged: [`src/${id}.js`] }
     }
-    if (keys.includes('checks')) {
+    if (keys.includes('verdictWritten')) {
       const review = followBootstrap(elsewhere, prompt)
       assert.ok(!review.includes('--verdict-file'), '루프 안의 검증자는 직접 제출하지 않는다')
-      return checklistVerdict(review)
+      return submitVerdict(project, id, checklistVerdict(review))
     }
     throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
   }
@@ -201,12 +204,60 @@ async function runWaiting() {
   }
 }
 
+// ── 실행 6 ─────────────────────────────────────────────────────────
+async function runReviewNotRecorded() {
+  const project = makeProject(LEDGER)
+  addFeature(project, 'a', '에이', 'true')
+  addFeature(project, 'b', '비', 'true')
+  const implementedIds = []
+  let submissions = 0
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) {
+      if (/\.harness\/bin\/harness feature review a /.test(prompt)) {
+        submissions++
+        return { exitCode: -1, stdout: '명령을 실행하지 않았다. 실행 요청이 안전 분류기에 막혔다.' }
+      }
+      return runCommandNode(project, prompt)
+    }
+    const id = featureIdOf(prompt)
+    if (keys.includes('filesChanged')) {
+      followBootstrap(project, prompt)
+      implementedIds.push(id)
+      writeFileSync(join(project, `src/${id}.js`), `export const ${id} = 1;\n`)
+      return { needsDecision: false, question: '', summary: id, filesChanged: [`src/${id}.js`] }
+    }
+    if (keys.includes('verdictWritten')) return submitVerdict(project, id, checklistVerdict(followBootstrap(project, prompt)))
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: () => {}, args: {}, budget: noBudget })
+    const result = await run()
+    assert.equal(result.stopReason, 'stuck')
+    assert.equal(submissions, 2, '한 번 더 낸다')
+    assert.deepEqual(implementedIds, ['a'], '판정이 적히지 않은 기능 위에 다른 기능을 쌓지 않는다')
+    assert.equal(result.stuck.node, 'review')
+    assert.equal(result.stuck.result, 'not-recorded')
+    assert.match(result.stuck.reason, /harness feature review a --verdict-file \.harness\/verdicts\/a\.json/)
+    assert.equal(ledgerOf(project).find((f) => f.id === 'a').status, 'verified')
+    const report = readFileSync(join(project, result.report), 'utf8')
+    assert.match(report, /루프가 멈춤\(stuck\): a: review → not-recorded 대조표를 원장에 적지 못했다/)
+    mustRun(project, `bash ${HARNESS} feature review a --verdict-file .harness/verdicts/a.json >/dev/null`)
+    assert.equal(ledgerOf(project).find((f) => f.id === 'a').status, 'reviewed', '남은 대조표로 사람이 바로 제출한다')
+    assert.throws(() => readFileSync(join(project, '.harness/verdicts/a.json')), '제출한 대조표 파일은 지운다(원장에 남았다)')
+    console.log('✓ 실행 6: 판정 제출이 막히면 한 번 더 내고 멈춘다 · 대조표 파일로 사람이 제출한다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
   await runLostSelection()
   await runUsageLimit()
   await runWaiting()
+  await runReviewNotRecorded()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

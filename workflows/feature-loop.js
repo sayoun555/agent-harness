@@ -72,28 +72,18 @@ const ISOLATED_IMPLEMENTATION = {
   required: [...IMPLEMENTATION.required, 'branch'],
 }
 
-// 검증자의 대조표. 승인·반려는 하네스가 이 표로 정한다(lib/verdict.sh). 빠진 항목이 있으면 반려된다.
-const VERDICT = {
+// 검증자는 대조표(형식은 review/protocol.md)를 .harness/verdicts/<id>.json 에 저장하고, 저장했는지와 요약만 돌려준다.
+// 루프는 그 파일로 제출한다 — 사람이 띄운 검증과 같은 경로. 승인·반려는 하네스가 대조표로 정한다(lib/verdict.sh).
+const REVIEW_RESULT = {
   type: 'object',
   properties: {
-    checks: {
-      type: 'array',
-      description: '"대조표 항목" 의 모든 ID 를 하나씩',
-      items: {
-        type: 'object',
-        properties: {
-          id: { type: 'string', description: '항목 ID (REQ · REG · Q1 · K6 · A2 · P3 …)' },
-          result: { type: 'string', enum: ['kept', 'violated', 'na'] },
-          where: { type: 'string', description: 'violated 면 파일:줄. 아니면 빈 문자열' },
-          note: { type: 'string', description: 'kept 는 근거, violated 는 무엇·고칠 방법(구조로 — 특정 상태만 막는 분기 금지), na 는 왜 해당 없는지' },
-        },
-        required: ['id', 'result', 'where', 'note'],
-      },
-    },
+    verdictWritten: { type: 'boolean', description: '대조표를 .harness/verdicts/<기능 id>.json 에 저장했는가' },
     summary: { type: 'string', description: '한 줄 요약' },
   },
-  required: ['checks', 'summary'],
+  required: ['verdictWritten', 'summary'],
 }
+// 검증자가 응답하지 않거나 저장하지 못했으면 빈 대조표를 낸다. 하네스가 "빠진 항목" 으로 반려한다.
+const NO_VERDICT = { checks: [], summary: '검증자 응답 없음' }
 
 // ── 에이전트 ───────────────────────────────────────────────────────
 function shellQuote(text) {
@@ -249,18 +239,33 @@ async function gateReviewRecord(feature, iteration) {
   }
   if (gate && Array.isArray(gate.workspaces)) feature.gateWorkspaces = gate.workspaces
 
-  // 검증자가 응답하지 않으면 빈 대조표를 낸다. 하네스가 "빠진 항목" 으로 반려한다.
-  const verdict = await spawn(reviewPrompt(feature), { label: `검증:${tag}`, phase: 'Loop', schema: VERDICT, ...effortFor('reviewer') }, reviewerOf(feature))
-    || { checks: [], summary: '검증자 응답 없음' }
-  const reviewed = await runHarness(
-    `feature review ${feature.id} --verdict-json ${shellQuote(JSON.stringify(verdict))} --json`, `판정:${tag}`)
-  if (!(reviewed && reviewed.result === 'approve') && !(await reached(feature, reviewed, 'reviewed'))) {
-    return stopped(step, 'review', reviewed)
+  const review = await spawn(reviewPrompt(feature), { label: `검증:${tag}`, phase: 'Loop', schema: REVIEW_RESULT, ...effortFor('reviewer') }, reviewerOf(feature))
+  const submit = review && review.verdictWritten
+    ? `feature review ${feature.id} --verdict-file ${shellQuote(`.harness/verdicts/${feature.id}.json`)} --json`
+    : `feature review ${feature.id} --verdict-json ${shellQuote(JSON.stringify(NO_VERDICT))} --json`
+  const reviewed = await submitVerdict(feature, submit, tag)
+  if (reviewed.notRecorded) {
+    // 판정이 원장에 적히지 않으면 이 기능은 verified 로 남아 다시 고르지 않는다. 다른 기능으로 넘어가면 그 위에 쌓이니 멈춘다.
+    return { ...step, node: 'review', result: 'not-recorded', halt: true,
+      reason: `대조표를 원장에 적지 못했다(${reviewed.why}) — 사람이 제출한다: harness feature review ${feature.id} --verdict-file .harness/verdicts/${feature.id}.json` }
+  }
+  if (!(reviewed.reply && reviewed.reply.result === 'approve') && !(await reached(feature, reviewed.reply, 'reviewed'))) {
+    return stopped(step, 'review', reviewed.reply)
   }
 
   const recorded = await runHarness(`feature record ${feature.id} --json`, `기록:${tag}`)
   if (await reached(feature, recorded, 'passing')) return { ...step, node: 'record', result: 'passing', reason: '응답을 잃었지만 원장에 기록됨' }
   return stopped(step, 'record', recorded, 'result')
+}
+
+// 제출 명령이 응답 없이 끝났거나 거부됐는데 원장이 아직 verified 면 적히지 않은 것이다. 한 번 더 내고, 그래도면 notRecorded.
+async function submitVerdict(feature, command, tag) {
+  let reply = null
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    reply = await runHarness(command, attempt === 1 ? `판정:${tag}` : `판정 다시:${tag}`)
+    if (!lostReply(reply) || (await ledgerStatus(feature)) !== 'verified') return { reply }
+  }
+  return { reply, notRecorded: true, why: reply ? reply.reason || reply.result : '응답 없음' }
 }
 
 function implement(feature, mode, schema, extra = {}) {
@@ -380,12 +385,13 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
     outcome.outputTokensSoFar = budget.spent()
     steps.push(outcome)
     log(`[${iteration}/${MAX_ITERATIONS}] ${outcome.feature}: ${outcome.node} → ${outcome.result}${usage ? ` · 사용량 ${usage.summary}` : ''}`)
-    if (!stuck && repeatsWithoutProgress(outcome)) stuck = outcome
+    if (!stuck && (outcome.halt || repeatsWithoutProgress(outcome))) stuck = outcome
   }
 }
 if (stuck) {
   stopReason = 'stuck'
-  log(`${stuck.feature}: ${stuck.node} → ${stuck.result} 가 진전 없이 두 번 연속 — 루프를 멈춘다. ${stuck.reason}`)
+  log(stuck.halt ? `${stuck.feature}: ${stuck.node} → ${stuck.result} — 루프를 멈춘다. ${stuck.reason}`
+    : `${stuck.feature}: ${stuck.node} → ${stuck.result} 가 진전 없이 두 번 연속 — 루프를 멈춘다. ${stuck.reason}`)
 }
 if (stopReason === 'ledger-unreadable') log('다음 기능을 고르는 명령이 응답하지 않았다 — 완료가 아니다. 루프를 멈춘다.')
 if (stopReason === 'usage-limit') log(`요금제 사용량이 ${usage.stopPercent}% 를 넘었다(${usage.summary}) — 다음 기능을 시작하지 않는다. 한도가 풀린 뒤 다시 돌린다.`)

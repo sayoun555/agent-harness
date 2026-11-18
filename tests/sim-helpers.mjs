@@ -2,7 +2,7 @@
 // agent() 만 가짜로 두고, 하네스 명령은 임시 git 프로젝트에서 실제로 실행한다.
 
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname, delimiter } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -91,6 +91,13 @@ export function followBootstrap(dir, prompt) {
   const command = (prompt.match(/`((?:cd '[^']*' && )?\.harness\/bin\/harness (?:prompt|feature start) [^`]+)`/) || [])[1]
   if (!command) throw new Error(`부트스트랩 명령이 없다:\n${prompt}`)
   return mustRun(dir, command.replace(HARNESS_COMMAND, `$1bash ${HARNESS}`))
+}
+
+// 검증자 흉내: 대조표를 .harness/verdicts/<id>.json 에 저장하고 저장했다고 돌려준다. 루프가 그 파일로 제출한다.
+export function submitVerdict(project, id, verdict) {
+  mkdirSync(join(project, '.harness/verdicts'), { recursive: true })
+  writeFileSync(join(project, '.harness/verdicts', `${id}.json`), JSON.stringify(verdict))
+  return { verdictWritten: true, summary: verdict.summary }
 }
 
 // 검증 프롬프트의 "대조표 항목" 을 전부 채운 대조표. violations: {ID: "파일:줄 — 설명"}

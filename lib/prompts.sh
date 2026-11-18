@@ -181,7 +181,11 @@ emit_implement_prompt() {
 # ── 검증자 ──────────────────────────────────────────────────────────
 review_submit_rule() {  # review_submit_rule <id> <mode>
   if [[ "$2" == loop ]]; then
-    printf '대조표는 결과로 반환만 한다. 제출은 루프가 한다 — feature review 를 직접 실행하지 않는다(두 번 제출된다).\n'
+    cat <<SUBMIT
+대조표 JSON 을 .harness/verdicts/$1.json 에 저장한다
+(작업 트리의 다른 곳에 파일을 만들면 "게이트 후 변경됨" 으로 반려된다).
+제출은 루프가 그 파일로 한다 — feature review 를 직접 실행하지 않는다(두 번 제출된다). 결과로는 저장했는지와 한 줄 요약만 돌려준다.
+SUBMIT
     return
   fi
   cat <<SUBMIT

@@ -19,7 +19,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import {
   makeProject, addFeature, loadWorkflow, fakeParallel, noBudget, runCommandNode, schemaKeys, mustRun, HARNESS,
-  featureIdOf, followBootstrap, checklistVerdict,
+  featureIdOf, followBootstrap, checklistVerdict, submitVerdict,
 } from './sim-helpers.mjs'
 
 const project = makeProject({
@@ -50,12 +50,12 @@ async function agent(prompt, opts = {}) {
     const changed = id === 'b' && implementCount[id] === 1 ? [files[id], files.a] : [files[id]]
     return { needsDecision: false, question: '', summary: id, filesChanged: changed }
   }
-  if (keys.includes('checks')) {
+  if (keys.includes('verdictWritten')) {
     const context = followBootstrap(project, prompt)
     for (const [other, path] of Object.entries(files)) {
       if (other !== id) assert.ok(!context.includes(`- ${path}`), `${id} 의 검증에 ${other} 의 파일이 보이면 안 된다`)
     }
-    return checklistVerdict(context)
+    return submitVerdict(project, id, checklistVerdict(context))
   }
   throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
 }

@@ -1664,6 +1664,24 @@ test_review_checklist_from_file() {
   full_checklist sub > .harness/verdicts/sub.json   # 검증 프롬프트가 알려 주는 자리 (비교 대상 밖)
   assert_exit 0 h feature review sub --verdict-file .harness/verdicts/sub.json
   assert_eq "$(status_of sub)" "reviewed"
+  assert_eq "$(test -e .harness/verdicts/sub.json && echo left || echo removed)" "removed" \
+    "(판정과 대조표는 원장에 남았다 — 파일이 남으면 커밋 운용에서 트리가 깨끗하지 않다)"
+  assert_eq "$(jq -r '.features[0].lastReview.summary' .harness/features.json)" "요약"
+}
+
+# 루프와 사람이 같은 자리(.harness/verdicts/<id>.json)를 쓴다. 게이트를 통과하면 앞 시도의 대조표를 지워,
+# 이번 검증자가 쓰지 않았을 때 낡은 판정이 제출되지 않게 한다.
+test_verify_clears_stale_verdict_and_missing_file_is_an_error() {
+  add_feature sub "빼기" 'true'
+  mkdir -p .harness/verdicts
+  echo '{"checks":[],"summary":"앞 시도"}' > .harness/verdicts/sub.json
+  h feature verify sub >/dev/null 2>&1
+  assert_eq "$(test -e .harness/verdicts/sub.json && echo left || echo removed)" "removed"
+  assert_exit 2 h feature review sub --verdict-file .harness/verdicts/sub.json
+  assert_contains "$(h feature review sub --verdict-file .harness/verdicts/sub.json 2>&1)" "대조표 파일이 없다"
+  assert_eq "$(status_of sub)" "verified" "(제출되지 않았다)"
+  assert_contains "$(h prompt review sub --mode loop)" "대조표 JSON 을 .harness/verdicts/sub.json 에 저장한다"
+  assert_not_contains "$(h prompt review sub --mode loop)" "--verdict-file"
 }
 
 # ── 프로젝트 기준 ───────────────────────────────────────────────────

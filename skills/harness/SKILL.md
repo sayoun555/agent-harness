@@ -110,6 +110,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 3. 끝나면 결과를 요약한다: 통과, 판단 필요(질문 그대로), 승인 대기, 막힘(이유 포함), 남은 기능, MCP 제안.
    판단 필요가 있으면 질문을 먼저 보여 주고 답을 받는다.
    `stopReason` 이 `stuck` 이면 같은 기능이 진전 없이 같은 결과를 반복한 것이다. `stuck.reason` 을 그대로 보여 준다.
+   `stuck.result` 가 `not-recorded` 면 검증자의 대조표가 원장에 적히지 않은 것이다. 대조표는 `.harness/verdicts/ID.json` 에 남아 있으니, 사용자에게 보여 주고 `stuck.reason` 의 `feature review ID --verdict-file …` 로 제출할지 묻는다. 검증자를 다시 띄우지 않는다.
    "범위 미지정" 이면 6의 "다른 기능 때문에 멈췄을 때" 로 푼다.
    `stopReason` 이 `usage-limit` 이면 요금제 사용량이 기준(`loop.usageStopPercent`, 기본 90%)을 넘어 다음 기능을 시작하지 않은 것이다. `usage` 를 보여 주고 한도가 풀린 뒤 다시 돌리라고 알린다. 루프 중 사용량은 진행 줄에 찍힌다. 루프 밖에서는 `.harness/bin/harness usage`.
    `auditTestsFailed` 가 있으면 루프 끝 전체 테스트(`build.testCommand`)가 깨진 것이다. 어느 기능 때문인지는 모른다 — 보고서의 실패 출력을 보여 주고 고칠지 묻는다.

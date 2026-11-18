@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import {
   makeProject, addFeature, mustRun, loadWorkflow, fakeParallel, noBudget, runCommandNode, schemaKeys,
-  featureIdOf, followBootstrap, checklistVerdict, bashPath,
+  featureIdOf, followBootstrap, checklistVerdict, submitVerdict, bashPath,
 } from './sim-helpers.mjs'
 
 const project = makeProject({ loop: { maxAttempts: 3, repeatLimit: 2, parallel: 2 } })
@@ -63,7 +63,7 @@ async function agent(prompt, opts = {}) {
     isolatedCalls.push(id)
     return { needsDecision: false, question: '', summary: id, filesChanged: [], branch: implementInWorktree(id) }
   }
-  if (keys.includes('checks')) return checklistVerdict(followBootstrap(project, prompt))
+  if (keys.includes('verdictWritten')) return submitVerdict(project, id, checklistVerdict(followBootstrap(project, prompt)))
   throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
 }
 

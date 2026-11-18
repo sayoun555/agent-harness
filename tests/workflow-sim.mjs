@@ -101,21 +101,21 @@ function makeFakeAgent(project) {
       implement[id](calls.implement[id])
       return { needsDecision: false, question: '', summary: `sim ${id}`, filesChanged: [] }
     }
-    if (props.includes('checks')) {                         // 검증 노드: 대조표
+    if (props.includes('verdictWritten')) {                 // 검증 노드: 대조표를 파일로
       calls.reviewPrompts.push(prompt)
       calls.agentTypes.review.add(opts.agentType)
       calls.efforts.review.add(opts.effort)
       const n = bump('review', id)
       const approved = review[id] ? review[id](n) : true
       const reviewText = followBootstrap(project, prompt)
-      return checklistVerdict(reviewText, approved ? {} : { Q7: { where: 'src/div.js:1', note: "과설계 — 'it's' 따옴표도 안전해야 한다" } })
+      return submitVerdict(project, id, checklistVerdict(reviewText, approved ? {} : { Q7: { where: 'src/div.js:1', note: "과설계 — 'it's' 따옴표도 안전해야 한다" } }))
     }
     throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
   }
 }
 
 // ── 워크플로우 로드 ────────────────────────────────────────────────
-import { loadWorkflow, fakeParallel, featureIdOf, followBootstrap, checklistVerdict, HARNESS, FAKE_USAGE_ANSWER } from './sim-helpers.mjs'
+import { loadWorkflow, fakeParallel, featureIdOf, followBootstrap, checklistVerdict, submitVerdict, HARNESS, FAKE_USAGE_ANSWER } from './sim-helpers.mjs'
 
 
 // ── 실행 · 단언 ────────────────────────────────────────────────────
@@ -261,7 +261,7 @@ try {
       }
       reviewPrompts[id] = prompt
       reviewerTypes[id] = opts.agentType
-      return checklistVerdict(followBootstrap(wsProject, prompt))
+      return submitVerdict(wsProject, id, checklistVerdict(followBootstrap(wsProject, prompt)))
     },
     parallel: fakeParallel,
     phase: () => {},

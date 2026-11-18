@@ -22,6 +22,11 @@ review_checklist() {
   review_criterion_index
 }
 
+# 검증자가 대조표를 저장하는 곳. 사람이 띄운 검증자와 루프의 검증자가 같은 파일을 쓰고, 제출(feature review --verdict-file)도 같다.
+#   명령 인자로 넘기지 않는다 — 수 KB 의 대조표를 실행기의 명령 한 줄에 실으면 안전 분류기에 막힐 수 있었다(현장 보고 J).
+#   대조표는 제출되면 원장(lastReview)에 남으므로 파일은 지운다. 남겨 두면 커밋 운용에서 트리가 깨끗하지 않게 된다.
+verdict_file_for() { printf '%s/verdicts/%s.json\n' "$PROJECT_HARNESS_DIR" "$1"; }
+
 VERDICT_DECISION=""   # approve | reject
 VERDICT_REASON=""
 

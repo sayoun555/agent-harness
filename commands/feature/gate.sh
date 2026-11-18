@@ -86,6 +86,7 @@ cmd_verify() {
   json_mode="$(json_mode_of "$@")"
 
   if run_gates "$id"; then
+    rm -f "$(verdict_file_for "$id")"   # 앞 시도의 대조표 — 이번 검증자가 쓰지 않으면 낡은 판정이 제출된다
     set_feature_fields "$id" "$(jq -cn --arg c "$(change_fingerprint "$id")" \
       '{status: "verified", repeats: 0, lastFailure: "", lastFailureDetail: "", lastFailureFingerprint: "", verifiedChange: $c}')"
     trace_add verify "$(jq -cn --arg id "$id" '{feature: $id, result: "pass"}')"
@@ -133,8 +134,20 @@ reject_review() {  # reject_review <id> <json-mode> <reason>
 verdict_from_args() {  # verdict_from_args <args...> → 대조표 JSON (없으면 빈 출력)
   local file
   file="$(flag_value --verdict-file "$@")"
-  if [[ -n "$file" ]]; then cat "$file"; return; fi
+  if [[ -n "$file" ]]; then
+    [[ -f "$file" ]] || die "$EXIT_USAGE" "대조표 파일이 없다: $file — 검증자가 저장하지 않았다"
+    cat "$file"; return
+  fi
   flag_value --verdict-json "$@"
+}
+
+# 표준 자리(.harness/verdicts/<id>.json)의 대조표로 제출했으면 지운다 — 판정과 대조표는 원장에 남았다
+forget_submitted_verdict() {  # forget_submitted_verdict <id> <args...>
+  local id="$1" file; shift
+  file="$(flag_value --verdict-file "$@")"
+  [[ -n "$file" && -f "$file" ]] || return 0
+  [[ "$(canonical_path "$file")" == "$(canonical_path "$(verdict_file_for "$id")")" ]] && rm -f "$file"
+  return 0
 }
 
 review_by_checklist() {  # review_by_checklist <id> <json-mode> <대조표>
@@ -160,7 +173,11 @@ cmd_review() {
   problem="$(changed_since "$id" verifiedChange "게이트")"
   if [[ -n "$problem" ]]; then reopen_feature "$id" review "$json_mode" "$problem"; return; fi
   verdict="$(verdict_from_args "$@")"
-  if [[ -n "$verdict" ]]; then review_by_checklist "$id" "$json_mode" "$verdict"; return; fi
+  if [[ -n "$verdict" ]]; then
+    review_by_checklist "$id" "$json_mode" "$verdict"
+    forget_submitted_verdict "$id" "$@"
+    return
+  fi
   if has_flag --approve "$@"; then approve_review "$id" "$json_mode" "$reason"; return; fi
   has_flag --reject "$@" || die "$EXIT_USAGE" "--verdict-json · --verdict-file · --approve · --reject 중 하나가 필요하다"
   [[ -n "$reason" ]] || die "$EXIT_USAGE" "반려에는 --reason 이 필요하다"
