@@ -2063,6 +2063,36 @@ test_preflight_releases_in_flight_without_changes_when_not_committing() {
   assert_eq "$(jq -c '.features[] | select(.id == "y") | .scope' .harness/features.json)" '["src/y.js"]' "(변경이 남은 y 는 그대로)"
 }
 
+# 반려된 기능의 남은 변경을 그 범위만 보관하고 기준선으로 되돌린다. 커밋 없는 운용에서 git stash 는 기준선에만 있는
+# 통과 기능의 코드까지 치운다(현장 보고 J18). 반려 사유 · 시도 수는 남고, 다음 구현 프롬프트가 보관본을 알려 준다.
+test_park_sets_aside_one_attempt_and_keeps_the_reason() {
+  use_ledger_mode
+  add_feature done "통과" 'grep -q "const done" src/done.js'
+  add_feature x "엑스" 'true'
+  add_feature y "와이" 'true'
+  h feature preflight >/dev/null 2>&1
+  echo 'export const done = 1;' > src/done.js
+  pass_feature done
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js; echo '// x 가 고침' >> src/math.js
+  h feature claim x --files src/x.js,src/math.js >/dev/null
+  h feature verify x >/dev/null 2>&1; h feature reject x --reason "REG src/x.js:1 — 깨짐" >/dev/null 2>&1
+  h feature start y >/dev/null; echo 'export const y = 1;' > src/y.js; h feature claim y --files src/y.js >/dev/null
+  assert_exit 0 h feature park x
+  assert_eq "$(test -e src/x.js && echo left || echo removed)" "removed"
+  assert_not_contains "$(cat src/math.js)" "x 가 고침"
+  assert_eq "$(cat src/done.js)" "export const done = 1;" "(기준선에만 있는 통과 기능의 코드는 그대로)"
+  assert_eq "$(cat src/y.js)" "export const y = 1;" "(다른 기능의 변경도 그대로)"
+  assert_contains "$(cat .harness/parked/x.patch)" "+export const x = 1;"
+  assert_eq "$(field_of x implementedUnder)" "null"
+  assert_contains "$(field_of x lastFailure)" "REG src/x.js:1"
+  assert_eq "$(field_of x attempts)" "1"
+  assert_contains "$(h feature brief x)" "[앞 시도의 변경은 보관돼 있다 — .harness/parked/x.patch]"
+  assert_exit 2 h feature park x     # 이제 진행 중이 아니다
+  h feature start x >/dev/null
+  jq '(.features[] | select(.id == "x")).scope = null' .harness/features.json > f.tmp && mv f.tmp .harness/features.json
+  assert_exit 2 h feature park x     # 범위가 없으면 진행 중인 y 의 변경과 가를 수 없다
+}
+
 test_drift_reopen_clears_implementation_mark() {
   pass_b_then_start_a_on_its_file
   h feature reset a >/dev/null   # a 를 진행 중에서 뺀다 → a 의 변경은 누구도 맡지 않은 변경

@@ -23,6 +23,8 @@
 #            adopt ID 브랜치 [--json]                              커밋 운용 병렬: 워크트리 결과 가져오기
 #   사람     ask ID --question 질문 · decide ID --answer 답
 #            reset ID                                              통과 전 기능을 대기열 처음으로 (작업 트리는 그대로)
+#            park ID                                               진행 중인 기능의 이번 시도 변경을 보관하고 그 범위를 기준으로 되돌린다
+#                                                                  (반려 사유 · 시도 수는 남긴다 — 남은 변경이 다른 기능을 막을 때)
 #
 #   상태: pending → verified → reviewed → passing   (dependsOn 의 앞 기능이 모두 passing 이어야 고른다)
 #         막힘(blocked) · 승인 대기(awaiting-approval) · 판단 대기(needs-decision) 로 떠나는 기능의 변경은
@@ -58,9 +60,9 @@ main() {
   local sub="${1:-}"; shift || true
   case "$sub" in
     list|next|status|show) require_features_file; "cmd_$sub" "$@" ;;
-    brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|decide|reset) "cmd_$sub" "$@" ;;
+    brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|decide|reset|park) "cmd_$sub" "$@" ;;
     commit)           cmd_record "$@" ;;
-    *) die "$EXIT_USAGE" "사용: harness feature <list|next|status|show|brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|decide|reset>" ;;
+    *) die "$EXIT_USAGE" "사용: harness feature <list|next|status|show|brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|decide|reset|park>" ;;
   esac
 }
 

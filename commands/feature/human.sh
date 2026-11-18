@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# feature 사람 개입 — ask · decide · reset. commands/feature.sh 가 source 한다.
+# feature 사람 개입 — ask · decide · reset · park. commands/feature.sh 가 source 한다.
 #
 
 # 구현자가 스스로 정할 수 없는 설계 결정을 만나면 질문을 남기고 판단 대기로 빠진다.
@@ -55,4 +55,24 @@ cmd_reset() {
   echo "🔄 reset $id → pending ($(base_label) 에서 다시 구현한다)"
   [[ -n "$ref" ]] && echo "   이전 시도는 $ref 에 남아 있다."
   return 0
+}
+
+# 진행 중인 기능의 이번 시도 변경을 보관하고(.harness/parked/<id>.patch, 커밋 운용이면 harness/<id> 브랜치)
+# 그 범위를 기준으로 되돌린다. 반려 사유와 시도 수는 남기고 다음 시도는 처음부터 구현한다(보관본은 참고로 알려 준다).
+#   반려된 기능의 남은 변경이 다른 기능을 막을 때 쓴다(현장 보고 J18). git stash 와 달리 커밋 없는 운용에서도
+#   그 기능의 범위만 기준선으로 되돌린다 — 기준선에만 있는 통과 기능의 코드는 건드리지 않는다.
+#   범위가 없으면 트리 전체가 그 기능의 변경이라, 진행 중인 다른 기능이 있으면 가를 수 없어 멈춘다.
+cmd_park() {
+  local id="${1:-}"
+  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature park ID"
+  require_features_file; require_feature "$id"
+  jq -e --arg id "$id" "$JQ_IN_FLIGHT"' .features[] | select(.id == $id) | in_flight' "$(features_file)" >/dev/null \
+    || die "$EXIT_USAGE" "$id 는 진행 중이 아니다 — 이 트리에 그 기능의 변경이 없다"
+  require_sole_owner "$id"
+  local status
+  status="$(feature_field "$id" status)"
+  set_aside_changes "$id" "parked"
+  [[ "$status" == "$STATUS_PENDING" ]] \
+    || set_feature_fields "$id" '{"status":"pending","lastFailure":"사람이 이 시도의 변경을 보관했다 — 다시 구현한다","lastFailureDetail":""}'
+  echo "📦 park $id → $(parked_ref "$id" | sed 's/^$/(변경 없음)/') — 반려 사유 · 시도 수는 남는다. 다음 시도는 처음부터 구현한다"
 }

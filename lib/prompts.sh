@@ -35,6 +35,9 @@ feature_brief_block() {  # feature_brief_block <id>
     + (if (.decisions // []) | length > 0
        then "\n\n[사람이 내린 결정 — 그대로 따른다]\n" + ([.decisions[] | "- \(.question) → \(.answer)"] | join("\n"))
        else "" end)
+    + (if (.parked.ref // "") != "" and .status == "pending"
+       then "\n\n[앞 시도의 변경은 보관돼 있다 — \(.parked.ref)] 반려 사유를 고친 구조로 다시 만든다. 보관본은 참고만 한다(그대로 되살리지 않는다)."
+       else "" end)
     + (if (.attempts // 0) > 0 and (.lastFailure // "") != ""
        then "\n\n[직전 시도 실패 — 이번에 반드시 해결한다. 그 자리를 막는 수정이 아니라 원인을 구조로 해결한다] \(.lastFailure)"
             + (if (.lastFailureDetail // "") != "" then "\n```\n\(.lastFailureDetail)\n```" else "" end)

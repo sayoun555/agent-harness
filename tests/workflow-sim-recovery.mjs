@@ -6,7 +6,8 @@
 //         전용 에이전트 이름을 받았지만 이 세션에는 그 정의가 없다 → 기본 에이전트로 바꿔 계속한다
 //         a  구현자가 바꾼 파일을 범위로 적는다(claim) → passing
 //         r  review 명령은 실행됐는데 응답을 잃었다 → 원장을 다시 읽어 reviewed 면 기록으로 이어 간다 → passing
-// 실행 2  held 가 범위 없이 게이트까지 통과한(verified) 채 끊겼다 — 루프는 verified 를 고르지 않는다. x 의 구현자는 "이미 되어 있음"(바꾼 파일 없음)
+// 실행 2  held 가 범위 없이 게이트까지 통과한(verified) 채 끊겼다. 변경이 트리에 남아 있어 끊긴 흔적으로 풀지 않고, 루프는 verified 를 고르지 않는다.
+//         x 의 구현자는 "이미 되어 있음"(바꾼 파일 없음)
 //         x 의 게이트는 소유권 검사에 거부된다(--json 이라 error 한 줄) → 원장이 세지 않는 반복
 //         같은 결과가 두 번 연속이면 루프를 멈춘다 (maxIterations 까지 돌지 않는다)
 // 실행 3  다음 기능을 고르는 명령의 응답을 잃었다 → 완료로 끝내지 않는다
@@ -94,7 +95,7 @@ async function runStuck() {
   const project = makeProject(LEDGER)
   addFeature(project, 'x', '엑스', 'true')
   addFeature(project, 'held', '홀드', 'true')
-  mustRun(project, `bash ${HARNESS} feature preflight >/dev/null 2>&1; bash ${HARNESS} feature start held >/dev/null && bash ${HARNESS} feature verify held >/dev/null`)
+  mustRun(project, `bash ${HARNESS} feature preflight >/dev/null 2>&1; bash ${HARNESS} feature start held >/dev/null && echo 'export const held = 1;' > src/held.js && bash ${HARNESS} feature verify held >/dev/null`)
   let implemented = 0
 
   async function agent(prompt, opts = {}) {
