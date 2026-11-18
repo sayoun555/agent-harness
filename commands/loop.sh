@@ -6,6 +6,8 @@
 #       headless Claude 로 feature-loop 를 실행한다.
 #       모델을 부르기 전에 사전 점검과 할 일을 먼저 본다. 실패하거나 할 일이 없으면 토큰을 쓰지 않고 끝난다.
 #       이미 실행 중이면(잠금) 두 번째는 시작하지 않는다. 출력은 .harness/runs/ 에 남는다.
+#       워크플로우가 끝날 때까지 기다린다(loop.headless.maxWaitMinutes, 0 = 끝까지). 끝나지 못하고 끊기면
+#       (루프 종료 기록이 생기지 않으면) 보고서 · 원장 커밋을 대신 하고 1 로 끝난다.
 #   schedule [cron식]
 #       로컬 cron 에 넣을 줄을 출력한다. 시스템 cron 은 건드리지 않는다.
 #
@@ -22,6 +24,8 @@ project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 �
 cd "$PROJECT_ROOT"
 
 readonly EXIT_ALREADY_RUNNING=4
+# headless claude 가 마지막 턴 뒤 백그라운드 작업(워크플로우)을 기다리는 한도. Claude Code 가 읽는 환경 변수다.
+readonly CLAUDE_BACKGROUND_WAIT_ENV="CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
 readonly LOCK_FILE="$PROJECT_HARNESS_DIR/loop.lock"
 readonly RUNS_DIR="$PROJECT_HARNESS_DIR/runs"
 
@@ -70,6 +74,22 @@ Workflow 도구를 다음 인자로 한 번 호출한다: { "scriptPath": "$(wor
 EOF
 }
 
+background_wait_ms() {  # loop.headless.maxWaitMinutes → 밀리초 (0 = 끝날 때까지)
+  local minutes
+  minutes="$(cfg '.loop.headless.maxWaitMinutes')"
+  [[ "${minutes:-0}" =~ ^[0-9]+$ ]] || die "$EXIT_CONFIG" "loop.headless.maxWaitMinutes 는 0 이상의 정수(분): $minutes"
+  echo $(( ${minutes:-0} * 60000 ))
+}
+
+# 워크플로우는 끝날 때 trace report 로 loop-end 를 남긴다. 실행 전후로 세어 끝까지 돌았는지 본다.
+#   claude 의 종료 코드는 워크플로우가 끊겨도 0 이고, 로그 문구는 Claude Code 버전마다 다르다.
+loop_end_count() {
+  local file
+  file="$(trace_file)"
+  [[ -f "$file" ]] || { echo 0; return 0; }
+  grep -c '"event":"loop-end"' "$file" || true
+}
+
 claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
   CLAUDE_ARGS=(-p --output-format text)
   local extra
@@ -98,8 +118,10 @@ cmd_run() {
   ready_or_exit
   ensure_workflow_copy
   claude_command "$plugin_dir"
+  local wait_ms
+  wait_ms="$(background_wait_ms)"
   if [[ "$dry_run" -eq 1 ]]; then
-    printf 'claude'; printf ' %q' "${CLAUDE_ARGS[@]}"; printf ' <프롬프트>\n\n'
+    printf '%s=%s claude' "$CLAUDE_BACKGROUND_WAIT_ENV" "$wait_ms"; printf ' %q' "${CLAUDE_ARGS[@]}"; printf ' <프롬프트>\n\n'
     loop_prompt "$max" "$parallel"
     return 0
   fi
@@ -107,13 +129,26 @@ cmd_run() {
 
   acquire_lock
   mkdir -p "$RUNS_DIR"
-  local log code=0
+  local log code=0 ends_before finished=true
   log="$RUNS_DIR/$(date -u +%Y%m%dT%H%M%SZ).log"
   info "▶ loop: pending $(pending_count)개, 최대 ${max}바퀴, 병렬 ${parallel} — 기록 ${log#"$PROJECT_ROOT"/}"
-  loop_prompt "$max" "$parallel" | claude "${CLAUDE_ARGS[@]}" > "$log" 2>&1 || code=$?
-  trace_add loop-run "$(jq -cn --arg log "${log#"$PROJECT_ROOT"/}" --argjson code "$code" '{log: $log, exitCode: $code}')"
+  ends_before="$(loop_end_count)"
+  loop_prompt "$max" "$parallel" | env "$CLAUDE_BACKGROUND_WAIT_ENV=$wait_ms" claude "${CLAUDE_ARGS[@]}" > "$log" 2>&1 || code=$?
+  [[ "$(loop_end_count)" -gt "$ends_before" ]] || finished=false
+  trace_add loop-run "$(jq -cn --arg log "${log#"$PROJECT_ROOT"/}" --argjson code "$code" --argjson finished "$finished" \
+    '{log: $log, exitCode: $code, finished: $finished}')"
   tail -n 40 "$log"
   [[ "$code" -eq 0 ]] || die "$EXIT_GATE_FAILED" "loop: claude 가 $code 로 끝났다 — $log"
+  [[ "$finished" == true ]] || stop_unfinished_loop "$log"
+}
+
+# 워크플로우가 끝나기 전에 끊겼다. 워크플로우가 끝에 하던 일(보고서 · 원장 커밋)을 대신 하고 실패로 끝낸다.
+#   하지 않으면 끊기기 전까지의 실패 사유 · 대조표 · 질문이 커밋되지 않은 원장에만 남는다.
+stop_unfinished_loop() {  # stop_unfinished_loop <log>
+  local log="${1#"$PROJECT_ROOT"/}"
+  bash "$HARNESS_HOME/commands/trace.sh" report --stop-reason interrupted \
+    --reason "워크플로우가 끝나기 전에 끊겼다(로그 $log)" >/dev/null 2>&1 || true
+  die "$EXIT_GATE_FAILED" "loop: 워크플로우가 끝나기 전에 끊겼다(루프 종료 기록 없음) — 로그 끝을 본다: $log. headless 대기 한도면 loop.headless.maxWaitMinutes"
 }
 
 cmd_schedule() {

@@ -53,6 +53,17 @@ path_without_extras() {
   printf '/usr/bin:/bin:%s\n' "$dir"
 }
 
+# 이 기계의 claude 대신 쓰는 기본 가짜. 플러그인은 사용자 범위로 설치돼 있다고 답하고, 다른 호출은 실패(읽지 못함)로 답한다.
+#   테스트가 이 기계의 플러그인 설치 · MCP 연결에 흔들리지 않게. 개별 테스트는 자기 가짜를 PATH 앞에 둔다.
+DEFAULT_CLAUDE_DIR="$(mktemp -d)"
+cat > "$DEFAULT_CLAUDE_DIR/claude" <<'FAKE'
+#!/usr/bin/env bash
+[[ "$1 $2 $3" == "plugin list --json" ]] && { echo '[{"id":"agent-harness@agent-harness","scope":"user"}]'; exit 0; }
+exit 1
+FAKE
+chmod +x "$DEFAULT_CLAUDE_DIR/claude"
+export PATH="$DEFAULT_CLAUDE_DIR:$PATH"
+
 status_of() { jq -r --arg id "$1" '.features[] | select(.id == $id) | .status' .harness/features.json; }
 field_of() { jq -r --arg id "$1" --arg f "$2" '.features[] | select(.id == $id) | .[$f]' .harness/features.json; }
 
@@ -745,11 +756,12 @@ test_skill_guard_reports_plugged_with_harness() {
 }
 
 # ── MCP: 확인만 하고 설치하지 않는다 ────────────────────────────────
-# fake_claude_bin <mcp-list-출력> → 가짜 claude 가 든 디렉터리. 호출되면 그 디렉터리에 .called 를 남긴다.
+# fake_claude_bin <mcp-list-출력> → 가짜 claude 가 든 디렉터리. claude mcp list 가 불리면 그 디렉터리에 .called 를 남긴다.
+#   (플러그인 설치 확인 같은 다른 호출은 세지 않는다 — 느린 것은 mcp list 다)
 fake_claude_bin() {
   local dir
   dir="$(mktemp -d)"
-  printf '#!/usr/bin/env bash\ntouch "%s/.called"\n[[ "$1 $2" == "mcp list" ]] && cat <<'"'"'OUT'"'"'\n%s\nOUT\n' "$dir" "$1" > "$dir/claude"
+  printf '#!/usr/bin/env bash\n[[ "$1 $2" == "mcp list" ]] || exit 1\ntouch "%s/.called"\ncat <<'"'"'OUT'"'"'\n%s\nOUT\n' "$dir" "$1" > "$dir/claude"
   chmod +x "$dir/claude"
   printf '%s\n' "$dir"
 }
@@ -1243,11 +1255,22 @@ test_figma_fails_when_design_diverges() {
 }
 
 # ── loop 트리거 ─────────────────────────────────────────────────────
-# fake_loop_claude <출력> → 가짜 claude. 호출되면 그 디렉터리에 .called 와 stdin(prompt) 을 남긴다.
+# fake_loop_claude <출력> [cut] → 가짜 claude. 모델 호출이면 그 디렉터리에 .called · args · prompt(stdin) ·
+#   wait(백그라운드 대기 한도 환경 변수)를 남기고, 워크플로우가 끝난 것처럼 trace 에 loop-end 를 남긴다.
+#   cut 이면 loop-end 를 남기지 않는다(끝나기 전에 끊긴 실행). 플러그인 목록 질문은 모델 호출로 세지 않는다.
 fake_loop_claude() {
   local dir
   dir="$(mktemp -d)"
-  printf '#!/usr/bin/env bash\ntouch "%s/.called"\nprintf "%%s\\n" "$@" > "%s/args"\ncat > "%s/prompt"\necho "%s"\n' "$dir" "$dir" "$dir" "$1" > "$dir/claude"
+  cat > "$dir/claude" <<FAKE
+#!/usr/bin/env bash
+[[ "\$1 \$2" == "plugin list" ]] && { echo '[{"id":"agent-harness@agent-harness","scope":"user"}]'; exit 0; }
+touch "$dir/.called"
+printf '%s\n' "\$@" > "$dir/args"
+printf '%s\n' "\${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-unset}" > "$dir/wait"
+cat > "$dir/prompt"
+printf '%s\n' $(printf '%q' "$1")
+[[ "${2:-}" == cut ]] || echo '{"ts":"2026-01-01T00:00:00Z","event":"loop-end","result":"all-done"}' >> .harness/trace.jsonl
+FAKE
   chmod +x "$dir/claude"
   printf '%s\n' "$dir"
 }
@@ -1280,6 +1303,61 @@ test_loop_run_invokes_headless_claude_with_workflow() {
   assert_eq "$(ls .harness/runs/*.log | wc -l | tr -d ' ')" "1"
   assert_eq "$(jq -r 'select(.event == "loop-run") | .exitCode' .harness/trace.jsonl)" "0"
   assert_eq "$(test -e .harness/loop.lock && echo left || echo released)" "released"
+}
+
+# headless claude 는 워크플로우를 백그라운드로 돌리고 오래 남은 작업을 끊는다(현장 보고 J). 끝까지 기다리게 하고,
+# 그래도 끝나지 못하면(loop-end 가 생기지 않으면) 종료 코드 0 이어도 실패로 남긴다.
+test_loop_run_waits_for_workflow_and_fails_when_cut() {
+  add_feature a "첫째" 'true'
+  local bin
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run
+  assert_eq "$(cat "$bin/wait")" "0" "(기본은 워크플로우가 끝날 때까지 기다린다)"
+  assert_eq "$(jq -r 'select(.event == "loop-run") | .finished' .harness/trace.jsonl)" "true"
+
+  jq '.loop.headless.maxWaitMinutes = 30' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "대기 30분"
+  assert_contains "$(h loop run --dry-run)" "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=1800000 claude -p"
+  bin="$(fake_loop_claude 'Background tasks still running 10m after the last turn; stopping them.' cut)"
+  assert_exit 1 env PATH="$bin:$PATH" bash "$HARNESS" loop run
+  assert_eq "$(cat "$bin/wait")" "1800000"
+  assert_eq "$(jq -r 'select(.event == "loop-run") | .finished' .harness/trace.jsonl | tail -n 1)" "false"
+  assert_contains "$(cat .harness/runs/report.md)" "루프가 멈춤(interrupted): 워크플로우가 끝나기 전에 끊겼다"
+
+  jq '.loop.headless.maxWaitMinutes = "오래"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "틀린 값"
+  assert_exit 3 h loop run --dry-run
+}
+
+# plugin_list_claude <plugin list --json 출력> → 플러그인 목록만 답하는 가짜 claude
+plugin_list_claude() {
+  local dir
+  dir="$(mktemp -d)"
+  printf '#!/usr/bin/env bash\n[[ "$1 $2" == "plugin list" ]] && { cat <<'"'"'OUT'"'"'\n%s\nOUT\nexit 0; }\nexit 1\n' "$1" > "$dir/claude"
+  chmod +x "$dir/claude"
+  printf '%s\n' "$dir"
+}
+
+# 플러그인이 켜져 있어도 다른 폴더에만 설치돼 있으면 정의가 실리지 않는다. 조용히 기본 에이전트로 돌지 않게 멈춘다(현장 보고 J).
+test_preflight_stops_when_plugin_is_installed_only_elsewhere() {
+  add_feature sub "빼기" 'true'
+  local bin out
+  bin="$(plugin_list_claude '[{"id":"agent-harness@agent-harness","scope":"local","projectPath":"/somewhere/else"}]')"
+  out="$(PATH="$bin:$PATH" h feature preflight --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "false"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "claude plugin install agent-harness@agent-harness --scope project"
+  assert_eq "$(jq -c .agents <<<"$out")" "{}"
+  bin="$(plugin_list_claude '[{"id":"agent-harness@agent-harness","scope":"project","projectPath":"'"$(project_root)"'"}]')"
+  assert_eq "$(PATH="$bin:$PATH" h feature preflight --json | jq -r '.agents.reviewer')" "agent-harness:harness-reviewer"
+  bin="$(plugin_list_claude 'not json')"
+  assert_eq "$(PATH="$bin:$PATH" h feature preflight --json | jq -r '.agents.reviewer')" "agent-harness:harness-reviewer" \
+    "(목록을 읽지 못하면 예전처럼 켜짐 설정만 믿는다)"
+}
+
+test_help_shows_command_usage_without_running_it() {
+  assert_contains "$(h help design)" "import 문서"
+  assert_contains "$(h design import --help)" "harness design — 설계 단계."
+  assert_exit 0 h design trace --help
+  assert_contains "$(h help 2>&1)" "help [명령]"
+  assert_exit 2 h help nope
 }
 
 test_loop_run_refuses_second_run_while_locked() {

@@ -4,8 +4,9 @@
 #
 # 플러그인의 agents/ 에 명령 실행·구현·검증용 정의가 있다. 도구를 필요한 것만 줘서
 # 켜진 플러그인·MCP 의 스킬과 도구 목록이 실리지 않는다 (시작 컨텍스트가 기본 에이전트의 약 1/5).
-# 정의는 플러그인이 켜져 있을 때만 있다. 이 프로젝트 설정에서 켜져 있으면 이름을 알려 주고,
+# 정의는 플러그인이 켜져 있고 이 프로젝트에 닿는 설치가 있을 때만 있다. 그러면 이름을 알려 주고,
 # 아니면 빈 객체를 준다. 루프는 이름이 없으면 기본 에이전트를 쓴다.
+# 켜져 있는데 설치가 없으면(다른 폴더에만 설치) 사전 점검이 멈춘다 — 조용히 기본 에이전트로 돌지 않게(현장 보고 J).
 #
 
 readonly HARNESS_PLUGIN_ID="agent-harness@agent-harness"
@@ -23,6 +24,45 @@ plugin_enabled_for_project() {
   return 1
 }
 
+# 같은 폴더면 같은 글자로 (Windows 는 claude 가 C:\x 로, Git Bash 가 /c/x 로 쓴다 — canonical_path 가 맞추고 대소문자는 여기서)
+comparable_path() {
+  local path
+  path="$(canonical_path "$1")"
+  [[ "$WINDOWS_SHELL" -eq 1 ]] && path="$(tr '[:upper:]' '[:lower:]' <<<"$path")"
+  printf '%s\n' "$path"
+}
+
+# plugin_install_state → installed | missing | unknown
+#   설치는 범위가 있다. user · managed 는 어디서나, project · local 은 설치할 때의 프로젝트 경로에서만 정의가 실린다.
+#   claude 가 없거나 목록을 읽지 못하면 unknown — 판단하지 않는다(켜짐 설정만 믿는 예전 동작).
+#   claude plugin list 는 0.5초쯤 걸린다. 부모 셸에서 load_plugin_install_state 로 한 번 읽어 두면 $( ) 안에서도 그 값을 쓴다.
+PLUGIN_INSTALL_STATE=""
+load_plugin_install_state() { [[ -n "$PLUGIN_INSTALL_STATE" ]] || PLUGIN_INSTALL_STATE="$(read_plugin_install_state)"; }
+plugin_install_state() { load_plugin_install_state; echo "$PLUGIN_INSTALL_STATE"; }
+
+read_plugin_install_state() {
+  local list paths path root
+  command -v claude >/dev/null 2>&1 || { echo unknown; return 0; }
+  list="$(cd "$PROJECT_ROOT" && claude plugin list --json 2>/dev/null)" || { echo unknown; return 0; }
+  paths="$(jq -r --arg id "$HARNESS_PLUGIN_ID" '
+    if type != "array" then error("not a list") else .[] | select(.id == $id)
+      | if .scope == "user" or .scope == "managed" then "*" else (.projectPath // empty) end end' <<<"$list" 2>/dev/null)" \
+    || { echo unknown; return 0; }
+  root="$(comparable_path "$PROJECT_ROOT")"
+  while IFS= read -r path; do
+    [[ -z "$path" ]] && continue
+    [[ "$path" == "*" || "$(comparable_path "$path")" == "$root" ]] && { echo installed; return 0; }
+  done <<<"$paths"
+  echo missing
+}
+
+# 켜져 있는데 이 프로젝트에 닿는 설치가 없으면 한 줄 (아니면 빈 출력). 사전 점검이 문제로 올린다.
+plugin_install_problem() {
+  plugin_enabled_for_project || return 0
+  [[ "$(plugin_install_state)" == missing ]] || return 0
+  echo "플러그인 $HARNESS_PLUGIN_ID 이 이 프로젝트 설정에서 켜져 있지만 이 프로젝트에 닿는 설치가 없다(다른 폴더에만 설치됨) — 이대로면 전용 구현자 · 검증자 없이 돈다. 설치: claude plugin install $HARNESS_PLUGIN_ID --scope project"
+}
+
 # ── Figma 화면이 붙은 기능 ───────────────────────────────────────────
 pending_figma_features() {  # → Figma 링크가 있는 pending 기능 (쉼표로)
   [[ -f "$(features_file)" ]] || return 0
@@ -38,6 +78,7 @@ figma_mcp_connected() {
 # 하나라도 빠지면 이름을 주지 않는다. 루프는 Figma 기능을 기본 에이전트로 띄운다(다른 이름으로 연결된 MCP 도 쓸 수 있게).
 plugin_agents_json() {  # → {runner, implementer, reviewer[, figmaImplementer, figmaReviewer]} 또는 {}
   plugin_enabled_for_project || { echo '{}'; return 0; }
+  [[ "$(plugin_install_state)" == missing ]] && { echo '{}'; return 0; }
   local figma=false
   [[ -n "$(pending_figma_features)" ]] && figma_mcp_connected && figma=true
   jq -cn --arg ns "$HARNESS_AGENT_NAMESPACE" --argjson figma "$figma" \

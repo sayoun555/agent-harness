@@ -125,7 +125,7 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
             end ),
         "## 하네스 이상 신호",
         "",
-        ( [ ($t[] | select(.event == "loop-end" and (.result == "stuck" or .result == "ledger-unreadable" or .result == "budget" or .result == "usage-limit"))
+        ( [ ($t[] | select(.event == "loop-end" and (.result == "stuck" or .result == "ledger-unreadable" or .result == "budget" or .result == "usage-limit" or .result == "interrupted"))
               | "- \(.ts) 루프가 멈춤(\(.result))" + (if (.reason // "") != "" then ": \(.reason | cell)" else "" end)),
             ($t[] | select(.event == "agents-fallback") | "- \(.ts) 전용 에이전트를 띄우지 못해 기본 에이전트로 돌았다(도구 제한이 빠진다): \(.reason | cell) → 플러그인 업데이트 · 재설치 `claude plugin update agent-harness@agent-harness`"),
             ($t[] | select(.event == "audit" and .result == "tests-failed") | "- \(.ts) 루프 끝 전체 테스트 실패(\(.step)) — 어느 기능이 깨뜨렸는지는 모른다. 고친 뒤, 자주 깨지면 build.testCommandWhen 을 verify 로 둔다: \(.detail // "" | cell)"),

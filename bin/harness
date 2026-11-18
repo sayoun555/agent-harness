@@ -34,16 +34,30 @@ usage() {
   ci                          CI 한 번에: check --all + compile + test
   hook <session|pre-edit|post-edit|stop>   에디터 훅 어댑터 (Claude·Codex)
   path <home|project|workflow>   하네스 · 프로젝트 루트 · 워크플로우 사본 경로 출력
+  help [명령]                 명령의 사용법 (harness <명령> [하위명령] --help 와 같다)
 EOF
 }
 
+# 명령의 도움말 = 그 스크립트 머리 주석. 명령마다 도움말을 따로 두지 않는다(주석이 곧 사용법).
+command_help() {  # command_help <script>
+  awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); if (started || $0 != "") { started = 1; print }; next } { exit }' "$1"
+}
+
+is_help_flag() { [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; }
+
 main() {
   local command="${1:-}"
-  [[ -z "$command" || "$command" == "-h" || "$command" == "--help" ]] && { usage; exit 0; }
+  [[ -z "$command" ]] || is_help_flag "$command" && { usage; exit 0; }
   shift
+  if [[ "$command" == help ]]; then           # harness help [명령]
+    [[ -z "${1:-}" ]] && { usage; exit 0; }
+    command="$1"; set -- --help
+  fi
 
   local script="$HARNESS_HOME/commands/$command.sh"
   [[ -f "$script" ]] || { printf 'harness: 알 수 없는 명령: %s\n\n' "$command" >&2; usage; exit 2; }
+  # harness <명령> --help · harness <명령> <하위명령> --help — 하위명령이 --help 를 인자(문서 경로 등)로 읽지 않게 여기서 받는다
+  if is_help_flag "${1:-}" || is_help_flag "${2:-}"; then command_help "$script"; exit 0; fi
   exec bash "$script" "$@"
 }
 

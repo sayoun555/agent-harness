@@ -63,6 +63,8 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 
 **플러그인 업데이트.** CLI(`~/.agent-harness`)와 Claude Code 가 불러온 플러그인은 따로 갱신된다. 플러그인이 낡으면 루프가 전용 에이전트를 찾지 못해 기본 에이전트로 돈다(도구 제한이 빠지고 시작 비용이 다섯 배쯤 된다). 루프 결과의 `agentsFallback` · 보고서의 이상 신호에 나오면 `claude plugin update agent-harness@agent-harness` 뒤 Claude Code 를 다시 연다.
 
+**플러그인 설치 범위.** 프로젝트 설정에서 켜는 것(`enabledPlugins`)과 설치는 따로다. `project` · `local` 범위 설치는 설치할 때의 폴더에서만 실린다. 다른 폴더에만 설치돼 있으면 전용 에이전트 정의가 없어 루프가 조용히 기본 에이전트로 돌았다. 지금은 사전 점검이 `claude plugin list` 로 이 프로젝트에 닿는 설치(사용자 범위, 또는 이 폴더의 프로젝트 · 로컬 범위)를 찾고, 없으면 모델을 부르기 전에 멈추고 `claude plugin install agent-harness@agent-harness --scope project` 를 알려 준다. `claude` 가 없거나 목록을 읽지 못하면 켜짐 설정만 믿는다.
+
 **git 에 아무것도 남기지 않으려면** `| bash -s -- --local --no-commit`.
 
 **애드온.** 스택은 프리셋 하나지만, 함께 쓰는 서비스 · 인프라는 애드온으로 여러 개 얹는다. 저장소에 흔적이 있으면 자동으로 붙는다(`supabase/config.toml` · `@supabase/supabase-js`, `*.tf`). 직접 고르려면 `| bash -s -- --addons supabase,terraform`.
@@ -164,6 +166,8 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 ```
 
 GitHub 트리거는 main 에 직접 커밋하지 않고 PR 을 연다. 사람이 PR 을 보고 병합하는 것이 마지막 게이트다.
+
+headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 턴 뒤 오래 남은 백그라운드 작업을 끊는다(Claude Code 기본 10분). 루프는 기능 하나에도 10분을 넘기므로 `loop run` 은 워크플로우가 끝날 때까지 기다리게 띄운다(`loop.headless.maxWaitMinutes`, 기본 0 = 끝까지). 그래도 끝나지 못하고 끊기면(루프 종료 기록이 생기지 않으면) claude 의 종료 코드가 0 이어도 `loop run` 은 1 로 끝난다. 이때 워크플로우가 끝에 하던 보고서 · 원장 커밋을 대신 하고, 보고서의 이상 신호에 `interrupted` 로 남긴다.
 
 **병렬.** `loop.parallel` 을 2 이상으로 두면 한 바퀴에 기능 여러 개를 각자 git 워크트리에서 동시에 구현한다. 가져오기·게이트·검증·기록은 하나씩 한다. 같은 곳을 고친 두 기능이 충돌하면 실패로 기록되고, 다음 시도에서 최신 HEAD 위에 다시 구현한다. 서로 독립적인 기능이 많을 때만 이득이다. 기본은 1(순차)이다.
 
@@ -310,7 +314,7 @@ GitHub 트리거는 main 에 직접 커밋하지 않고 PR 을 연다. 사람이
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 234개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 237개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인

@@ -208,6 +208,15 @@ check_effort_config() {
   return 0
 }
 
+check_plugin_installed() {
+  local problem
+  plugin_enabled_for_project || return 0
+  load_plugin_install_state   # 아래 plugin_agents_json 도 같은 값을 쓴다
+  problem="$(plugin_install_problem)"
+  [[ -z "$problem" ]] || PREFLIGHT_PROBLEMS+=("$problem")
+  return 0
+}
+
 # 정한 값만 싣는다 (없으면 null — 루프는 세션 값을 쓴다)
 effort_json() {
   jq -c '(.loop.effort // {}) | {implementer, reviewer} | with_entries(select((.value // "") != "")) | if . == {} then null else . end' <<<"$RESOLVED_CONFIG"
@@ -217,6 +226,7 @@ cmd_preflight() {
   PREFLIGHT_PROBLEMS=()
   PREFLIGHT_NOTES=()
   check_effort_config
+  check_plugin_installed
   check_ledger_ready
   reopen_drifted_for_loop
   check_working_tree_ready
