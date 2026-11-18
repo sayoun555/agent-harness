@@ -31,9 +31,9 @@ bash tests/golden/no-workspaces.sh bin/harness tests/golden/no-workspaces   # �
 
 **루프.** `workflows/feature-loop.js` 는 Claude Code Workflow 스크립트다. 스스로 파일을 읽거나 쓰지 않는다. 하네스 CLI 명령은 `harness-runner` 서브에이전트(effort low)로 실행하고 출력의 마지막 JSON 줄을 읽는다. 구현자 · 검증자 프롬프트는 CLI 가 만든다(`lib/prompts.sh`, `feature start` · `prompt review`) — 스킬 · 루프 · 사람이 같은 프롬프트를 쓴다. 판정과 상태 전이는 전부 CLI 가 한다. 스크립트는 `.harness/bin/feature-loop.js` 로 복사돼 돌고, 사람 없이 돌릴 때는 `harness loop run` 이 headless claude 로 띄운다(`commands/loop.sh`).
 
-**플러그인.** `.claude-plugin/` · `hooks/hooks.json` · `agents/*.md` · `skills/harness/SKILL.md` 가 Claude Code 플러그인이다. 훅은 모두 `harness hook <이벤트>` 로 들어온다(`commands/hook.sh`). Claude Code 훅은 종료 코드 2 만 막는다 — 설정 오류(3)로 끝나면 가드가 열리므로, 가드 훅은 설정이 깨져도 기본값으로 다시 판정한다. `agents/` 의 정의는 도구를 필요한 것만 가진다(검증자는 편집 도구 없음). 플러그인 내용(스킬 · 에이전트 · 훅)을 바꾸면 `.claude-plugin/plugin.json` 의 version 을 올린다 — 현장의 `claude plugin update` 가 그것을 보고 받는다.
+**플러그인.** `.claude-plugin/` · `hooks/hooks.json` · `agents/*.md` · `skills/harness/SKILL.md` 가 Claude Code 플러그인이다. 훅은 모두 `harness hook <이벤트>` 로 들어온다(`commands/hook.sh`). Claude Code 훅은 종료 코드 2 만 막는다 — 설정 오류(3)로 끝나면 가드가 열리므로, 가드 훅은 설정이 깨져도 기본값으로 다시 판정한다. `agents/` 의 정의는 도구를 필요한 것만 가진다(검증자는 편집 도구 없음). 현장에 내보낼 변경이면 무엇이든(CLI · 워크플로우 포함) `.claude-plugin/plugin.json` 의 version 을 올린다 — 플러그인 캐시는 버전마다 폴더(`~/.claude/plugins/cache/agent-harness/agent-harness/<version>/`)이고, 같은 버전이면 `claude plugin update` 가 새 코드를 받지 않는다.
 
-**프로젝트와의 연결.** 프로젝트의 `.harness/bin/harness` 는 이 체크아웃의 `bin/harness` 를 실행하는 shim 이다(`lib/shim.sh`, 머신마다 달라 gitignore). git 훅도 `core.hooksPath` 로 이 저장소의 `git-hooks/` 를 가리킨다. 그래서 현장 프로젝트는 이 작업 트리를 그대로 돈다 — 하네스를 고치는 동안 현장이 고치는 중인 코드를 돌지 않게, 개발은 별도 git worktree 에서 한다.
+**프로젝트와의 연결.** 프로젝트의 `.harness/bin/harness` 는 하네스의 `bin/harness` 를 실행하는 shim 이다(`lib/shim.sh`, 머신마다 달라 gitignore). 가리키는 곳은 그 shim 을 마지막으로 쓴 하네스다 — 플러그인이 켜진 세션이면 세션 시작 훅이 플러그인 캐시(버전 폴더)의 것으로 다시 쓰고, `init` · `install.sh` 로 썼으면 그 체크아웃이다. 워크플로우 사본(`.harness/bin/feature-loop.js`)도 같은 하네스에서 `loop run` · 세션 시작 때 갱신된다. git 훅은 `core.hooksPath` 로 `init` 한 체크아웃의 `git-hooks/` 를 가리킨다. 그래서 체크아웃을 그대로 쓰는 현장이 있으면 그 작업 트리를 고치지 않고, 개발은 별도 git worktree 에서 한다.
 
 ## 지켜야 하는 것
 
