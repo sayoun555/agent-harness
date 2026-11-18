@@ -15,6 +15,7 @@ source "$HARNESS_HOME/lib/features.sh"
 source "$HARNESS_HOME/lib/changes.sh"
 source "$HARNESS_HOME/lib/source.sh"
 source "$HARNESS_HOME/lib/size.sh"
+source "$HARNESS_HOME/lib/drift.sh"
 source "$HARNESS_HOME/lib/record.sh"
 source "$HARNESS_HOME/lib/criteria.sh"
 source "$HARNESS_HOME/lib/verdict.sh"
@@ -94,6 +95,7 @@ print_feature_context() {  # print_feature_context <id>
   print_figma_reference "$id"
   print_baseline_reference "$id"
   print_change_section "$id"
+  print_changes_since_recorded "$id"
   print_gate_warnings "$id"
   print_runtime_evidence "$id"
 }
@@ -132,6 +134,34 @@ print_change_section() {  # print_change_section <id>
 
 # diff 를 파일에 먼저 쓰고 자른다. 파이프로 head 에 물리면 head 가 먼저 끝날 때 git 이 SIGPIPE 로 죽고,
 # pipefail 때문에 프롬프트 전체가 빈 채로 끝난다.
+# 한 번 기록된 기능이 다시 열렸으면(drift 등) 기록할 때 내용 대비 지금 바뀐 곳. 커밋 운용에서는 그 변경이 이미 커밋돼
+# 위의 diff 에 나오지 않는다. 기록할 때 내용(verifiedFiles 의 blob)이 저장소에 없으면 파일 이름만 적는다.
+print_changes_since_recorded() {  # print_changes_since_recorded <id>
+  was_recorded "$1" || return 0
+  local path hash old new out shown=()
+  out="$(mktemp)"
+  while IFS=$'\t' read -r path hash; do
+    [[ -z "$path" || "$(file_hash "$path")" == "$hash" ]] && continue
+    shown+=("$path")
+    old="$(mktemp)"
+    if [[ "$hash" != "$DELETED_MARK" ]] && ! git cat-file -p "$hash" > "$old" 2>/dev/null; then
+      echo "(기록할 때 내용이 저장소에 없다 — 지금 파일을 직접 Read 한다: $path)" >> "$out"; rm -f "$old"; continue
+    fi
+    new="$path"; [[ -f "$new" ]] || new=/dev/null
+    diff -u -L "a/$path (기록할 때)" -L "b/$path (지금)" "$old" "$new" >> "$out" || true
+    rm -f "$old"
+  done < <(jq -r --arg id "$1" '.features[] | select(.id == $id) | .verifiedFiles | to_entries[] | "\(.key)\t\(.value)"' "$(features_file)")
+  if [[ ${#shown[@]} -gt 0 ]]; then
+    echo "## 기록한 뒤 바뀐 곳 (이 기능을 기록할 때 내용 대비)"
+    echo "이 기능은 이미 검증 · 기록됐다. 아래 변경이 이 기능의 요구 · 기준을 깨지 않는지 특히 본다."
+    echo '```diff'
+    head -n "$(cfg '.review.maxDiffLines')" "$out"
+    echo '```'
+    echo
+  fi
+  rm -f "$out"
+}
+
 print_limited_diff() {  # print_limited_diff <최대 줄> [paths...]
   local limit="$1" diff_file total; shift
   diff_file="$(mktemp)"

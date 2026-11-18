@@ -126,6 +126,7 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
    - 검증 방법이 없는 구성 요소, 잘못된 기능 분해
 
    요구를 너무 많이 맡은 기능은 경고만 한다. `harness design trace` 로 요구 추적표를 요약한다.
+   설계 문서가 여럿이면 `design check --all` 이 설계 폴더의 문서를 전부 검사하고 문서 사이도 본다 — 같은 기능 id 가 두 문서에 있으면 문제(import 가 나중 문서의 것을 건너뛴다), 같은 요구를 두 문서가 추적하면 경고(나눠 맡을 수 있다). `design trace --all` 은 문서마다의 요약과 합계를 낸다.
    **기본 동작 점검**은 그 스택에서 빠뜨리기 쉬운 기본 동작을 설계 때 묻는 질문 목록이다. 의무가 아니다. 구현 프롬프트에 규칙으로 넣지 않고, 반영하기로 한 항목만 맡은 기능에 붙어 구현자와 검증자에게 간다.
 
    | 프리셋 | 항목 |
@@ -290,7 +291,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 | 위험 파일이라 승인 대기 | "결제 기능 승인해 줘" | `harness feature approve ID` |
 | 같은 실패 반복·시도 한도·커밋 실패로 막힘 | 원인을 보고 "그거 다시 해 줘" | `harness feature reset ID` |
 | 통과했던 기능이 깨졌는지 | "통과한 거 아직 괜찮아?" | `harness feature audit` |
-| 검증 뒤에 손으로 고친 기능 | "검증 끝난 뒤 바뀐 거 있어?" | `harness feature drift` (`--reopen` 이면 다시 대기열로). 공용 문서 때문에 통과 기능이 줄줄이 다시 열리면 그 파일을 `rules.driftIgnore` 에 넣는다 |
+| 검증 뒤에 손으로 고친 기능 | "검증 끝난 뒤 바뀐 거 있어?" | `harness feature drift` (`--reopen` 이면 다시 대기열로). 다시 연 기능은 구현 없이 게이트 · 검증부터 한다(`recheck`) — 검증자는 기록할 때 내용 대비 바뀐 곳을 본다. 공용 문서 때문에 통과 기능이 줄줄이 다시 열리면 그 파일을 `rules.driftIgnore` 에 넣는다 |
 | "범위 미지정" 으로 멈춤 (같은 트리에 기록 전인 다른 기능) | "하나씩 해 줘" | 커밋 없이 운용하면 멈춘 기능에 `harness feature claim ID --files a,b` (verified · reviewed 에서도 됨). 막고 있는 기능이 끊긴 것이면 `harness feature reset 그ID` (커밋 운용은 이쪽만) |
 | 루프가 `stuck` 으로 멈춤 (같은 결과가 진전 없이 두 번) | "왜 멈췄어?" | 결과의 `stuck.reason` 을 보고 위 방법으로 푼다 |
 | 루프가 명령 권한 확인에서 자꾸 멈춤 | "권한 때문에 멈춰" | 빌드 명령을 바꿨으면 `! .harness/bin/harness permissions`. 에이전트가 그때그때 치는 명령(mv · sed -i 등)은 규칙으로 미리 알 수 없어, 루프를 자동 모드(Shift+Tab)로 돌린다. 사용자 설정의 `ask` 규칙(예: `Bash(rm *)`)은 자동 모드에서도 묻는다 |
@@ -316,7 +317,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 238개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 241개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인

@@ -6,7 +6,7 @@
 //         전용 에이전트 이름을 받았지만 이 세션에는 그 정의가 없다 → 기본 에이전트로 바꿔 계속한다
 //         a  구현자가 바꾼 파일을 범위로 적는다(claim) → passing
 //         r  review 명령은 실행됐는데 응답을 잃었다 → 원장을 다시 읽어 reviewed 면 기록으로 이어 간다 → passing
-// 실행 2  held 가 범위 없이 구현을 시작한 채 끊겼다. x 의 구현자는 "이미 되어 있음"(바꾼 파일 없음)
+// 실행 2  held 가 범위 없이 게이트까지 통과한(verified) 채 끊겼다 — 루프는 verified 를 고르지 않는다. x 의 구현자는 "이미 되어 있음"(바꾼 파일 없음)
 //         x 의 게이트는 소유권 검사에 거부된다(--json 이라 error 한 줄) → 원장이 세지 않는 반복
 //         같은 결과가 두 번 연속이면 루프를 멈춘다 (maxIterations 까지 돌지 않는다)
 // 실행 3  다음 기능을 고르는 명령의 응답을 잃었다 → 완료로 끝내지 않는다
@@ -14,6 +14,7 @@
 // 실행 5  앞 기능이 막혔다 → 뒤 기능을 고르지 않고 대기로 끝난다
 // 실행 6  판정 제출 명령이 실행되지 않았다(현장 보고 J: 안전 분류기) → 한 번 더 내고, 그래도면 다른 기능으로 넘어가지 않고 멈춘다.
 //         대조표 파일은 남아 사람이 그대로 제출할 수 있다
+// 실행 7  커밋 운용 · 통과한 기능의 파일을 사람이 고쳐 커밋했다(drift) → 다음 실행은 구현자를 띄우지 않고 게이트 · 검증 · 기록만
 
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -93,7 +94,7 @@ async function runStuck() {
   const project = makeProject(LEDGER)
   addFeature(project, 'x', '엑스', 'true')
   addFeature(project, 'held', '홀드', 'true')
-  mustRun(project, `bash ${HARNESS} feature preflight >/dev/null 2>&1; bash ${HARNESS} feature start held >/dev/null`)
+  mustRun(project, `bash ${HARNESS} feature preflight >/dev/null 2>&1; bash ${HARNESS} feature start held >/dev/null && bash ${HARNESS} feature verify held >/dev/null`)
   let implemented = 0
 
   async function agent(prompt, opts = {}) {
@@ -251,6 +252,46 @@ async function runReviewNotRecorded() {
   }
 }
 
+// ── 실행 7 ─────────────────────────────────────────────────────────
+async function runRecheckAfterDrift() {
+  const project = makeProject({ loop: { maxAttempts: 3, repeatLimit: 2 } })
+  addFeature(project, 'a', '에이', 'grep -q "const a" src/a.js')
+  mustRun(project, 'git add -A && git commit -qm "원장"')
+  const implemented = []
+  const reviewContexts = []
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) return runCommandNode(project, prompt)
+    const id = featureIdOf(prompt)
+    if (keys.includes('filesChanged')) {
+      followBootstrap(project, prompt)
+      implemented.push(id)
+      writeFileSync(join(project, 'src/a.js'), 'export const a = 1;\n')
+      return { needsDecision: false, question: '', summary: id, filesChanged: ['src/a.js'] }
+    }
+    if (keys.includes('verdictWritten')) {
+      const review = followBootstrap(project, prompt)
+      reviewContexts.push(review)
+      return submitVerdict(project, id, checklistVerdict(review))
+    }
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  const globals = { agent, parallel: fakeParallel, phase: () => {}, log: () => {}, args: {}, budget: noBudget }
+  try {
+    assert.equal((await (await loadWorkflow(globals))()).stopReason, 'all-done')
+    assert.deepEqual(implemented, ['a'])
+    mustRun(project, 'echo "// 사람이 고친 주석" >> src/a.js && git commit -qam "사람 손질"')
+    const result = await (await loadWorkflow(globals))()
+    assert.equal(result.stopReason, 'all-done')
+    assert.deepEqual(implemented, ['a'], '다시 연 기능은 구현자를 띄우지 않는다')
+    assert.equal(ledgerOf(project).find((f) => f.id === 'a').status, 'passing')
+    assert.match(reviewContexts.at(-1), /## 기록한 뒤 바뀐 곳[\s\S]*\+\/\/ 사람이 고친 주석/, '검증자가 기록 뒤 바뀐 곳을 본다')
+    console.log('✓ 실행 7: 검증 뒤 바뀌어 다시 연 기능은 구현 없이 게이트 · 검증 · 기록만 한다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -258,6 +299,7 @@ try {
   await runUsageLimit()
   await runWaiting()
   await runReviewNotRecorded()
+  await runRecheckAfterDrift()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

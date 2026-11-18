@@ -64,8 +64,12 @@ readonly JQ_READY='def ready($all):
 def waiting_for($all):
   [(.dependsOn // [])[] as $d | $all[] | select(.id == $d and .status != "passing") | "\(.id)(\(.status))"];'
 
+# 고를 차례: 진행 중인 기능(반려돼 변경이 아직 트리에 있다)을 먼저, 그다음 원장 순서.
+#   진행 중인 기능을 두고 다른 기능을 고르면 그 위에 구현을 쌓아 소유권 검사에서 둘 다 막힌다(현장 보고 J17).
+readonly JQ_PICK_ORDER="$JQ_IN_FLIGHT"' def pick_order: map(select(in_flight)) + map(select(in_flight | not));'
+
 next_pending_id() {
-  jq -r "$JQ_READY"' .features as $all | [.features[] | select(ready($all))][0].id // empty' "$(features_file)"
+  jq -r "$JQ_READY$JQ_PICK_ORDER"' .features as $all | [.features[] | select(ready($all))] | pick_order | .[0].id // empty' "$(features_file)"
 }
 
 # dependency_problem <id> <dependsOn JSON 배열> → 문제가 있으면 한 줄 (없으면 빈 출력)
@@ -89,6 +93,11 @@ set_feature_fields() {  # set_feature_fields <id> <json-object>
   json_update "$(features_file)" \
     '(.features[] | select(.id == $id)) |= (. + $patch)' \
     --arg id "$1" --argjson patch "$2"
+}
+
+clear_feature_field() {  # clear_feature_field <id> <field> — 있을 때만 지운다(원장을 괜히 다시 쓰지 않는다)
+  jq -e --arg id "$1" --arg f "$2" '.features[] | select(.id == $id) | has($f)' "$(features_file)" >/dev/null || return 0
+  json_update "$(features_file)" '(.features[] | select(.id == $id)) |= del(.[$f])' --arg id "$1" --arg f "$2"
 }
 
 # result_json <id> <result> <reason> [detail] — 명령 결과를 루프가 읽는 한 줄 JSON 으로

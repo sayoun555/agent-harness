@@ -7,9 +7,13 @@
 #                            워크스페이스 프로젝트면 기능 분해에 워크스페이스 열을 더하고, 점검 항목은 루트와
 #                            --workspaces 의 것(없으면 모든 워크스페이스의 것)을 넣는다
 #   check 문서 [--json]       절·결정·검증 가능성·기능 분해 검사. 통과해야 기능 목록으로 넘어간다
+#   check --all [--json]     설계 폴더(design.docsDir)의 문서 전부를 검사하고, 문서를 넘는 것도 본다:
+#                            기능 id 가 문서 둘 이상에 있으면 문제(import 가 나중 문서의 것을 건너뛴다),
+#                            같은 요구를 문서 둘 이상이 추적하면 경고(나눠 맡는 것일 수 있다)
 #   review-context 문서       독립 검토자에게 줄 컨텍스트 (프로토콜 + 기준 + 문서)
 #   features 문서 [--json]    기능 분해 표를 기능 원장 형식으로 (추가는 하지 않음)
 #   trace 문서 [--json]       요구 추적표 요약 — 요구가 기능·범위 밖으로 얼마나 이어졌는지
+#   trace --all [--json]     설계 폴더의 문서마다 요약, 그리고 문서 둘 이상이 추적하는 요구
 #   import 문서               check 를 통과한 설계의 기능 분해를 원장에 추가한다. 이미 있는 id 는 건너뛴다
 #                            설계 결정 표의 "사람 결정: <답>" 은 각 기능의 decisions 로,
 #                            기본 동작 점검에서 반영한 항목은 맡은 기능의 baseline 으로 옮긴다
@@ -103,6 +107,86 @@ cmd_check() {
   [[ "$ok" == true ]]
 }
 
+# ── 설계 폴더 전체 ─────────────────────────────────────────────────
+# 문서 하나씩 보는 검사는 문서 사이의 겹침을 못 본다. 문서가 여럿인 현장(현장 보고 J4)에서 스크립트로 따로 하던 것.
+design_docs() {  # 설계 폴더의 문서 (이름순, 한 줄에 하나)
+  local dir
+  dir="$(design_docs_dir)"
+  [[ -d "$dir" ]] || return 0
+  find "$dir" -maxdepth 1 -type f -name '*.md' | sort
+}
+
+load_design_docs() {  # → DOCS
+  DOCS=()
+  local doc
+  while IFS= read -r doc; do [[ -n "$doc" ]] && DOCS+=("$doc"); done < <(design_docs)
+  [[ ${#DOCS[@]} -gt 0 ]] || die "$EXIT_USAGE" "설계 폴더에 문서가 없다: $(design_docs_dir) (design.docsDir)"
+  return 0
+}
+
+doc_name() { printf '%s\n' "${1#"$PROJECT_ROOT"/}"; }
+
+# ids_in_many_docs <표> <문서...> → 그 표의 첫 칸(id)이 문서 둘 이상에 나오면 "id<TAB>문서, 문서"
+#   한 문서 안의 중복은 문서마다의 검사가 본다.
+ids_in_many_docs() {
+  local table="$1" doc; shift
+  for doc in "$@"; do
+    table_rows "$doc" "$table" | cut -f1 | sort -u | awk -v d="$(doc_name "$doc")" 'length($0) > 0 { print $0 "\t" d }'
+  done | jq -Rsr 'split("\n") | map(select(length > 0) | split("\t")) | group_by(.[0]) | map(select(length > 1))
+                 | .[] | "\(.[0][0])\t\(map(.[1]) | join(", "))"'
+}
+
+cmd_check_all() {
+  local doc name line id docs problems=() unresolved=() warnings=() ok=true
+  load_design_docs
+  for doc in "${DOCS[@]}"; do
+    name="$(doc_name "$doc")"
+    set_doc_criteria_scope "$doc"
+    check_design_doc "$doc"
+    for line in ${DESIGN_PROBLEMS[@]+"${DESIGN_PROBLEMS[@]}"}; do problems+=("$name: $line"); done
+    for line in ${DESIGN_WARNINGS[@]+"${DESIGN_WARNINGS[@]}"}; do warnings+=("$name: $line"); done
+    for line in ${DESIGN_UNRESOLVED[@]+"${DESIGN_UNRESOLVED[@]}"}; do unresolved+=("$name"$'\t'"$line"); done
+  done
+  while IFS=$'\t' read -r id docs; do
+    [[ -n "$id" ]] && problems+=("기능 id '$id' 가 문서 여럿에 있다($docs) — import 는 먼저 넣은 문서의 것만 원장에 넣고 나머지는 건너뛴다")
+  done < <(ids_in_many_docs "기능 분해" "${DOCS[@]}")
+  while IFS=$'\t' read -r id docs; do
+    [[ -n "$id" ]] && warnings+=("요구 $id 를 문서 여럿이 추적한다($docs) — 한 요구를 나눠 맡는 것이면 그대로 둔다")
+  done < <(ids_in_many_docs "요구 추적" "${DOCS[@]}")
+  [[ ${#problems[@]} -gt 0 || ${#unresolved[@]} -gt 0 ]] && ok=false
+
+  if [[ "${1:-}" == "--json" ]]; then
+    jq -cn --argjson ok "$ok" --argjson n "${#DOCS[@]}" \
+      --argjson p "$(printf '%s\n' ${problems[@]+"${problems[@]}"} | lines_to_json)" \
+      --argjson w "$(printf '%s\n' ${warnings[@]+"${warnings[@]}"} | lines_to_json)" \
+      --argjson u "$(printf '%s\n' ${unresolved[@]+"${unresolved[@]}"} \
+        | jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {doc: .[0], id: .[1], decision: .[2], options: .[3]})')" \
+      '{ok: $ok, docs: $n, problems: $p, unresolved: $u, warnings: $w}'
+  else
+    [[ "$ok" == true ]] && echo "✅ design check --all 통과 — 문서 ${#DOCS[@]}개"
+    [[ ${#problems[@]} -gt 0 ]] && { echo "⛔ 문서 문제"; printf '   - %s\n' "${problems[@]}"; }
+    [[ ${#unresolved[@]} -gt 0 ]] && { echo "❓ 사람 결정 필요"; printf '%s\n' "${unresolved[@]}" | awk -F'\t' '{ printf "   - %s %s %s: %s\n", $1, $2, $3, $4 }'; }
+    [[ ${#warnings[@]} -gt 0 ]] && { echo "⚠️ 경고 (막지 않음)"; printf '   - %s\n' "${warnings[@]}"; }
+  fi
+  [[ "$ok" == true ]]
+}
+
+cmd_trace_all() {
+  local doc id docs shared='[]' rows='[]'
+  load_design_docs
+  for doc in "${DOCS[@]}"; do
+    rows="$(jq -c --arg d "$(doc_name "$doc")" --argjson s "$(cmd_trace "$doc" --json)" '. + [{doc: $d} + $s]' <<<"$rows")"
+  done
+  while IFS=$'\t' read -r id docs; do
+    [[ -n "$id" ]] && shared="$(jq -c --arg r "$id" --arg d "$docs" '. + [{req: $r, docs: ($d | split(", "))}]' <<<"$shared")"
+  done < <(ids_in_many_docs "요구 추적" "${DOCS[@]}")
+  if [[ "${1:-}" == "--json" ]]; then jq -cn --argjson d "$rows" --argjson s "$shared" '{docs: $d, sharedRequirements: $s}'; return; fi
+  jq -r '.[] | "\(.doc): 요구 \(.total)개 — 기능에 이어짐 \(.mapped) · 범위 밖 \(.outOfScope) · 이어지지 않음 \(.unmapped | length)"
+    + (if (.unmapped | length) > 0 then "\n  이어지지 않은 요구: " + (.unmapped | join(", ")) else "" end)' <<<"$rows"
+  jq -r '"합계: 문서 \(length)개 · 요구 \(map(.total) | add) · 기능에 이어짐 \(map(.mapped) | add) · 범위 밖 \(map(.outOfScope) | add) · 이어지지 않음 \(map(.unmapped | length) | add)"' <<<"$rows"
+  jq -r 'if length > 0 then "문서 여럿이 추적하는 요구: " + (map("\(.req)(\(.docs | join(", ")))") | join(" · ")) else empty end' <<<"$shared"
+}
+
 # 요구 추적표 요약: 요구가 기능·범위 밖으로 얼마나 이어졌는지, 기능마다 요구 몇 개인지
 cmd_trace() {
   local doc="${1:-}"; shift || true
@@ -182,10 +266,10 @@ cmd_import() {
 case "${1:-}" in
   criteria)       print_design_criteria; print_baseline_checks ;;   # 워크스페이스 프로젝트면 루트 ∪ 모든 워크스페이스
   new)            shift; cmd_new "$@" ;;
-  check)          shift; cmd_check "$@" ;;
+  check)          shift; if [[ "${1:-}" == "--all" ]]; then shift; cmd_check_all "$@"; else cmd_check "$@"; fi ;;
   review-context) shift; cmd_review_context "$@" ;;
   features)       shift; cmd_features "$@" ;;
   import)         shift; cmd_import "$@" ;;
-  trace)          shift; cmd_trace "$@" ;;
+  trace)          shift; if [[ "${1:-}" == "--all" ]]; then shift; cmd_trace_all "$@"; else cmd_trace "$@"; fi ;;
   *)              die "$EXIT_USAGE" "사용: harness design <criteria|new|check|trace|review-context|features|import>" ;;
 esac

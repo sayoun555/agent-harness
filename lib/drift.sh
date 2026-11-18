@@ -82,12 +82,14 @@ drifted_features() {
 
 # 검증 후 바뀐 기능을 다시 대기열로. 다음 루프가 게이트·검증을 다시 한다.
 #   다시 연 기능은 아직 구현을 시작하지 않은 것이다 — 진행 중 표시(implementedUnder)를 지운다.
+#   코드는 이미 기록돼 있고 바뀐 것은 기록 뒤의 변경이다. 그래서 구현부터 다시 하지 않고 게이트 · 검증부터 한다(recheck).
+#   망가진 곳만 다시 확인한다 — 게이트나 검증이 실패하면 그때 반려 사유를 들고 구현한다(현장 보고 J11).
 reopen_drifted_features() {  # → 다시 연 기능 "ID<TAB>경로들" 한 줄씩
   local id files
   while IFS=$'\t' read -r id files; do
     [[ -z "$id" ]] && continue
     set_feature_fields "$id" "$(jq -cn --arg f "$files" \
-      '{status: "pending", implementedUnder: null,
+      '{status: "pending", implementedUnder: null, recheck: "drift",
         lastFailure: ("검증 후 변경됨: " + $f), lastFailureDetail: "", lastFailureFingerprint: ""}')"
     trace_add drift "$(jq -cn --arg id "$id" --arg f "$files" '{feature: $id, result: "reopened", files: $f}')"
     printf '%s\t%s\n' "$id" "$files"

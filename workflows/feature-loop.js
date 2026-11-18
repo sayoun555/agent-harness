@@ -38,7 +38,7 @@ const MAX_ITERATIONS = (args && args.maxIterations) || 20
 const BUDGET_FLOOR = 50000
 
 // 원장은 필요한 필드만 읽는다. 전체에는 실패 출력 · 대조표가 실려 커지고, 명령 실행 에이전트가 옮기는 동안 걸러질 수 있다.
-const SELECT_FIELDS = 'id,attempts,figma'                 // 선택: 태그 · 시도 횟수 · 구현자 종류 (워크스페이스 프로젝트면 workspaces 도 — MCP 지시를 고른다)
+const SELECT_FIELDS = 'id,attempts,figma,recheck'         // 선택: 태그 · 시도 횟수 · 구현자 종류 · 게이트부터 다시 확인할지 (워크스페이스 프로젝트면 workspaces 도 — MCP 지시를 고른다)
 const SUMMARY_FIELDS = 'id,status,lastFailure,question,askedAt,dependsOn'   // 끝 요약 (dependsOn: 앞 기능을 기다리는 기능)
 
 // ── 스키마 ─────────────────────────────────────────────────────────
@@ -284,7 +284,16 @@ async function claimThenAsk(feature, work, iteration, autoCommit) {
 }
 
 // ── 한 바퀴: 순차 ──────────────────────────────────────────────────
+// 검증 뒤 바뀌어 다시 연 기능(recheck)은 코드가 이미 기록돼 있다. 구현자를 띄우지 않고 게이트 · 검증부터 한다.
+//   실패하면 원장이 recheck 를 지우고 반려 사유를 남기므로, 다음 바퀴에는 그 사유를 들고 구현한다.
+const RECHECK = { needsDecision: false, question: '', summary: '구현 없이 다시 확인', filesChanged: [] }
+function recheckOnly(feature) {
+  if (feature.recheck) log(`${feature.id}: 검증 뒤 바뀌어 다시 열렸다 — 구현 없이 게이트 · 검증부터 (${feature.recheck})`)
+  return Boolean(feature.recheck)
+}
+
 async function runSequential(feature, iteration, autoCommit) {
+  if (recheckOnly(feature)) return gateReviewRecord(feature, iteration)
   const work = await implement(feature, 'sequential', IMPLEMENTATION)
   return (await claimThenAsk(feature, work, iteration, autoCommit)) || gateReviewRecord(feature, iteration)
 }
@@ -302,7 +311,8 @@ async function runParallel(batch, iteration, autoCommit) {
   const mode = autoCommit ? 'isolated' : 'shared'
   const schema = autoCommit ? ISOLATED_IMPLEMENTATION : IMPLEMENTATION
   const extra = autoCommit ? { isolation: 'worktree' } : {}
-  const works = await parallel(batch.map((feature) => () => implement(feature, mode, schema, extra)))
+  const rechecks = batch.map(recheckOnly)
+  const works = await parallel(batch.map((feature, i) => () => (rechecks[i] ? Promise.resolve(RECHECK) : implement(feature, mode, schema, extra))))
 
   // 같은 트리면 게이트 전에 모두의 범위를 먼저 적는다. 앞 기능이 기록되면 범위가 풀려서,
   // 하나씩 적으면 겹친 파일이 앞 기능의 변경으로 기록된다.
@@ -315,7 +325,7 @@ async function runParallel(batch, iteration, autoCommit) {
     ready.push({ feature, work: works[i] })
   }
   for (const { feature, work } of ready) {
-    const failed = autoCommit ? await bringInFromWorktree(feature, work, iteration) : null
+    const failed = autoCommit && !feature.recheck ? await bringInFromWorktree(feature, work, iteration) : null
     outcomes.push(failed || await gateReviewRecord(feature, iteration))
   }
   return outcomes

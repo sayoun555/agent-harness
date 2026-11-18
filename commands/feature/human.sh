@@ -50,6 +50,7 @@ cmd_reset() {
   local ref
   ref="$(parked_ref "$id")"
   set_feature_fields "$id" '{"status":"pending","attempts":0,"repeats":0,"lastFailure":"","lastFailureDetail":"","lastFailureFingerprint":"","scope":null,"implementedUnder":null}'
+  clear_feature_field "$id" recheck
   trace_add reset "$(jq -cn --arg id "$id" '{feature: $id}')"
   echo "🔄 reset $id → pending ($(base_label) 에서 다시 구현한다)"
   [[ -n "$ref" ]] && echo "   이전 시도는 $ref 에 남아 있다."

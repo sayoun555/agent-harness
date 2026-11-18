@@ -960,6 +960,27 @@ test_design_check_passes_complete_doc() {
   assert_eq "$(h design check docs/design/calc.md --json | jq -c '{ok, problems, unresolved, warnings}')" '{"ok":true,"problems":[],"unresolved":[],"warnings":[]}'
 }
 
+# 문서가 여럿이면 문서 하나씩 보는 검사가 문서 사이의 겹침을 못 본다(현장 보고 J4)
+test_design_check_all_looks_across_docs() {
+  assert_exit 2 h design check --all   # 설계 폴더가 비었다
+  write_design docs/design/calc.md "사람 결정: 없음"
+  write_design docs/design/more.md "사람 결정: 없음"
+  sed 's/calc-mul/more-mul/g; s/SR-302/SR-402/; s/SR-303/SR-403/' docs/design/more.md > d.tmp && mv d.tmp docs/design/more.md
+  local out
+  out="$(h design check --all --json)"
+  assert_eq "$(jq -c '{ok, docs}' <<<"$out")" '{"ok":false,"docs":2}'
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "기능 id 'calc-sub' 가 문서 여럿에 있다(docs/design/calc.md, docs/design/more.md)"
+  assert_contains "$(jq -r '.warnings | join(" ")' <<<"$out")" "요구 SR-301 를 문서 여럿이 추적한다(docs/design/calc.md, docs/design/more.md)"
+  sed 's/calc-sub/more-sub/g' docs/design/more.md > d.tmp && mv d.tmp docs/design/more.md
+  assert_exit 0 h design check --all
+  assert_contains "$(h design trace --all)" "합계: 문서 2개 · 요구 6 · 기능에 이어짐 4 · 범위 밖 2 · 이어지지 않음 0"
+  assert_contains "$(h design trace --all)" "문서 여럿이 추적하는 요구: SR-301(docs/design/calc.md, docs/design/more.md)"
+  assert_eq "$(h design trace --all --json | jq -c '[.docs[].doc]')" '["docs/design/calc.md","docs/design/more.md"]'
+  write_design docs/design/open.md "제안"
+  assert_exit 1 h design check --all
+  assert_contains "$(h design check --all --json | jq -r '.problems + [.unresolved[] | .doc] | join(" ")')" "docs/design/open.md"
+}
+
 test_design_check_requires_primary_requirement_source() {
   write_design docs/design/calc.md "결정됨" "" "파생"
   assert_exit 1 h design check docs/design/calc.md
@@ -1929,6 +1950,47 @@ test_drift_skips_only_files_claimed_by_in_flight_feature() {
   [[ "$(h feature drift)" != *"src/math.js"* ]] || fail "a 가 맡은 파일을 drift 로 봤다"
 }
 
+# 검증 뒤 바뀌어 다시 연 기능은 코드가 이미 기록돼 있다. 구현부터 하지 않고 게이트 · 검증부터(recheck) 한다(현장 보고 J11).
+# 검증자에게는 기록할 때 내용 대비 바뀐 곳을 보여 준다 — 커밋 운용에서는 사람 변경이 이미 커밋돼 HEAD 대비 diff 가 비어 있다.
+test_drift_reopened_feature_is_rechecked_from_the_gate() {
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  pass_feature sub
+  echo '// 사람이 고친 주석' >> src/math.js && git commit -qam "사람 손질"
+  h feature preflight >/dev/null 2>&1
+  assert_eq "$(status_of sub)" "pending"
+  assert_eq "$(field_of sub recheck)" "drift"
+  assert_eq "$(h feature next --json --fields id,recheck)" '{"id":"sub","recheck":"drift"}'
+  local context
+  context="$(h review --context sub)"
+  assert_contains "$context" "## 기록한 뒤 바뀐 곳 (이 기능을 기록할 때 내용 대비)"
+  assert_contains "$context" "+// 사람이 고친 주석"
+  h feature verify sub >/dev/null 2>&1
+  assert_eq "$(field_of sub recheck)" "null" "(게이트부터 다시 확인하는 것은 한 번)"
+  h feature review sub --verdict-json "$(full_checklist sub)" >/dev/null
+  assert_exit 0 h feature record sub
+  assert_eq "$(status_of sub)" "passing"
+  assert_contains "$(h feature drift)" "검증 후 바뀐 기능 없음"
+
+  # 사람 변경이 기능을 깨뜨렸으면 게이트가 잡고, 다음 시도는 반려 사유를 들고 구현한다
+  sed 's/const sub/const minus/' src/math.js > src/m.tmp && mv src/m.tmp src/math.js && git commit -qam "사람이 이름을 바꿈"
+  h feature preflight >/dev/null 2>&1
+  assert_eq "$(field_of sub recheck)" "drift"
+  assert_exit 1 h feature verify sub
+  assert_eq "$(field_of sub recheck)" "null"
+  assert_contains "$(field_of sub lastFailure)" "실패"
+}
+
+# 진행 중인 기능(반려돼 변경이 아직 트리에 있다)을 두고 다른 기능을 고르면 그 위에 구현이 쌓여
+# 소유권 검사에서 둘 다 막힌다(현장 보고 J17). 진행 중인 기능을 먼저 고른다.
+test_next_picks_in_flight_feature_first() {
+  add_feature a "에이" 'true'
+  add_feature b "비" 'true'
+  h feature start b >/dev/null
+  assert_eq "$(h feature next)" "b"
+  assert_eq "$(h feature next --json --limit 2 --fields id | jq -c 'map(.id)')" '["b","a"]'
+}
+
 test_drift_reopen_clears_implementation_mark() {
   pass_b_then_start_a_on_its_file
   h feature reset a >/dev/null   # a 를 진행 중에서 뺀다 → a 의 변경은 누구도 맡지 않은 변경
@@ -2096,7 +2158,7 @@ test_review_prompt_in_loop_mode_leaves_submission_to_loop() {
   assert_contains "$(h prompt review a)" "feature review a --verdict-file"
   local loop
   loop="$(h prompt review a --mode loop)"
-  assert_contains "$loop" "제출은 루프가 한다"
+  assert_contains "$loop" "제출은 루프가 그 파일로 한다"
   [[ "$loop" != *"--verdict-file"* ]] || fail "루프 모드인데 직접 제출하라고 한다"
   assert_exit 2 h prompt review a --mode nope
 }
