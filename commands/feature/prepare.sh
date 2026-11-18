@@ -46,9 +46,20 @@ cmd_add() {
 # 커밋으로 운용할 때는 쓰지 않는다. 커밋과 보관(브랜치)이 트리 전체를 담아서 범위를 지킬 수 없다 —
 # 그 운용은 깨끗한 트리에서 한 기능씩, 병렬은 워크트리(adopt)로 한다. (adopt 가 커밋 없는 운용에서 거부되는 것과 짝)
 claimed_by_others() {  # claimed_by_others <id> <파일 JSON 배열> → "경로(기능)" 쉼표로
-  jq -r --arg id "$1" --argjson files "$2" '
-    [.features[] | select(.id != $id and .scope != null) as $f
-     | $f.scope[] | select(. as $p | $files | index($p)) | "\(.)(\($f.id))"] | join(", ")' "$(features_file)"
+  jq -r --arg id "$1" --argjson files "$2" --arg root "$PROJECT_ROOT/" "$JQ_SCOPE"'
+    [.features[] | select(.id != $id) as $f
+     | ($f | scope_paths($root))[] | select(. as $p | $files | index($p)) | "\(.)(\($f.id))"] | join(", ")' "$(features_file)"
+}
+
+# claim 할 파일을 프로젝트 기준 상대 경로로 (JSON 배열). 프로젝트 밖 경로면 멈춘다.
+claim_files_json() {  # claim_files_json <쉼표로 나눈 경로>
+  local path relative paths=()
+  while IFS= read -r path; do
+    [[ -z "$path" ]] && continue
+    relative="$(project_relative_path "$path")" || die "$EXIT_USAGE" "프로젝트 밖 경로는 범위에 넣지 않는다: $path"
+    paths+=("$relative")
+  done < <(split_commas "$1")
+  printf '%s\n' ${paths[@]+"${paths[@]}"} | lines_to_json
 }
 
 cmd_claim() {
@@ -60,7 +71,7 @@ cmd_claim() {
   require_features_file; require_feature "$id"
   require_status "$id" "$STATUS_PENDING" "$STATUS_VERIFIED" "$STATUS_REVIEWED"
   json_mode="$(json_mode_of "$@")"
-  files_json="$(split_commas "$files" | lines_to_json)"
+  files_json="$(claim_files_json "$files")"
   taken="$(claimed_by_others "$id" "$files_json")"
   if [[ -n "$taken" ]]; then
     trace_add claim "$(jq -cn --arg id "$id" --arg t "$taken" '{feature: $id, result: "overlap", files: $t}')"
@@ -69,7 +80,7 @@ cmd_claim() {
     return "$EXIT_GATE_FAILED"
   fi
   scope_json="$(jq -c --arg id "$id" --argjson files "$files_json" \
-    '.features[] | select(.id == $id) | (.scope // []) + $files | unique' "$(features_file)")"
+    --arg root "$PROJECT_ROOT/" "$JQ_SCOPE"'.features[] | select(.id == $id) | scope_paths($root) + $files | unique' "$(features_file)")"
   status="$(feature_field "$id" status)"
   if [[ "$status" != "$STATUS_PENDING" && "$scope_json" != "$(feature_scope "$id" | lines_to_json | jq -c 'unique')" ]]; then
     set_feature_fields "$id" "$(jq -cn --argjson s "$scope_json" --arg was "$status" \
@@ -109,32 +120,53 @@ check_working_tree_ready() {
     if has_changes_outside_ledger; then
       PREFLIGHT_PROBLEMS+=("작업 트리가 깨끗하지 않다 — 루프가 남의 변경까지 커밋하지 않도록 먼저 커밋하거나 stash 한다")
     else
-      release_stale_in_flight
+      release_stale_in_flight "$(in_flight_ids)"
     fi
     return 0
   fi
-  has_baseline && return 0
+  if has_baseline; then
+    release_stale_in_flight "$(stale_in_flight_without_commits)"
+    return 0
+  fi
   baseline_save
   PREFLIGHT_NOTES+=("기준선을 지금 상태로 저장했다 — 이후 변경은 이 기준선과 비교한다")
 }
 
-# 커밋 운용에서 트리가 깨끗하면(원장 밖) 이 트리에 진행 중인 변경은 없다. 남은 진행 중 표시는 끊긴 실행의 흔적이다.
+# 진행 중 표시가 남았는데 그 변경이 트리에 없으면 끊긴 실행의 흔적이다.
 #   그대로 두면 그런 기능끼리 소유권 확인에서 서로를 막고, verified · reviewed 는 루프가 고르지 않아 영영 남는다.
-#   pending 은 표시만 지우고, verified · reviewed 는 볼 변경이 없으니 pending 으로 되돌린다(다시 구현).
-release_stale_in_flight() {
+#   pending 은 표시 · 범위만 지우고(반려 사유 · 시도 수는 남긴다), verified · reviewed 는 볼 변경이 없으니 pending 으로 되돌린다(다시 구현).
+#   커밋 운용: 원장 밖 트리가 깨끗하면 진행 중인 기능 전부.
+#   커밋 없이: 기능마다 맡은 범위(없으면 트리 전체)에 기준선 대비 변경이 없을 때만 — 다른 기능의 변경은 남아 있을 수 있다.
+#     사람이 반려된 기능의 남은 변경을 걷어 낸 뒤 루프가 다시 돌 수 있게(현장 보고 J18).
+in_flight_ids() {
   [[ -f "$(features_file)" ]] || return 0
-  local stale
-  stale="$(jq -r "$JQ_IN_FLIGHT"' [.features[] | select(in_flight) | .id] | join(", ")' "$(features_file)")"
-  [[ -z "$stale" ]] && return 0
+  jq -r "$JQ_IN_FLIGHT"' .features[] | select(in_flight) | .id' "$(features_file)"
+}
+
+stale_in_flight_without_commits() {
+  local id
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    scope_of "$id"
+    [[ -z "$(changed_files ${SCOPE[@]+"${SCOPE[@]}"})$(deleted_files ${SCOPE[@]+"${SCOPE[@]}"})" ]] && printf '%s\n' "$id"
+  done < <(in_flight_ids)
+  return 0
+}
+
+release_stale_in_flight() {  # release_stale_in_flight <기능 id 줄들>
+  local ids stale
+  ids="$(lines_to_json <<<"$1")"
+  [[ "$ids" == "[]" ]] && return 0
+  stale="$(jq -r 'join(", ")' <<<"$ids")"
   json_update "$(features_file)" "$JQ_IN_FLIGHT"'
-    .features |= map(if in_flight then
-      .implementedUnder = null
+    .features |= map(if in_flight and (.id as $i | $ids | index($i)) then
+      .implementedUnder = null | .scope = null
       | if .status == "verified" or .status == "reviewed"
         then .status = "pending" | .lastFailure = "작업 트리에 변경이 없다 — 다시 구현한다 (사전 점검)" | .lastFailureDetail = ""
         else . end
-    else . end)'
+    else . end)' --argjson ids "$ids"
   trace_add preflight "$(jq -cn --arg ids "$stale" '{result: "released-stale", features: $ids}')"
-  PREFLIGHT_NOTES+=("작업 트리가 깨끗한데 진행 중으로 남은 기능을 풀었다(끊긴 실행의 흔적): $stale")
+  PREFLIGHT_NOTES+=("변경이 트리에 없는데 진행 중으로 남은 기능을 풀었다(끊긴 실행의 흔적 · 반려 사유와 시도 수는 남는다): $stale")
 }
 
 # 검증을 통과한 뒤 손으로 고친 기능은 다시 대기열로 — 이번 루프가 다시 검증한다

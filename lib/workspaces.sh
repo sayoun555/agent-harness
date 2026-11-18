@@ -256,7 +256,7 @@ declared_workspaces() {  # declared_workspaces <id> → 원장에 적힌 워크�
 touched_workspaces() {  # touched_workspaces <id>
   local scope=() path hit=" " name
   while IFS= read -r path; do [[ -n "$path" ]] && scope+=("$path"); done \
-    < <(jq -r --arg id "$1" '.features[] | select(.id == $id) | (.scope // [])[]' "$(features_file)")
+    < <(feature_scope "$1")
   while IFS= read -r path; do
     [[ -z "$path" ]] && continue
     locate_workspace "$path"

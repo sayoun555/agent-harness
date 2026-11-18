@@ -1991,6 +1991,78 @@ test_next_picks_in_flight_feature_first() {
   assert_eq "$(h feature next --json --limit 2 --fields id | jq -c 'map(.id)')" '["b","a"]'
 }
 
+# 구현자는 바꾼 파일을 절대 경로로 보고하기도 한다. 범위는 프로젝트 기준 상대 경로로 남겨야
+# drift · 소유권 · 겹침 비교가 맞는다(현장 보고 J18).
+test_claim_stores_project_relative_paths() {
+  use_ledger_mode
+  add_feature a "에이" 'true'
+  add_feature b "비" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start a >/dev/null
+  echo 1 > src/a.js; echo 2 > src/b.js
+  assert_exit 0 h feature claim a --files "$(project_root)/src/a.js,./src/b.js"
+  assert_eq "$(jq -c '.features[0].scope' .harness/features.json)" '["src/a.js","src/b.js"]'
+  assert_exit 1 h feature claim b --files src/a.js            # 상대 경로로도 겹침을 잡는다
+  assert_exit 1 h feature claim b --files "$PWD/src/b.js"     # 심볼릭 링크 표기(macOS 의 /var)로도
+  assert_exit 2 h feature claim b --files /etc/hosts
+}
+
+# 진행 중인 기능이 맡은 파일의 변경은 아직 검증 중이다 — 그 파일을 가진 통과 기능을 다시 열지 않는다.
+# 예전 하네스가 범위를 절대 경로로 남긴 원장에서도 그래야 한다(현장 보고 J18: 반려된 기능의 남은 변경이 앞 기능을 다시 열어 교착).
+test_drift_respects_legacy_absolute_scope_of_in_flight_feature() {
+  use_ledger_mode
+  add_feature x "엑스" 'grep -q "const x" src/x.js'
+  add_feature y "와이" 'true'
+  h feature preflight >/dev/null 2>&1
+  echo 'export const x = 1;' > src/x.js
+  pass_feature x
+  assert_eq "$(status_of x)" "passing"
+  h feature start y >/dev/null
+  echo '// y 가 x 의 파일도 고친다' >> src/x.js
+  jq --arg p "$(project_root)/src/x.js" '(.features[] | select(.id == "y")).scope = [$p]' .harness/features.json > f.tmp \
+    && mv f.tmp .harness/features.json
+  h feature preflight >/dev/null 2>&1
+  assert_eq "$(status_of x)" "passing" "(진행 중인 y 가 맡은 파일이다)"
+}
+
+# 커밋 없이 운용하면 drift 로 다시 연 기능은 바뀐 파일을 범위로 받는다. 범위가 없으면 진행 중인 다른 기능이 있을 때
+# 소유권 확인에서 막혀 게이트부터 다시 확인할 수 없다.
+test_drift_recheck_gets_scope_without_commits() {
+  use_ledger_mode
+  add_feature x "엑스" 'grep -q "const x" src/x.js'
+  add_feature y "와이" 'true'
+  h feature preflight >/dev/null 2>&1
+  echo 'export const x = 1;' > src/x.js
+  pass_feature x
+  h feature start y >/dev/null
+  echo 'export const y = 1;' > src/y.js
+  h feature claim y --files src/y.js >/dev/null
+  echo '// 사람이 고친 주석' >> src/x.js
+  h feature preflight >/dev/null 2>&1
+  assert_eq "$(field_of x recheck)" "drift"
+  assert_eq "$(jq -c '.features[] | select(.id == "x") | .scope' .harness/features.json)" '["src/x.js"]'
+  assert_exit 0 h feature verify x   # y 가 진행 중이어도 범위가 있어 막히지 않는다
+}
+
+# 커밋 없이 운용할 때도, 진행 중인 기능의 범위에 기준선 대비 변경이 없으면 끊긴 흔적으로 보고 표시를 푼다.
+# 반려 사유와 시도 수는 남긴다. 사람이 반려된 기능의 남은 변경을 걷어 낸 뒤 루프가 다시 돌 수 있게(현장 보고 J18).
+test_preflight_releases_in_flight_without_changes_when_not_committing() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  add_feature y "와이" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 1 > src/x.js; h feature claim x --files src/x.js >/dev/null
+  h feature verify x >/dev/null 2>&1; h feature reject x --reason "REG src/x.js:1 — 깨짐" >/dev/null 2>&1
+  h feature start y >/dev/null; echo 2 > src/y.js; h feature claim y --files src/y.js >/dev/null
+  rm src/x.js   # 사람이 x 의 남은 변경을 걷어 냈다
+  assert_contains "$(h feature preflight 2>&1)" "진행 중으로 남은 기능을 풀었다(끊긴 실행의 흔적 · 반려 사유와 시도 수는 남는다): x"
+  assert_eq "$(field_of x implementedUnder)" "null"
+  assert_eq "$(field_of x scope)" "null"
+  assert_contains "$(field_of x lastFailure)" "REG src/x.js:1"
+  assert_eq "$(field_of x attempts)" "1"
+  assert_eq "$(jq -c '.features[] | select(.id == "y") | .scope' .harness/features.json)" '["src/y.js"]' "(변경이 남은 y 는 그대로)"
+}
+
 test_drift_reopen_clears_implementation_mark() {
   pass_b_then_start_a_on_its_file
   h feature reset a >/dev/null   # a 를 진행 중에서 뺀다 → a 의 변경은 누구도 맡지 않은 변경

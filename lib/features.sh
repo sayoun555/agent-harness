@@ -95,6 +95,22 @@ set_feature_fields() {  # set_feature_fields <id> <json-object>
     --arg id "$1" --argjson patch "$2"
 }
 
+# ── 범위(scope) 경로 ───────────────────────────────────────────────
+# 범위는 프로젝트 기준 상대 경로다. drift · 소유권 · 겹침 검사가 모두 상대 경로로 맞춰 본다.
+# 구현자는 바꾼 파일을 절대 경로로 보고하기도 한다. 그대로 남으면 비교가 어긋나, 진행 중인 기능이 맡은 파일의
+# 변경을 drift 로 보고 앞서 통과한 기능을 다시 연다(현장 보고 J18). 남길 때 상대로 바꾸고, 예전에 절대로 남은 것도 상대로 읽는다.
+readonly JQ_SCOPE='def scope_paths($root): (.scope // []) | map(if startswith($root) then .[($root | length):] else . end);'
+
+project_relative_path() {  # project_relative_path <경로> → 프로젝트 기준 상대 경로 (프로젝트 밖이면 1)
+  local path="${1#./}" root
+  [[ "$path" == /* || "$path" =~ ^[A-Za-z]:[\\/] ]] || { printf '%s\n' "$path"; return 0; }
+  [[ "$path" == "$PROJECT_ROOT/"* ]] && { printf '%s\n' "${path#"$PROJECT_ROOT"/}"; return 0; }
+  root="$(canonical_path "$PROJECT_ROOT")"
+  path="$(canonical_path "$path")"
+  [[ "$path" == "$root/"* ]] || return 1
+  printf '%s\n' "${path#"$root"/}"
+}
+
 clear_feature_field() {  # clear_feature_field <id> <field> — 있을 때만 지운다(원장을 괜히 다시 쓰지 않는다)
   jq -e --arg id "$1" --arg f "$2" '.features[] | select(.id == $id) | has($f)' "$(features_file)" >/dev/null || return 0
   json_update "$(features_file)" '(.features[] | select(.id == $id)) |= del(.[$f])' --arg id "$1" --arg f "$2"

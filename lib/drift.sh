@@ -55,9 +55,9 @@ remember_verified_files() {  # remember_verified_files <id> <경로...>
 
 # 진행 중인 기능이 맡은 파일: 한 줄에 하나. 범위 없는 진행 중 기능이 있으면 "*" 한 줄(트리 전체)
 in_flight_paths() {
-  jq -r "$JQ_IN_FLIGHT"'
+  jq -r --arg root "$PROJECT_ROOT/" "$JQ_IN_FLIGHT$JQ_SCOPE"'
     [.features[] | select(in_flight)] as $f
-    | if any($f[]; (.scope // []) | length == 0) then "*" else ($f | map(.scope[]) | unique[]) end' "$(features_file)"
+    | if any($f[]; scope_paths($root) | length == 0) then "*" else ($f | map(scope_paths($root)[]) | unique[]) end' "$(features_file)"
 }
 
 # 통과한 기능 중 파일이 검증 뒤에 바뀐 것 (진행 중인 기능이 맡은 파일은 뺀다): "ID<TAB>경로,경로"
@@ -84,13 +84,17 @@ drifted_features() {
 #   다시 연 기능은 아직 구현을 시작하지 않은 것이다 — 진행 중 표시(implementedUnder)를 지운다.
 #   코드는 이미 기록돼 있고 바뀐 것은 기록 뒤의 변경이다. 그래서 구현부터 다시 하지 않고 게이트 · 검증부터 한다(recheck).
 #   망가진 곳만 다시 확인한다 — 게이트나 검증이 실패하면 그때 반려 사유를 들고 구현한다(현장 보고 J11).
+#   커밋 없이 운용하면 바뀐 파일을 그 기능의 범위로 둔다. 범위가 없으면 진행 중인 다른 기능이 있을 때
+#   소유권 확인에서 막힌다(범위 없는 기능은 트리 전체를 자기 변경으로 본다).
 reopen_drifted_features() {  # → 다시 연 기능 "ID<TAB>경로들" 한 줄씩
-  local id files
+  local id files scoped=false
+  auto_commit_enabled || scoped=true
   while IFS=$'\t' read -r id files; do
     [[ -z "$id" ]] && continue
-    set_feature_fields "$id" "$(jq -cn --arg f "$files" \
+    set_feature_fields "$id" "$(jq -cn --arg f "$files" --argjson scoped "$scoped" \
       '{status: "pending", implementedUnder: null, recheck: "drift",
-        lastFailure: ("검증 후 변경됨: " + $f), lastFailureDetail: "", lastFailureFingerprint: ""}')"
+        lastFailure: ("검증 후 변경됨: " + $f), lastFailureDetail: "", lastFailureFingerprint: ""}
+       + (if $scoped then {scope: ($f | split(","))} else {} end)')"
     trace_add drift "$(jq -cn --arg id "$id" --arg f "$files" '{feature: $id, result: "reopened", files: $f}')"
     printf '%s\t%s\n' "$id" "$files"
   done < <(drifted_features)
