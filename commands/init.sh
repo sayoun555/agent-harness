@@ -4,7 +4,7 @@
 #
 #   harness init [--preset 이름] [--addons a,b] [--local] [--no-commit] [--no-plugin] [--no-permissions] [--no-git-hooks] [--ci] [--ci-loop] [--codex]
 #
-#   --preset     스택 하나 (android · spring · nextjs · generic). 없으면 빌드 파일로 감지한다
+#   --preset     스택 하나 (android · spring · nextjs · unreal · generic). 없으면 빌드 파일로 감지한다
 #   --addons     함께 쓰는 서비스 · 인프라 (supabase · terraform). 없으면 저장소 파일로 감지한다. 빈 값이면 쓰지 않는다
 #   --local      추적 대상 파일을 하나도 건드리지 않는다. 하네스는 이 머신의 이 클론에만 있다.
 #                무시 목록은 .git/info/exclude, 플러그인은 .claude/settings.local.json, 설계 문서는 .harness/design/
@@ -40,6 +40,7 @@ NO_COMMIT=0
 WANT_PLUGIN=1
 WANT_PERMISSIONS=1
 FORMAT="{}"
+STACK_BUILD="{}"   # 프로젝트마다 다른 빌드 · 테스트 명령(Unreal: 프로젝트 이름 · 엔진 버전 · OS)
 WANT_GIT_HOOKS=1
 WANT_CI=0
 WANT_CI_LOOP=0
@@ -82,8 +83,10 @@ plugin_settings_file() {
 
 relative_to_root() { printf '%s\n' "${1#"$PROJECT_ROOT"/}"; }
 
-# 무시할 경로: 로컬 설치는 하네스 전체, 공유 설치는 머신·실행마다 다른 것만
+# 무시할 경로: 로컬 설치는 하네스 전체, 공유 설치는 머신·실행마다 다른 것만. 프리셋의 ignorePaths(빌드 산출물 등)도 더한다 —
+#   하네스는 untracked 파일도 변경으로 보므로, 무시되지 않은 빌드 산출물은 기능의 변경으로 잡힌다(예: Unreal 의 Intermediate/).
 ignored_paths() {
+  cfg_lines '.ignorePaths'
   if [[ "$LOCAL_ONLY" -eq 1 ]]; then
     printf '%s\n' ".harness/" ".claude/settings.local.json"
     return
@@ -113,8 +116,12 @@ package_json_depends_on() {  # package_json_depends_on <패키지>
     && jq -e --arg p "$1" '((.dependencies // {}) + (.devDependencies // {})) | has($p)' "$PROJECT_ROOT/package.json" >/dev/null 2>&1
 }
 
+uproject_file() { find "$PROJECT_ROOT" -maxdepth 1 -name '*.uproject' -print 2>/dev/null | head -n 1; }
+
 detect_preset() {
-  if project_has_file AndroidManifest.xml || build_files_mention 'com\.android\.(application|library)'; then
+  if [[ -n "$(uproject_file)" ]]; then
+    echo unreal
+  elif project_has_file AndroidManifest.xml || build_files_mention 'com\.android\.(application|library)'; then
     echo android
   elif build_files_mention 'org\.springframework\.boot'; then
     echo spring
@@ -123,6 +130,35 @@ detect_preset() {
   else
     echo generic
   fi
+}
+
+# Unreal 의 빌드 · 테스트 명령은 프로젝트 이름 · 엔진 버전 · OS 마다 달라 프리셋에 둘 수 없다. .uproject 를 보고 채운다.
+#   엔진 폴더는 UE_ROOT 가 먼저, 없으면 EngineAssociation(예: 5.6)의 기본 설치 경로. 소스 빌드 엔진(GUID) · Linux 는
+#   기본 경로가 없어 UE_ROOT 가 있어야 한다. 테스트는 프로젝트 이름으로 거른 자동화 테스트이고, 실패해도 엔진이 0 으로
+#   끝날 수 있어 보고서(index.json)의 실패 수를 본다. 실제 엔진으로 아직 확인하지 않은 초안이다. → JSON (Unreal 이 아니면 {})
+detect_unreal_build() {
+  local uproject name version default platform build editor project root
+  uproject="$(uproject_file)"
+  [[ -n "$uproject" ]] || { echo '{}'; return 0; }
+  name="$(basename "$uproject" .uproject)"
+  version="$(jq -r '.EngineAssociation // empty' "$uproject" 2>/dev/null || true)"
+  project='$PWD'
+  case "$(uname -s)" in
+    Darwin) platform=Mac; default="/Users/Shared/Epic Games/UE_$version"
+            build=Engine/Build/BatchFiles/Mac/Build.sh; editor=Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor ;;
+    MINGW*|MSYS*|CYGWIN*) platform=Win64; default="C:/Program Files/Epic Games/UE_$version"; project='$(pwd -W)'
+            build=Engine/Build/BatchFiles/Build.bat; editor=Engine/Binaries/Win64/UnrealEditor-Cmd.exe ;;
+    *)      platform=Linux; default=""
+            build=Engine/Build/BatchFiles/Linux/Build.sh; editor=Engine/Binaries/Linux/UnrealEditor ;;
+  esac
+  [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]] || default=""
+  if [[ -n "$default" ]]; then root="\${UE_ROOT:-$default}"; else root='${UE_ROOT:?UE_ROOT 를 엔진 폴더로 둔다}'; fi
+  jq -cn --arg root "$root" --arg name "$name" --arg platform "$platform" --arg build "$build" --arg editor "$editor" --arg project "$project" '{
+    compileCommand: "\"\($root)/\($build)\" \($name)Editor \($platform) Development -Project=\"\($project)/\($name).uproject\" -WaitMutex",
+    testCommand: ("\"\($root)/\($editor)\" \"\($project)/\($name).uproject\" -ExecCmds=\"Automation RunTests \($name);Quit\""
+      + " -unattended -nopause -nullrhi -nosplash -nosound -stdout -testexit=\"Automation Test Queue Empty\""
+      + " -ReportExportPath=\"\($project)/Saved/Automation\" && jq -e \".failed == 0\" Saved/Automation/index.json >/dev/null")
+  }'
 }
 
 # 애드온 감지: 서비스 · 인프라의 흔적이 있으면 붙인다 (쉼표로)
@@ -177,17 +213,27 @@ write_if_absent() {  # write_if_absent <path> <content> <label>
 create_project_config() {
   local config
   config="$(jq -n --arg preset "$PRESET" --arg addons "$ADDONS" --argjson local "$LOCAL_ONLY" --argjson noCommit "$NO_COMMIT" \
-    --argjson format "$FORMAT" '{
+    --argjson format "$FORMAT" --argjson stack "$STACK_BUILD" '{
     _about: "프리셋(스택 하나)과 애드온(서비스 · 인프라) 위에 이 프로젝트만의 값을 덮어쓴다. 객체는 깊게 병합, 배열은 교체. 해석 결과: harness config",
     preset: $preset,
     addons: ($addons | split(",") | map(select(. != ""))),
     designDocsDir: "",
-    build: ($format | del(.tool)),
+    build: (($format | del(.tool)) + $stack),
     approval: {}
   }
   + (if $local == 1 then {design: {docsDir: ".harness/design"}} else {} end)
   + (if $noCommit == 1 then {loop: {autoCommit: false}} else {} end)')"
   write_if_absent "$PROJECT_CONFIG" "$config" ".harness/project.json (preset: $PRESET${ADDONS:+, addons: $ADDONS})"
+}
+
+report_stack_build() {
+  [[ "$STACK_BUILD" == "{}" ]] && return 0
+  if [[ "$(cfg '.build.compileCommand')" == "$(jq -r .compileCommand <<<"$STACK_BUILD")" ]]; then
+    info "⚠️  Unreal 빌드 · 테스트 명령을 .uproject 로 채웠다 — 초안이다(실제 엔진으로 아직 확인하지 않았다). 엔진이 기본 설치 경로가 아니면 UE_ROOT 를 둔다"
+  else
+    info "ℹ️  Unreal 프로젝트다. .harness/project.json 의 build 에 넣으면 verify 가 빌드 · 테스트를 돈다(초안):"
+    jq -r '"     \"compileCommand\": \(.compileCommand | tojson),\n     \"testCommand\": \(.testCommand | tojson)"' <<<"$STACK_BUILD" >&2
+  fi
 }
 
 # 포맷은 검증자가 보지 않는다(기준에 없다). 도구가 없으면 아무도 보지 않으니 알린다.
@@ -318,8 +364,10 @@ main() {
   [[ -f "$(preset_file_for "$PRESET")" ]] || die "$EXIT_USAGE" "프리셋이 없다: $PRESET (있는 것: $(available_presets))"
   require_known_addons
   FORMAT="$(detect_format_commands)"
+  [[ "$PRESET" == unreal ]] && STACK_BUILD="$(detect_unreal_build)"
   info "🧭 하네스 → $PROJECT_ROOT (preset: $PRESET${ADDONS:+, addons: $ADDONS})"
   create_project_config
+  report_stack_build
   report_format_tool
   create_feature_ledger
   create_shim

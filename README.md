@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 
 하는 일은 세 가지다.
 1. 하네스를 `~/.agent-harness` 에 받는다.
-2. 이 프로젝트에 끼운다. 스택(android · spring · nextjs · generic)은 빌드 파일 내용으로 자동 감지하고, 직접 고르려면 `| bash -s -- --preset spring`.
+2. 이 프로젝트에 끼운다. 스택(android · spring · nextjs · unreal · generic)은 빌드 파일 내용으로 자동 감지하고(Unreal 은 루트의 `.uproject`), 직접 고르려면 `| bash -s -- --preset spring`.
 3. Claude Code 플러그인을 **이 프로젝트에만** 켠다. 다른 프로젝트에는 스킬도 훅도 로드되지 않는다.
 
 끝나면 `.harness/`, `.claude/settings.json`, `.gitignore` 를 커밋한다. 팀원이 clone 하면 같은 설정을 받는다.
@@ -66,6 +66,8 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 **플러그인 설치 범위.** 프로젝트 설정에서 켜는 것(`enabledPlugins`)과 설치는 따로다. `project` · `local` 범위 설치는 설치할 때의 폴더에서만 실린다. 다른 폴더에만 설치돼 있으면 전용 에이전트 정의가 없어 루프가 조용히 기본 에이전트로 돌았다. 지금은 사전 점검이 `claude plugin list` 로 이 프로젝트에 닿는 설치(사용자 범위, 또는 이 폴더의 프로젝트 · 로컬 범위)를 찾고, 없으면 모델을 부르기 전에 멈추고 `claude plugin install agent-harness@agent-harness --scope project` 를 알려 준다. `claude` 가 없거나 목록을 읽지 못하면 켜짐 설정만 믿는다.
 
 **git 에 아무것도 남기지 않으려면** `| bash -s -- --local --no-commit`.
+
+**Unreal(초안).** 실제 엔진으로 아직 돌려 보지 않았다. Epic Games Launcher 로 Unreal Engine 5 를 설치하고(macOS 는 Xcode 도), 루트에 `.uproject` 가 있는 저장소에서 init 하면 `unreal` 프리셋이 붙는다. init 은 빌드(UnrealBuildTool 로 `<프로젝트>Editor` 빌드) · 테스트(에디터를 화면 없이 띄워 `<프로젝트>` 로 시작하는 자동화 테스트를 돌리고 보고서의 실패 수를 본다) 명령을 프로젝트 이름 · `EngineAssociation` 버전 · OS 에 맞춰 project.json 에 쓴다. 엔진이 기본 설치 경로가 아니면(소스 빌드 · Linux) `UE_ROOT` 를 둔다. 빌드 산출물 폴더(`Binaries/` · `Intermediate/` · `Saved/` · `DerivedDataCache/`)는 무시 목록에 넣는다 — 하네스는 untracked 파일도 변경으로 보기 때문이다. 프리셋의 `ignorePaths` 가 그 목록이다.
 
 **애드온.** 스택은 프리셋 하나지만, 함께 쓰는 서비스 · 인프라는 애드온으로 여러 개 얹는다. 저장소에 흔적이 있으면 자동으로 붙는다(`supabase/config.toml` · `@supabase/supabase-js`, `*.tf`). 직접 고르려면 `| bash -s -- --addons supabase,terraform`.
 
@@ -112,6 +114,7 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
    | `oop-code.md` | K4~K8 (코드 기준, Java·Kotlin): Tell-Don't-Ask, 원시 타입 포장, 일급 컬렉션, SOLID, 디자인 패턴은 조건이 맞을 때만. K1~K3 은 공통 Q8·Q9·Q5 로 옮겼다 | spring · android |
    | `spring-code.md` | K9 (코드 기준): 타입 있는 설정 | spring |
    | `android-code.md` | A1~A6 (코드 기준): 단방향 UI 상태, 구조화된 코루틴, 수명주기 수집, 데이터 주인은 하나, 하드웨어 콜백은 한 경계, DI 일관 | android |
+   | `unreal-code.md` | U1~U5 (코드 기준, 초안): UObject 수명은 GC 가 안다(UPROPERTY · TObjectPtr), 만들고 시작하는 자리(NewObject · BeginPlay), 프레임마다 도는 일 줄이기(Tick · DeltaTime), 조정값 · 에셋은 데이터로, 게임플레이 프레임워크의 자리 · 서버 권한 | unreal |
 
    코드 기준은 구현 프롬프트와 검증자의 판정 컨텍스트에 들어간다. 구현자가 반려될 기준을 미리 알고 시작하게 하려는 것이다.
    검증 컨텍스트에는 바뀐 파일의 게이트 경고(크기·메서드 수·하드코딩·금지 import)도 들어간다. `rules.sizePolicy: block-growth` 면 새로 만들었거나 이번에 커져서 한도를 넘은 파일이 게이트를 막는다.
@@ -134,6 +137,7 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
    | spring | S1 동시 수정 경합 · S2 멱등성 · S3 타임아웃과 재시도 · S4 트랜잭션 경계 · S5 입력 검증과 오류 응답 · S6 인증과 인가 · S7 목록 크기 · S8 남용 방지 · S9 관측 |
    | android | M1 뒤로 가기와 종료 · M2 권한 거부 · M3 프로세스 종료 뒤 복원 · M4 구성 변경 · M5 네트워크 끊김 · M6 백그라운드 전환 · M7 중복 입력 · M8 로딩·에러·빈 상태 |
    | nextjs | W1 로딩·에러·빈 상태 · W2 이중 제출 · W3 세션 만료 · W4 저장 안 한 변경 · W5 새로고침과 뒤로 가기 · W6 화면 폭 · W7 접근성 · W8 검색 노출 |
+   | unreal | G1 포커스 잃음 · 일시정지 · G2 저장 · 불러오기 · G3 프레임레이트 · G4 해상도 · 창 모드 · G5 입력 장치 · G6 로딩 · 레벨 전환 |
 
    generic 프리셋에는 항목이 없다. 프로젝트는 `design.baselineChecks` 를 project.json 에 통째로 다시 적어 더하거나 뺀다.
 4. **원장**: `harness design import` 는 검사를 통과한 설계만 원장에 넣는다. 기능마다 설계 문서와 사람이 내린 결정이 붙어서, 구현자와 검증자가 합의된 설계를 따른다.
@@ -327,7 +331,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 263개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 265개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인

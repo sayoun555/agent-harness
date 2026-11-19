@@ -1703,6 +1703,70 @@ test_loop_waits_for_usage_reset_and_stops_at_weekly_cap() {
   assert_exit 2 h loop run --weekly-cap 0
 }
 
+# make_unreal_project <이름> → 지금 폴더에 .uproject · 모듈 소스 · 자동화 테스트가 있는 Unreal 프로젝트를 만들고 init 한다
+make_unreal_project() {
+  local name="$1"
+  cd "$(mktemp -d)" || return 1
+  git init -q && git config user.email test@example.com && git config user.name test
+  printf '{"FileVersion":3,"EngineAssociation":"5.6","Modules":[{"Name":"%s","Type":"Runtime"}]}\n' "$name" > "$name.uproject"
+  mkdir -p "Source/$name/Tests"
+  printf '#include "%s.h"\nvoid Score() {}\n' "$name" > "Source/$name/$name.cpp"
+  cat > "Source/$name/Tests/ScoreTest.cpp" <<CPP
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAddsTest, "$name.Score.Adds", EAutomationTestFlags::EditorContext)
+bool FAddsTest::RunTest(const FString& Parameters) { TestEqual(TEXT("sum"), 1 + 1, 2); return true; }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FResetsTest, "$name.Score.Resets", EAutomationTestFlags::EditorContext)
+bool FResetsTest::RunTest(const FString& Parameters) { TestTrue(TEXT("zero"), true); return true; }
+CPP
+  bash "$HARNESS" init --no-git-hooks >/dev/null 2>&1
+  git add -A && git commit -qm init
+}
+
+# Unreal 프리셋(초안): .uproject 로 감지하고, 빌드 · 테스트 명령을 프로젝트 이름 · 엔진 버전 · OS 로 채우고,
+# 빌드 산출물 폴더를 무시 목록에 넣는다. 자동화 테스트 매크로로 테스트 약화를 보고, unimplemented() 를 막는다.
+test_unreal_preset_detects_project_and_guards_tests() {
+  make_unreal_project ShooterGame
+  assert_eq "$(jq -r .preset .harness/project.json)" "unreal"
+  assert_contains "$(jq -r .build.compileCommand .harness/project.json)" "ShooterGameEditor"
+  assert_contains "$(jq -r .build.compileCommand .harness/project.json)" "/ShooterGame.uproject\" -WaitMutex"
+  assert_contains "$(jq -r .build.testCommand .harness/project.json)" "Automation RunTests ShooterGame;Quit"
+  assert_contains "$(jq -r .build.testCommand .harness/project.json)" "jq -e \".failed == 0\" Saved/Automation/index.json"
+  assert_contains "$(cat .gitignore)" "Intermediate/"
+  assert_contains "$(cat .gitignore)" "DerivedDataCache/"
+  mkdir -p Intermediate/Build && echo x > Intermediate/Build/obj.o
+  assert_eq "$(git status --porcelain --untracked-files=all | grep -c Intermediate || true)" "0" "(빌드 산출물은 변경으로 잡히지 않는다)"
+
+  delete_lines 'FResetsTest' Source/ShooterGame/Tests/ScoreTest.cpp
+  assert_exit 1 h test-guard   # 자동화 테스트 하나가 사라졌다
+  git checkout -q -- Source/ShooterGame/Tests/ScoreTest.cpp
+  assert_exit 0 h test-guard
+
+  printf 'void Fire() { unimplemented(); }\n' >> Source/ShooterGame/ShooterGame.cpp
+  assert_exit 1 h check Source/ShooterGame/ShooterGame.cpp
+  git checkout -q -- Source/ShooterGame/ShooterGame.cpp
+  printf '#include "Editor.h"\n' >> Source/ShooterGame/ShooterGame.cpp
+  assert_contains "$(h check Source/ShooterGame/ShooterGame.cpp 2>&1)" "에디터 헤더를 include"
+  assert_contains "$(h review --criteria)" "U1. UObject 의 수명은 GC 가 안다"
+  cleanup_project "$PWD"
+}
+
+# 빌드 명령은 UE_ROOT 의 엔진으로 돈다 — 가짜 엔진의 Build.sh 로 게이트가 그 명령을 부르는지 본다(Windows 는 .bat 이라 뺀다)
+test_unreal_compile_gate_uses_engine_from_ue_root() {
+  [[ "$WINDOWS_SHELL" -eq 1 ]] && return 0
+  make_unreal_project Arena
+  local engine platform
+  engine="$(mktemp -d)"
+  case "$(uname -s)" in Darwin) platform=Mac ;; *) platform=Linux ;; esac
+  mkdir -p "$engine/Engine/Build/BatchFiles/$platform"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "%s/args"\n' "$engine" > "$engine/Engine/Build/BatchFiles/$platform/Build.sh"
+  chmod +x "$engine/Engine/Build/BatchFiles/$platform/Build.sh"
+  jq '.build.testCommand = ""' .harness/project.json > p && mv p .harness/project.json && git commit -qam "테스트 명령 끔"
+  h feature add --id fire --desc "발사" --acceptance true >/dev/null 2>&1
+  printf 'void Fire() {}\n' >> Source/Arena/Arena.cpp
+  assert_exit 0 env UE_ROOT="$engine" bash "$HARNESS" feature verify fire
+  assert_eq "$(paste -sd ' ' "$engine/args")" "ArenaEditor $platform Development -Project=$(project_root)/Arena.uproject -WaitMutex"
+  cleanup_project "$PWD"
+}
+
 test_loop_run_refuses_second_run_while_locked() {
   add_feature a "첫째" 'true'
   sleep 30 & local holder=$!
