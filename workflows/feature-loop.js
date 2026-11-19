@@ -371,6 +371,11 @@ const steps = []
 let stopReason = 'max-iterations'
 let stuck = null
 let usage = null
+// 바퀴 사이 사용량이 가장 많이 오른 폭(%p). 기준(usageStopPercent) 아래여도 지금 + 이 폭이 100 에 닿으면 다음 기능을 시작하지 않는다 —
+// 기능 하나가 세션의 10% 넘게 써서 기준 아래에서 시작한 기능이 도중에 계정 한도에 걸렸다(현장 보고 N). 세션이 리셋돼 내려간 바퀴는 세지 않는다.
+let lastHighest = null
+let largestStep = 0
+let projectedStop = false
 for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
   if (budget.total && budget.remaining() < BUDGET_FLOOR) { stopReason = 'budget'; break }
   // 요금제 사용량(모델 호출 없음). 읽지 못하면 멈추지 않는다. 한도에 걸려 기능 중간에 끊기기 전에 멈춘다.
@@ -379,6 +384,11 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
   if (read && read.stopRequested) { stopReason = 'stopped'; break }
   usage = read && read.result === 'ok' ? read : null
   if (usage && usage.stop) { stopReason = 'usage-limit'; break }
+  if (usage) {
+    if (lastHighest !== null && usage.highest > lastHighest) largestStep = Math.max(largestStep, usage.highest - lastHighest)
+    lastHighest = usage.highest
+    if (largestStep > 0 && usage.highest + largestStep >= 100) { stopReason = 'usage-limit'; projectedStop = true; break }
+  }
 
   // 선택 응답을 잃었거나 거부됐으면 할 일이 없는 것이 아니다 — 원장을 읽지 못한 것이다. 완료로 끝내지 않고 멈춘다.
   let outcomes
@@ -406,7 +416,9 @@ if (stuck) {
     : `${stuck.feature}: ${stuck.node} → ${stuck.result} 가 진전 없이 두 번 연속 — 루프를 멈춘다. ${stuck.reason}`)
 }
 if (stopReason === 'ledger-unreadable') log('다음 기능을 고르는 명령이 응답하지 않았다 — 완료가 아니다. 루프를 멈춘다.')
-if (stopReason === 'usage-limit') log(`요금제 사용량이 ${usage.stopPercent}% 를 넘었다(${usage.summary}) — 다음 기능을 시작하지 않는다. 한도가 풀린 뒤 다시 돌린다.`)
+if (stopReason === 'usage-limit') log(projectedStop
+  ? `요금제 사용량 ${usage.summary} — 기능 하나가 최대 ${largestStep}%p 를 써서 다음 기능이 도중에 계정 한도에 걸릴 수 있다. 시작하지 않는다.`
+  : `요금제 사용량이 ${usage.stopPercent}% 를 넘었다(${usage.summary}) — 다음 기능을 시작하지 않는다. 한도가 풀린 뒤 다시 돌린다.`)
 if (stopReason === 'max-iterations') log(`최대 ${MAX_ITERATIONS}바퀴에 도달 — 남은 기능은 다음 실행에서 이어간다.`)
 if (stopReason === 'stopped') log('사람이 멈춤을 요청했다(loop stop) — 다음 기능을 시작하지 않는다. 남은 기능은 다음 실행에서 이어간다.')
 
@@ -426,7 +438,9 @@ if (stopReason === 'all-done' && waiting.length > 0) {
 }
 // 사람이 읽는 보고서(기능별 문제와 해결 · 시간 · 이상 신호). 하네스가 trace 로 만든다 — 모델은 명령 하나만 실행한다.
 const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${stuck.reason || ''}`
-  : stopReason === 'usage-limit' ? `${usage.summary} (기준 ${usage.stopPercent}%)` : ''
+  : stopReason === 'usage-limit' ? (projectedStop
+    ? `${usage.summary} — 기능 하나가 최대 ${largestStep}%p 를 써서 다음 기능이 계정 한도(100%)를 넘을 수 있다`
+    : `${usage.summary} (기준 ${usage.stopPercent}%)`) : ''
 const stopNote = (stopWhy ? ` --reason ${shellQuote(stopWhy)}` : '') + (agentsFallback ? ` --agents-fallback ${shellQuote(agentsFallback)}` : '')
   + (preflight.effort ? ` --effort ${shellQuote(JSON.stringify(EFFORT))}` : '')
 const report = await runHarness(`trace report --stop-reason ${stopReason}${stopNote} --json`, '보고서')

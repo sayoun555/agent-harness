@@ -46,6 +46,7 @@ cmd_approve() {
   [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature approve ID"
   require_features_file; require_feature "$id"
   require_status "$id" "$STATUS_AWAITING"
+  scope_from_parked_patch "$id"   # 승인 대기의 변경은 보관본에 있다 — 그 경로가 범위다(현장 보고 N: claim 을 안내했지만 이 상태는 claim 이 안 된다)
   require_sole_owner "$id"
   # 커밋 운용에서는 승인 커밋에 남의 변경이 섞이지 않도록 깨끗한 트리가 필요하다.
   if auto_commit_enabled && has_changes_outside_ledger; then

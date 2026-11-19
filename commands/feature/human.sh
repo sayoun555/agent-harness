@@ -69,25 +69,29 @@ cmd_reset() {
 #   범위가 없으면 트리 전체가 그 기능의 변경이라, 진행 중인 다른 기능이 있으면 가를 수 없어 멈춘다.
 cmd_park() {
   local id="${1:-}"; shift || true
-  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature park ID [--dry-run]"
+  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature park ID [--dry-run | --resume]"
   require_features_file; require_feature "$id"
   jq -e --arg id "$id" "$JQ_IN_FLIGHT"' .features[] | select(.id == $id) | in_flight' "$(features_file)" >/dev/null \
     || die "$EXIT_USAGE" "$id 는 진행 중이 아니다 — 이 트리에 그 기능의 변경이 없다"
   require_sole_owner "$id"
   if has_flag --dry-run "$@"; then park_preview "$id"; return; fi
-  local status
+  # --resume: 판정을 받지 못하고 끊긴 시도(루프가 오류 · 계정 한도로 끝남)다. 다음 구현을 시작할 때 되살려 이어서 한다.
+  local status reason=parked why="사람이 이 시도의 변경을 보관했다 — 다시 구현한다" next="다음 시도는 처음부터 구현한다"
+  has_flag --resume "$@" && { reason=interrupted; why="실행이 끊겨 이 시도의 변경을 보관했다 — 다음 구현이 되살려 이어서 한다"; next="다음 구현을 시작할 때 되살린다"; }
   status="$(feature_field "$id" status)"
-  set_aside_changes "$id" "parked"
-  [[ "$status" == "$STATUS_PENDING" ]] \
-    || set_feature_fields "$id" '{"status":"pending","lastFailure":"사람이 이 시도의 변경을 보관했다 — 다시 구현한다","lastFailureDetail":""}'
-  echo "📦 park $id → $(parked_ref "$id" | sed 's/^$/(변경 없음)/') — 반려 사유 · 시도 수는 남는다. 다음 시도는 처음부터 구현한다"
+  set_aside_changes "$id" "$reason"
+  if [[ "$status" != "$STATUS_PENDING" || "$reason" == interrupted ]]; then
+    set_feature_fields "$id" "$(jq -cn --arg w "$why" '{status: "pending", lastFailure: $w, lastFailureDetail: ""}')"
+  fi
+  echo "📦 park $id → $(parked_ref "$id" | sed 's/^$/(변경 없음)/') — 반려 사유 · 시도 수는 남는다. $next"
 }
 
 # 보관하고 되돌릴 파일을 미리 본다(원장 · 트리는 그대로). 그 파일을 통과한 다른 기능도 검증했으면 알린다 —
 # 그 기능이 기록한 내용은 기준에 있어 남고, 이 시도가 더한 부분만 빠진다(현장 보고 K).
 park_preview() {  # park_preview <id>
-  local id="$1" kind label path stat added deleted owners rows=0
+  local id="$1" kind label path stat added deleted owners committed rows=0
   scope_of "$id"
+  committed="$(committed_outside_baseline)"
   echo "📦 park $id 미리 보기 — 보관하고 $(base_label) 로 되돌릴 파일"
   while IFS=$'\t' read -r kind path; do
     [[ -z "$path" ]] && continue
@@ -99,6 +103,7 @@ park_preview() {  # park_preview <id>
     case "$kind" in A) label=추가 ;; D) label=삭제 ;; *) label=수정 ;; esac   # $( ) 안의 case 는 bash 3.2 가 잘못 읽는다
     printf '  %s\t%s\t+%s -%s' "$label" "$path" "${added:-0}" "${deleted:-0}"
     [[ -n "$owners" ]] && printf '\t⚠️ 통과한 %s 도 이 파일을 검증했다 — 그 기능이 기록한 내용은 남고 이 시도가 바꾼 부분만 빠진다' "$owners"
+    grep -qxF -- "$path" <<<"$committed" && printf '\t⚠️ HEAD 와 같다 — 하네스 밖에서 커밋된 내용이다. park 는 기준선을 먼저 HEAD 로 맞춰 이 파일을 되돌리지 않는다'
     printf '\n'
   done < <(diff_with_base "--name-status --no-renames" ${SCOPE[@]+"${SCOPE[@]}"})
   [[ "$rows" -eq 0 ]] && echo "  (되돌릴 변경이 없다)"

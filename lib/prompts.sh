@@ -36,8 +36,8 @@ feature_brief_block() {  # feature_brief_block <id>
        then "\n\n[사람이 내린 결정 — 그대로 따른다]\n" + ([.decisions[] | "- \(.question) → \(.answer)"] | join("\n"))
        else "" end)
     + (if (.parked.ref // "") != "" and .status == "pending" then
-         (if $parked_for == "needs-decision"
-          then "\n\n[판단 대기 때 보관한 변경이 있다 — \(.parked.ref)] 구현을 시작할 때(feature start) 지금 트리에 되살린다. 되살리지 못했으면(맨 위 알림) 결정에 맞춰 필요한 부분을 보관본에서 가져와 다시 만든다."
+         (if $parked_for == "needs-decision" or $parked_for == "interrupted"
+          then "\n\n[\(if $parked_for == "interrupted" then "실행이 끊겨" else "판단 대기 때" end) 보관한 변경이 있다 — \(.parked.ref)] 구현을 시작할 때(feature start) 지금 트리에 되살린다. 되살리지 못했으면(맨 위 알림) 필요한 부분을 보관본에서 가져와 다시 만든다."
           else "\n\n[앞 시도의 변경은 보관돼 있다 — \(.parked.ref)] 실패 · 반려 사유를 고친 구조로 다시 만든다. 보관본은 참고만 한다(그대로 되살리지 않는다)." end)
        else "" end)
     + (if (.attempts // 0) > 0 and (.lastFailure // "") != ""
@@ -177,7 +177,9 @@ criteria_change_notice() {  # criteria_change_notice <id>
 #   루프가 다른 기능을 이 트리에서 구현하고 있을 수 있어서다. 막힘 · 사람 park 의 보관본은 되살리지 않는다(참고로만 알린다).
 #   격리(워크트리) 구현에서는 보관본이 그 워크트리에 없어 되살리지 않는다. → 프롬프트 맨 위에 붙일 한 줄 (할 일이 없으면 빈 출력)
 resume_after_decision() {  # resume_after_decision <id> <mode>
-  [[ "$(feature_field "$1" status)" == "$STATUS_PENDING" && "$(parked_reason "$1")" == needs-decision && "$2" != isolated ]] || return 0
+  local why
+  why="$(parked_reason "$1")"
+  [[ "$(feature_field "$1" status)" == "$STATUS_PENDING" && ( "$why" == needs-decision || "$why" == interrupted ) && "$2" != isolated ]] || return 0
   [[ -n "$(parked_ref "$1")" ]] || return 0
   local ref
   ref="$(parked_ref "$1")"
@@ -185,7 +187,11 @@ resume_after_decision() {  # resume_after_decision <id> <mode>
     adopt_patch_scope "$1"
     drop_parked "$1"
     trace_add resume "$(jq -cn --arg id "$1" --arg ref "$ref" '{feature: $id, result: "resumed", ref: $ref}')"
-    printf '[판단 대기 때 보관한 변경(%s)을 지금 트리에 되살렸다 — 결정에 맞춰 이어서 고친다. 결정과 맞지 않는 부분은 고치거나 빼고, 처음부터 다시 만들지 않는다]\n' "$ref"
+    if [[ "$why" == interrupted ]]; then
+      printf '[실행이 끊겨 보관한 이 기능의 앞 시도(%s)를 지금 트리에 되살렸다 — 판정을 받지 않은 작업이다. 이어서 마무리하고, 처음부터 다시 만들지 않는다]\n' "$ref"
+    else
+      printf '[판단 대기 때 보관한 변경(%s)을 지금 트리에 되살렸다 — 결정에 맞춰 이어서 고친다. 결정과 맞지 않는 부분은 고치거나 빼고, 처음부터 다시 만들지 않는다]\n' "$ref"
+    fi
   else
     trace_add resume "$(jq -cn --arg id "$1" --arg ref "$ref" --arg e "${BRING_BACK_ERROR:0:300}" '{feature: $id, result: "conflict", ref: $ref, detail: $e}')"
     printf '[판단 대기 때 보관한 변경(%s)을 지금 트리에 되살리지 못했다(충돌) — 결정에 맞춰 필요한 부분을 보관본에서 가져와 다시 만든다]\n%s\n' "$ref" "$(head -n 5 <<<"$BRING_BACK_ERROR")"

@@ -1767,6 +1767,57 @@ test_unreal_compile_gate_uses_engine_from_ue_root() {
   cleanup_project "$PWD"
 }
 
+# 커밋 없이 운용할 때 하네스 밖에서 커밋된 파일(작업 트리 = HEAD)은 이미 받아들인 변경이다. 기준선에 맞추지 않으면
+# park 가 그 커밋 내용을 옛 기준선으로 되돌린다(현장 보고 N).
+test_committed_outside_harness_is_not_parked_back() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  mkdir -p docs && echo '옛 결정' > docs/DECISIONS.md && git add -A && git commit -qm "문서"
+  h feature preflight >/dev/null 2>&1
+  echo '새 결정(ADR-061)' > docs/DECISIONS.md && git commit -qam "다른 세션의 문서 커밋"
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js
+  assert_contains "$(h feature park x --dry-run)" "docs/DECISIONS.md"
+  assert_contains "$(h feature park x --dry-run)" "⚠️ HEAD 와 같다 — 하네스 밖에서 커밋된 내용이다"
+  h feature park x >/dev/null
+  assert_eq "$(cat docs/DECISIONS.md)" "새 결정(ADR-061)" "(커밋된 내용은 되돌리지 않는다)"
+  assert_eq "$(test -e src/x.js && echo left || echo parked)" "parked"
+  assert_not_contains "$(cat .harness/parked/x.patch)" "DECISIONS"
+  echo '더 새 결정' > docs/DECISIONS.md && git commit -qam "또 커밋"
+  assert_contains "$(h feature preflight 2>&1)" "하네스 밖에서 커밋된 파일을 기준선에 맞췄다(HEAD 와 같은 내용 — 이미 받아들인 변경): docs/DECISIONS.md"
+}
+
+# 승인 대기의 변경은 보관본에 있다 — 그 경로가 범위다. 다른 기능이 진행 중이어도 승인할 수 있다(현장 보고 N:
+# 안내한 claim 은 승인 대기 상태를 받지 않아 다른 기능을 park 해야 했다)
+test_approve_takes_scope_from_parked_patch() {
+  use_ledger_mode
+  add_feature pay "결제" 'test -f src/payment.js'
+  add_feature y "와이" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start pay >/dev/null; echo 'export const pay = 1;' > src/payment.js; h feature claim pay --files src/payment.js >/dev/null
+  h feature verify pay >/dev/null 2>&1; h feature review pay --approve >/dev/null 2>&1; h feature record pay >/dev/null 2>&1
+  assert_eq "$(status_of pay)" "awaiting-approval"
+  h feature start y >/dev/null; echo 'export const y = 1;' > src/y.js; h feature claim y --files src/y.js >/dev/null
+  assert_exit 0 h feature approve pay
+  assert_eq "$(status_of pay)" "passing"
+  assert_eq "$(cat src/y.js)" "export const y = 1;" "(진행 중인 y 의 변경은 그대로)"
+}
+
+# 루프가 끝나기 전에 끊기면(오류 · 계정 한도) 진행 중이던 시도를 보관하고, 다음에 그 기능을 구현할 때 되살린다(현장 보고 N)
+test_unfinished_loop_parks_in_flight_attempt_for_resume() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js; h feature claim x --files src/x.js >/dev/null
+  local bin
+  bin="$(fake_loop_claude "You've hit your 5-hour limit" cut)"
+  assert_exit 1 env PATH="$bin:$PATH" bash "$HARNESS" loop run
+  assert_eq "$(test -e src/x.js && echo left || echo parked)" "parked"
+  assert_eq "$(jq -r '.features[0].parked.reason' .harness/features.json)" "interrupted"
+  assert_contains "$(cat .harness/runs/report.md)" "이어서 할 시도를 보관: x"
+  assert_contains "$(h feature start x)" "실행이 끊겨 보관한 이 기능의 앞 시도"
+  assert_eq "$(cat src/x.js)" "export const x = 1;"
+}
+
 test_loop_run_refuses_second_run_while_locked() {
   add_feature a "첫째" 'true'
   sleep 30 & local holder=$!

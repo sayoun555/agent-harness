@@ -166,8 +166,10 @@ last_loop_end_result() { [[ -f "$(trace_file)" ]] && grep '"event":"loop-end"' "
 
 # 요금제 사용량 한도로 멈췄다. 기준 아래로 내려올 때까지 다시 읽으며 기다린다(현장 보고 M: 세션이 따로 대기 명령을 돌렸다).
 #   리셋 시각은 문장("resets Oct 21 at 7:20pm")이라 해석하지 않고 상태에 보여 주기만 한다. → 다시 돌면 0, 끝내면 1
+#   다시 도는 조건은 "기준 아래" 가 아니라 "멈춘 뒤 세션 사용량이 내려갔다(리셋됐다)" 이다 — 루프는 기준 아래에서도 다음 기능이
+#   계정 한도를 넘을 것 같으면 멈추므로(예상 멈춤), 기준만 보면 곧바로 다시 돌다 또 멈추기를 되풀이한다.
 wait_for_usage_reset() {  # wait_for_usage_reset <weekly-cap>
-  local cap="$1" usage interval week waited
+  local cap="$1" usage interval week session stopped_at="" waited
   interval="$(cfg '.loop.usageWaitSeconds')"; [[ "$interval" =~ ^[1-9][0-9]*$ ]] || interval=600
   while true; do
     usage="$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null)"
@@ -179,7 +181,9 @@ wait_for_usage_reset() {  # wait_for_usage_reset <weekly-cap>
       trace_add loop-wait "$(jq -cn --arg s "$(jq -r .summary <<<"$usage")" --argjson c "$cap" '{result: "weekly-cap", usage: $s, cap: $c}')"
       info "⏹ loop: 주간 사용량 ${week}% 가 기준(${cap}%)에 닿아 끝낸다"; return 1
     fi
-    if ! jq -e '.stop' <<<"$usage" >/dev/null; then
+    session="$(jq -r '([.limits[] | select(.name == "Current session") | .percent] | max) // .highest' <<<"$usage")"
+    [[ -n "$stopped_at" ]] || stopped_at="$session"
+    if ! jq -e '.stop' <<<"$usage" >/dev/null && [[ "$session" -lt "$stopped_at" ]]; then
       trace_add loop-wait "$(jq -cn --arg s "$(jq -r .summary <<<"$usage")" '{result: "resumed", usage: $s}')"
       info "▶ loop: 사용량이 기준 아래로 내려왔다($(jq -r .summary <<<"$usage")) — 다시 시작한다"; return 0
     fi
@@ -212,8 +216,8 @@ run_once() {  # run_once <max> <parallel> <wait-ms>
     '{log: $log, exitCode: $code, finished: $finished}')"
   tail -n 40 "$log"
   if [[ "$(cat "$STOP_FILE" 2>/dev/null)" == now ]]; then finish_stopped_loop "$log"; return 0; fi
+  [[ "$finished" == true ]] || stop_unfinished_loop "$log" "$code"
   [[ "$code" -eq 0 ]] || die "$EXIT_GATE_FAILED" "loop: claude 가 $code 로 끝났다 — $log"
-  [[ "$finished" == true ]] || stop_unfinished_loop "$log"
 }
 
 # 터미널 · 대화 세션의 도구 시간 제한과 떼어 띄운다(현장 보고 J14). 사전 점검은 이미 했다.
@@ -300,11 +304,20 @@ cmd_status() {
 
 # 워크플로우가 끝나기 전에 끊겼다. 워크플로우가 끝에 하던 일(보고서 · 원장 커밋)을 대신 하고 실패로 끝낸다.
 #   하지 않으면 끊기기 전까지의 실패 사유 · 대조표 · 질문이 커밋되지 않은 원장에만 남는다.
-stop_unfinished_loop() {  # stop_unfinished_loop <log>
-  local log="${1#"$PROJECT_ROOT"/}"
-  bash "$HARNESS_HOME/commands/trace.sh" report --stop-reason interrupted \
-    --reason "워크플로우가 끝나기 전에 끊겼다(로그 $log)" >/dev/null 2>&1 || true
-  die "$EXIT_GATE_FAILED" "loop: 워크플로우가 끝나기 전에 끊겼다(루프 종료 기록 없음) — 로그 끝을 본다: $log. headless 대기 한도면 loop.headless.maxWaitMinutes"
+#   진행 중이던 기능은 판정을 받지 않은 채 남는다(오류 · 계정 한도 · 대기 한도). 그대로 두면 범위 없는 진행 중 기능이 다음 실행의
+#   다른 기능을 막고, 커밋 운용에서는 트리가 깨끗하지 않아 사전 점검이 멈춘다(현장 보고 N). 그 시도를 park --resume 으로 보관한다 —
+#   다음에 그 기능의 구현을 시작할 때 되살려 이어서 한다.
+stop_unfinished_loop() {  # stop_unfinished_loop <log> <claude 종료 코드>
+  local log="${1#"$PROJECT_ROOT"/}" code="${2:-0}" id parked=() kept=() why
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    if bash "$HARNESS_HOME/commands/feature.sh" park "$id" --resume >/dev/null 2>&1; then parked+=("$id"); else kept+=("$id"); fi
+  done < <(jq -r "$JQ_IN_FLIGHT"' .features[] | select(in_flight) | .id' "$(features_file)")
+  why="워크플로우가 끝나기 전에 끊겼다(claude 종료 코드 $code, 로그 $log)"
+  [[ ${#parked[@]} -gt 0 ]] && why="$why — 이어서 할 시도를 보관: ${parked[*]}"
+  [[ ${#kept[@]} -gt 0 ]] && why="$why — 보관하지 못함(범위를 가를 수 없다): ${kept[*]}"
+  bash "$HARNESS_HOME/commands/trace.sh" report --stop-reason interrupted --reason "$why" >/dev/null 2>&1 || true
+  die "$EXIT_GATE_FAILED" "loop: $why. 로그 끝을 본다. 계정 한도면 loop.usageStopPercent 를 낮추고, headless 대기 한도면 loop.headless.maxWaitMinutes"
 }
 
 cmd_schedule() {

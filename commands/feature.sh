@@ -24,7 +24,8 @@
 #   사람     ask ID --question 질문 · decide ID --answer 답
 #            reset ID                                              통과 전 기능을 대기열 처음으로 (작업 트리는 그대로)
 #            reopen ID --reason 이유                               통과한 기능을 다시 연다(바뀐 결정). 통과 기록은 history 에, 그 뒤 edit 로 요구를 고친다
-#            park ID [--dry-run]                                   진행 중인 기능의 이번 시도 변경을 보관하고 그 범위를 기준으로 되돌린다 (--dry-run: 파일별 미리 보기)
+#            park ID [--dry-run | --resume]                        진행 중인 기능의 이번 시도 변경을 보관하고 그 범위를 기준으로 되돌린다 (--dry-run: 파일별 미리 보기,
+#                                                                  --resume: 끊긴 시도 — 다음 구현을 시작할 때 되살린다)
 #                                                                  (반려 사유 · 시도 수는 남긴다 — 남은 변경이 다른 기능을 막을 때)
 #
 #   상태: pending → verified → reviewed → passing   (dependsOn 의 앞 기능이 모두 passing 이어야 고른다)

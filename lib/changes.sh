@@ -74,6 +74,27 @@ baseline_save() {  # baseline_save [paths...]
   write_baseline "$tree"
 }
 
+# 커밋 없이 운용할 때 하네스 밖에서 커밋된 파일: 작업 트리가 HEAD 와 같은데 기준선과 다르다. 하네스는 이 운용에서 커밋하지
+#   않으므로 HEAD 와 같은 내용은 사람 · 다른 세션이 이미 받아들인 것이다. 기준선을 그 경로에서 지금 내용으로 맞추지 않으면
+#   park 가 커밋된 내용을 옛 기준선으로 되돌리고, 범위 없는 기능의 변경 · 기록에 끼어든다(현장 보고 N).
+committed_outside_baseline() {  # → 그런 경로 한 줄씩
+  auto_commit_enabled && return 0
+  has_head_commit && has_baseline || return 0
+  local path
+  while IFS= read -r path; do
+    [[ -n "$path" && -z "$(git status --porcelain --untracked-files=all -- "$path" 2>/dev/null)" ]] && printf '%s\n' "$path"
+  done < <(git diff --name-only --no-renames "$(baseline_tree)" HEAD -- . "$HARNESS_PATHSPEC")
+  return 0
+}
+
+absorb_committed_into_baseline() {  # → 맞춘 경로 한 줄씩
+  local path paths=()
+  while IFS= read -r path; do [[ -n "$path" ]] && paths+=("$path"); done < <(committed_outside_baseline)
+  [[ ${#paths[@]} -eq 0 ]] && return 0
+  baseline_save "${paths[@]}"
+  printf '%s\n' "${paths[@]}"
+}
+
 # ── 기준 트리 ───────────────────────────────────────────────────────
 uses_head_as_base() { auto_commit_enabled && has_head_commit; }
 

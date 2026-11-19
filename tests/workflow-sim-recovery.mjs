@@ -17,6 +17,7 @@
 //         대조표 파일은 남아 사람이 그대로 제출할 수 있다
 // 실행 7  커밋 운용 · 통과한 기능의 파일을 사람이 고쳐 커밋했다(drift) → 다음 실행은 구현자를 띄우지 않고 게이트 · 검증 · 기록만
 // 실행 8  사람이 멈춤을 요청했다(loop stop) → 다음 기능을 시작하지 않고 stopped 로 끝난다. 요청은 한 번 읽고 지운다
+// 실행 9  사용량이 기준(90%) 아래여도 기능 하나가 쓴 만큼을 더하면 100% 를 넘는다 → 다음 기능을 시작하지 않는다
 
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -317,6 +318,44 @@ async function runStopRequested() {
   }
 }
 
+// ── 실행 9 ─────────────────────────────────────────────────────────
+async function runProjectedUsageStop() {
+  const project = makeProject(LEDGER)
+  for (const id of ['a', 'b', 'c']) addFeature(project, id, id, `test -f src/${id}.js`)
+  const percents = [10, 50, 75]   // 첫 기능이 40%p 를 썼다 → 75 + 40 ≥ 100
+  const implemented = []
+  let ticks = 0
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) {
+      const env = /loop tick/.test(prompt) ? { ...SIM_ENV, FAKE_USAGE_PERCENT: String(percents[ticks++] ?? 99) } : SIM_ENV
+      return runCommandNode(project, prompt, env)
+    }
+    const id = featureIdOf(prompt)
+    if (keys.includes('filesChanged')) {
+      followBootstrap(project, prompt)
+      implemented.push(id)
+      writeFileSync(join(project, `src/${id}.js`), `export const ${id} = 1;\n`)
+      return { needsDecision: false, question: '', summary: id, filesChanged: [`src/${id}.js`] }
+    }
+    if (keys.includes('verdictWritten')) return submitVerdict(project, id, checklistVerdict(followBootstrap(project, prompt)))
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const logs = []
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: (m) => logs.push(m), args: {}, budget: noBudget })
+    const result = await run()
+    assert.equal(result.stopReason, 'usage-limit')
+    assert.deepEqual(implemented, ['a', 'b'], '세 번째 기능은 시작하지 않는다')
+    assert.ok(logs.some((m) => m.includes('최대 40%p')), logs.join(' | '))
+    const report = readFileSync(join(project, result.report), 'utf8')
+    assert.match(report, /다음 기능이 계정 한도\(100%\)를 넘을 수 있다/)
+    console.log('✓ 실행 9: 기능 하나가 쓴 만큼을 더하면 한도를 넘으면 다음 기능을 시작하지 않는다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -326,6 +365,7 @@ try {
   await runReviewNotRecorded()
   await runRecheckAfterDrift()
   await runStopRequested()
+  await runProjectedUsageStop()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

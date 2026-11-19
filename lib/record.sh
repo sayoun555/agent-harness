@@ -49,6 +49,10 @@ require_sole_owner() {  # require_sole_owner <id>
 }
 
 sole_owner_remedy() {  # sole_owner_remedy <id> → 운용 방식에 맞는 푸는 길
+  if [[ "$(feature_field "$1" status)" == "$STATUS_AWAITING" ]]; then
+    echo "막고 있는 기능을 먼저 기록하거나 feature park 그ID 로 보관한 뒤 승인한다."
+    return
+  fi
   if auto_commit_enabled; then
     echo "한 기능씩 구현·기록한다. 막고 있는 기능이 끊긴 것이면 feature reset 그ID (커밋 운용에서는 범위를 나누지 않는다)."
   else
@@ -172,6 +176,7 @@ set_aside_changes() {
     ref="$(park_changes "$id" "wip($id): $kind — $(feature_field "$id" description)")"
     parked='{"kind":"branch"}'
   else
+    absorb_committed_into_baseline >/dev/null   # 커밋된 내용을 보관하고 되돌리지 않게
     ref="$(park_as_patch "$id" ${SCOPE[@]+"${SCOPE[@]}"})"
     parked='{"kind":"patch"}'
   fi
@@ -214,6 +219,13 @@ bring_back_changes() {
 
 # 되가져온 패치가 건드린 경로를 기능의 범위로 둔다 (원장 운용에서 기준선을 그 경로만 갱신하려고)
 SCOPE_FROM_PATCH=""
+# 보관본이 패치면 그 경로를 범위로 잡는다(커밋 없는 운용). 브랜치 보관(커밋 운용)은 범위를 쓰지 않는다.
+scope_from_parked_patch() {  # scope_from_parked_patch <id>
+  [[ "$(parked_kind "$1")" == patch && -f "$PROJECT_ROOT/$(parked_ref "$1")" ]] || return 0
+  SCOPE_FROM_PATCH="$(git apply --numstat "$PROJECT_ROOT/$(parked_ref "$1")" 2>/dev/null | cut -f3)"
+  adopt_patch_scope "$1"
+}
+
 adopt_patch_scope() {  # adopt_patch_scope <id>
   [[ -z "$SCOPE_FROM_PATCH" ]] && return 0
   set_feature_fields "$1" "$(lines_to_json <<<"$SCOPE_FROM_PATCH" | jq -c '{scope: .}')"

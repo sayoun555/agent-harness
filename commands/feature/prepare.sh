@@ -125,6 +125,9 @@ check_working_tree_ready() {
     return 0
   fi
   if has_baseline; then
+    local absorbed
+    absorbed="$(absorb_committed_into_baseline | paste -sd',' - | sed 's/,/, /g')"
+    [[ -z "$absorbed" ]] || PREFLIGHT_NOTES+=("하네스 밖에서 커밋된 파일을 기준선에 맞췄다(HEAD 와 같은 내용 — 이미 받아들인 변경): $absorbed")
     release_stale_in_flight "$(stale_in_flight_without_commits)"
     return 0
   fi

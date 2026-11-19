@@ -85,6 +85,7 @@ cmd_verify() {
   local json_mode status reason
   json_mode="$(json_mode_of "$@")"
   clear_feature_field "$id" recheck   # 게이트부터 다시 확인하는 것은 한 번 — 실패하면 반려 사유를 들고 구현한다
+  absorb_committed_into_baseline >/dev/null   # 하네스 밖에서 커밋된 파일은 이 기능의 변경이 아니다
 
   if run_gates "$id"; then
     rm -f "$(verdict_file_for "$id")"   # 앞 시도의 대조표 — 이번 검증자가 쓰지 않으면 낡은 판정이 제출된다
