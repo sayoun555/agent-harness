@@ -49,10 +49,21 @@ cmd_next() {
   [[ -n "$id" ]] && echo "$id" || true
 }
 
+# 상태별 개수와 진행 중인 기능(기록 전 — 변경이 트리에 있을 수 있다). 범위 없는 진행 중 기능은
+# 커밋 없는 운용에서 기록할 때 트리의 기록 전 변경을 모두 가져간다 — 미리 보이게 한다(현장 보고 K).
 cmd_status() {
-  local counts
+  local counts in_flight unscoped
   counts="$(jq -c '.features | group_by(.status) | map({(.[0].status): length}) | add // {}' "$(features_file)")"
-  if has_flag --json "$@"; then echo "$counts"; else jq -r 'to_entries[] | "\(.key)\t\(.value)"' <<<"$counts"; fi
+  in_flight="$(jq -c --arg root "$PROJECT_ROOT/" "$JQ_IN_FLIGHT$JQ_SCOPE"'
+    [.features[] | select(in_flight) | {id, status, scope: (scope_paths($root) | if length == 0 then null else . end)}]' "$(features_file)")"
+  if has_flag --json "$@"; then jq -cn --argjson c "$counts" --argjson f "$in_flight" '$c + {inFlight: $f}'; return; fi
+  jq -r 'to_entries[] | "\(.key)\t\(.value)"' <<<"$counts"
+  [[ "$in_flight" == "[]" ]] && return 0
+  if auto_commit_enabled; then unscoped="범위 없음 (커밋 운용 — 트리 전체)"
+  else unscoped="⚠️ 범위 없음 — 기록할 때 트리의 기록 전 변경을 모두 가져간다"; fi
+  echo "진행 중 (기록 전 — 변경이 트리에 있을 수 있다):"
+  jq -r --arg none "$unscoped" '.[] | "  \(.id)\t\(.status)\t"
+    + (if .scope == null then $none else "범위 \(.scope | length)개: \(.scope | join(", "))" end)' <<<"$in_flight"
 }
 
 # brief 는 harness prompt implement 와 같다 (예전 이름). 지시문은 lib/prompts.sh 한 곳에 있다.

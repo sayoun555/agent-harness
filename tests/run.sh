@@ -1381,6 +1381,108 @@ test_help_shows_command_usage_without_running_it() {
   assert_exit 2 h help nope
 }
 
+# 멈춤 요청(loop stop)은 루프가 바퀴마다 부르는 tick 이 한 번 읽고 지운다 — 다음 실행에 남지 않는다
+test_loop_stop_request_is_read_once_by_tick() {
+  assert_contains "$(h loop stop 2>&1)" "loop run 이 돌고 있지 않다"
+  assert_eq "$(h loop tick --json | jq -r .stopRequested)" "true"
+  assert_eq "$(h loop tick --json | jq -r .stopRequested)" "false"
+}
+
+# sleeping_claude → 모델 호출이면 끝날 때까지 잠자는 가짜 claude (loop stop --now 가 끝낸다)
+sleeping_claude() {
+  local dir
+  dir="$(mktemp -d)"
+  cat > "$dir/claude" <<'FAKE'
+#!/usr/bin/env bash
+[[ "$1 $2" == "plugin list" ]] && { echo '[{"id":"agent-harness@agent-harness","scope":"user"}]'; exit 0; }
+cat > /dev/null
+sleep 60
+FAKE
+  chmod +x "$dir/claude"
+  printf '%s\n' "$dir"
+}
+
+lock_names_claude() { [[ -n "$(sed -n 3p .harness/loop.lock 2>/dev/null)" ]]; }   # loop run 이 claude 를 띄웠다
+
+wait_until() {  # wait_until <초> <명령...> — 명령이 성공할 때까지 0.2초마다
+  local tries=$(( $1 * 5 )); shift
+  while (( tries-- > 0 )); do "$@" && return 0; sleep 0.2; done
+  return 1
+}
+
+# 돌고 있는 루프를 바로 멈춘다(현장 보고 K: 사람이 프로세스를 찾아 죽여야 했다). 진행 중인 기능은 park 하고 보고서를 남긴다.
+test_loop_stop_now_ends_running_loop_and_parks_in_flight() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  add_feature y "와이" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js; h feature claim x --files src/x.js >/dev/null
+  local bin pid code=0
+  bin="$(sleeping_claude)"
+  env PATH="$bin:$PATH" bash "$HARNESS" loop run --detach > detach.out 2>&1
+  assert_contains "$(cat detach.out)" "떼어 띄웠다"
+  wait_until 10 lock_names_claude || fail "loop run 이 claude 를 띄우지 않았다"
+  assert_contains "$(h loop status)" "▶ 돌고 있다"
+  assert_contains "$(h loop status)" "x pending 범위 1개"
+  h loop stop --now >/dev/null 2>&1
+  wait_until 15 test ! -e .harness/loop.lock || fail "loop run 이 끝나지 않았다"
+  assert_eq "$(test -e src/x.js && echo left || echo parked)" "parked"
+  assert_contains "$(cat .harness/parked/x.patch)" "+export const x = 1;"
+  assert_contains "$(jq -r 'select(.event == "loop-end") | "\(.result) \(.reason)"' .harness/trace.jsonl | tail -n 1)" "stopped 사람이 멈췄다(loop stop --now) — park: x"
+  assert_contains "$(h loop status)" "⏹ 돌고 있지 않다"
+  assert_eq "$(test -e .harness/runs/stop && echo left || echo cleared)" "cleared"
+}
+
+# 진행 중인 기능과 그 범위를 상태에 보인다. 범위 없이 진행 중이면 기록 때 트리의 기록 전 변경을 모두 가져간다(현장 보고 K).
+test_status_lists_in_flight_features() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  add_feature y "와이" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 1 > src/x.js; h feature claim x --files src/x.js >/dev/null
+  h feature start y >/dev/null
+  local out
+  out="$(h feature status)"
+  assert_contains "$out" "  x	pending	범위 1개: src/x.js"
+  assert_contains "$out" "  y	pending	⚠️ 범위 없음 — 기록할 때 트리의 기록 전 변경을 모두 가져간다"
+  assert_eq "$(h feature status --json | jq -c '[.pending, (.inFlight | map(.id))]')" '[2,["x","y"]]'
+}
+
+# park 하기 전에 무엇이 되돌려지는지 본다. 통과한 다른 기능도 그 파일을 검증했으면 알린다(현장 보고 K).
+test_park_dry_run_previews_without_changing() {
+  use_ledger_mode
+  add_feature done "통과" 'grep -q "const done" src/done.js'
+  add_feature x "엑스" 'true'
+  h feature preflight >/dev/null 2>&1
+  echo 'export const done = 1;' > src/done.js
+  pass_feature done
+  h feature start x >/dev/null
+  echo '// x 가 더함' >> src/done.js; echo 'export const x = 1;' > src/x.js
+  h feature claim x --files src/done.js,src/x.js >/dev/null
+  local out
+  out="$(h feature park x --dry-run)"
+  assert_contains "$out" "수정	src/done.js	+1 -0	⚠️ 통과한 done 도 이 파일을 검증했다"
+  assert_contains "$out" "추가	src/x.js	+1 -0"
+  assert_eq "$(test -e src/x.js && echo kept || echo removed)" "kept" "(미리 보기는 아무것도 바꾸지 않는다)"
+  assert_eq "$(field_of x implementedUnder | jq -r .mode)" "sequential"
+}
+
+# 프로젝트 기준을 번호 그대로 고친다(현장 보고 K: 언어가 바뀌어 손으로 고쳤다). 이력은 프롬프트 밖 파일에 남는다.
+test_criteria_edit_keeps_number_and_logs_history() {
+  h criteria add --title "설정은 record 로" --rule "설정은 record 로 받는다" >/dev/null
+  h criteria edit P1 --title "설정은 불변 객체로" --rule "Java 는 record, Kotlin 은 val 만 가진 data class" --reason "언어 변경" >/dev/null
+  local md=.harness/criteria/project.md
+  assert_contains "$(cat $md)" "## P1. 설정은 불변 객체로"
+  assert_contains "$(cat $md)" "- **규칙:** Java 는 record, Kotlin 은 val 만 가진 data class"
+  assert_contains "$(cat $md)" "- **이유:** 이 프로젝트에서 반려가 반복됐다." "(주지 않은 칸은 그대로)"
+  assert_contains "$(cat .harness/criteria/history.txt)" "P1	title,rule	언어 변경"
+  assert_exit 2 h criteria edit P1
+  assert_exit 2 h criteria edit P9 --rule x
+  add_feature a "에이" 'true'
+  h feature start a >/dev/null
+  assert_exit 2 h criteria edit P1 --rule y   # 진행 중인 기능이 있으면 루프 사이에 한다
+}
+
 test_loop_run_refuses_second_run_while_locked() {
   add_feature a "첫째" 'true'
   sleep 30 & local holder=$!

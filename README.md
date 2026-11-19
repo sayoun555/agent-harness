@@ -162,6 +162,9 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 
 ```bash
 .harness/bin/harness loop run --max 10        # 지금 한 번 (headless claude)
+.harness/bin/harness loop run --detach        # 터미널 · 대화 세션과 떼어 띄우고 바로 돌아온다
+.harness/bin/harness loop status              # 돌고 있는지, 기록, 최근 사건, 진행 중인 기능
+.harness/bin/harness loop stop [--now]        # 지금 기능을 마치고 멈춘다 / 바로 끝내고 진행 중인 기능을 park
 .harness/bin/harness loop schedule '0 3 * * *' # 로컬 cron 에 넣을 줄 (cron 은 직접 넣는다)
 .harness/bin/harness init --ci-loop            # GitHub: 매일·원장 변경 때 돌려 PR 로 올림
 ```
@@ -278,7 +281,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 구현한 뒤 기준이 바뀌었으면(기준 파일 내용 해시가 다르면) 검증 프롬프트와 `feature verify` 가 경고하고, 구현 뒤에 추가된 항목을 알려 준다. 빠진 항목이 있거나 위반이 하나라도 있으면 반려다. 구조 문제는 "사소한 개선" 이 아니라 기준 위반이다.
 같은 반려가 반복되면(`trace report` 의 "기능을 넘어 반복된 반려 기준" 에 나온다) `harness criteria add` 로 프로젝트 기준에 쌓는다. 이후 구현 프롬프트와 대조표에 자동으로 들어간다. 보고서의 "제안" 칸이 기준마다 검증자의 지적 원문과 `criteria add --from <ID>` 명령 초안을 낸다(모델 호출 없음). 규칙 문장은 사람이 지적을 읽고 채운다. `--from` 으로 쌓은 기준은 그 뒤 같은 반려가 다시 여러 기능에서 반복될 때만 다시 제안된다. 이미 프로젝트 기준(P)이 반복되면 새로 쌓지 말고 그 규칙을 고치라고 한다.
 
-쌓기만 하면 기준이 늘어 구현 · 검증 프롬프트가 길어지고, 구현자가 필요 없이 몸을 사린다. 그래서 보고서는 붙인 뒤 그 기준이 든 검증에서 10번 모두 "해당 없음" 이었던 프로젝트 기준을 "프로젝트 기준 정리" 에 올린다(검증 기록에 기준별 결과가 남는다). 반려가 없다는 것만으로는 올리지 않는다 — 지켜지고 있는 규칙일 수 있다. 뺄 때는 `harness criteria remove P<번호> --why 이유` 를 쓴다. 공통 · 스택 기준은 빼지 않는다. 진행 중인 기능이 있으면 거부한다 — 루프 안의 에이전트가 자기가 어긴 기준을 빼서 통과하지 못하게, 루프 사이에 사람이 뺀다. 뺀 번호와 이유는 `.harness/criteria/removed.txt` 에 남고, 그 번호는 다시 쓰지 않는다.
+쌓기만 하면 기준이 늘어 구현 · 검증 프롬프트가 길어지고, 구현자가 필요 없이 몸을 사린다. 그래서 보고서는 붙인 뒤 그 기준이 든 검증에서 10번 모두 "해당 없음" 이었던 프로젝트 기준을 "프로젝트 기준 정리" 에 올린다(검증 기록에 기준별 결과가 남는다). 반려가 없다는 것만으로는 올리지 않는다 — 지켜지고 있는 규칙일 수 있다. 뺄 때는 `harness criteria remove P<번호> --why 이유` 를 쓴다. 공통 · 스택 기준은 빼지 않는다. 진행 중인 기능이 있으면 거부한다 — 루프 안의 에이전트가 자기가 어긴 기준을 빼서 통과하지 못하게, 루프 사이에 사람이 뺀다. 뺀 번호와 이유는 `.harness/criteria/removed.txt` 에 남고, 그 번호는 다시 쓰지 않는다. 언어가 바뀌는 등 문구만 고칠 때는 번호를 그대로 둔 `harness criteria edit P<번호> --rule … --reason …` 을 쓴다(바꾼 이력은 `.harness/criteria/history.txt`, 같은 이유로 진행 중인 기능이 있으면 거부한다).
 
 ## 사람이 하는 일
 
@@ -317,7 +320,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 246개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 251개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인

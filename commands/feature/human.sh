@@ -63,16 +63,39 @@ cmd_reset() {
 #   그 기능의 범위만 기준선으로 되돌린다 — 기준선에만 있는 통과 기능의 코드는 건드리지 않는다.
 #   범위가 없으면 트리 전체가 그 기능의 변경이라, 진행 중인 다른 기능이 있으면 가를 수 없어 멈춘다.
 cmd_park() {
-  local id="${1:-}"
-  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature park ID"
+  local id="${1:-}"; shift || true
+  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature park ID [--dry-run]"
   require_features_file; require_feature "$id"
   jq -e --arg id "$id" "$JQ_IN_FLIGHT"' .features[] | select(.id == $id) | in_flight' "$(features_file)" >/dev/null \
     || die "$EXIT_USAGE" "$id 는 진행 중이 아니다 — 이 트리에 그 기능의 변경이 없다"
   require_sole_owner "$id"
+  if has_flag --dry-run "$@"; then park_preview "$id"; return; fi
   local status
   status="$(feature_field "$id" status)"
   set_aside_changes "$id" "parked"
   [[ "$status" == "$STATUS_PENDING" ]] \
     || set_feature_fields "$id" '{"status":"pending","lastFailure":"사람이 이 시도의 변경을 보관했다 — 다시 구현한다","lastFailureDetail":""}'
   echo "📦 park $id → $(parked_ref "$id" | sed 's/^$/(변경 없음)/') — 반려 사유 · 시도 수는 남는다. 다음 시도는 처음부터 구현한다"
+}
+
+# 보관하고 되돌릴 파일을 미리 본다(원장 · 트리는 그대로). 그 파일을 통과한 다른 기능도 검증했으면 알린다 —
+# 그 기능이 기록한 내용은 기준에 있어 남고, 이 시도가 더한 부분만 빠진다(현장 보고 K).
+park_preview() {  # park_preview <id>
+  local id="$1" kind label path stat added deleted owners rows=0
+  scope_of "$id"
+  echo "📦 park $id 미리 보기 — 보관하고 $(base_label) 로 되돌릴 파일"
+  while IFS=$'\t' read -r kind path; do
+    [[ -z "$path" ]] && continue
+    rows=$((rows + 1))
+    stat="$(diff_with_base "--numstat --no-renames" "$path")"   # IFS 를 바꾼 read 와 한 줄에 두면 옵션이 나뉘지 않는다
+    added="$(cut -f1 <<<"$stat")"; deleted="$(cut -f2 <<<"$stat")"
+    owners="$(jq -r --arg id "$id" --arg p "$path" \
+      '[.features[] | select(.id != $id and .status == "passing" and ((.verifiedFiles // {}) | has($p))) | .id] | join(", ")' "$(features_file)")"
+    case "$kind" in A) label=추가 ;; D) label=삭제 ;; *) label=수정 ;; esac   # $( ) 안의 case 는 bash 3.2 가 잘못 읽는다
+    printf '  %s\t%s\t+%s -%s' "$label" "$path" "${added:-0}" "${deleted:-0}"
+    [[ -n "$owners" ]] && printf '\t⚠️ 통과한 %s 도 이 파일을 검증했다 — 그 기능이 기록한 내용은 남고 이 시도가 바꾼 부분만 빠진다' "$owners"
+    printf '\n'
+  done < <(diff_with_base "--name-status --no-renames" ${SCOPE[@]+"${SCOPE[@]}"})
+  [[ "$rows" -eq 0 ]] && echo "  (되돌릴 변경이 없다)"
+  return 0
 }

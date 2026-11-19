@@ -16,6 +16,7 @@
 // 실행 6  판정 제출 명령이 실행되지 않았다(현장 보고 J: 안전 분류기) → 한 번 더 내고, 그래도면 다른 기능으로 넘어가지 않고 멈춘다.
 //         대조표 파일은 남아 사람이 그대로 제출할 수 있다
 // 실행 7  커밋 운용 · 통과한 기능의 파일을 사람이 고쳐 커밋했다(drift) → 다음 실행은 구현자를 띄우지 않고 게이트 · 검증 · 기록만
+// 실행 8  사람이 멈춤을 요청했다(loop stop) → 다음 기능을 시작하지 않고 stopped 로 끝난다. 요청은 한 번 읽고 지운다
 
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -293,6 +294,29 @@ async function runRecheckAfterDrift() {
   }
 }
 
+// ── 실행 8 ─────────────────────────────────────────────────────────
+async function runStopRequested() {
+  const project = makeProject(LEDGER)
+  addFeature(project, 'a', '에이', 'true')
+  mustRun(project, 'mkdir -p .harness/runs && echo after-current > .harness/runs/stop')
+  async function agent(prompt, opts = {}) {
+    if (!schemaKeys(opts).includes('exitCode')) throw new Error(`멈춤 요청이 있으면 구현하지 않는다: ${opts.label}`)
+    return runCommandNode(project, prompt)
+  }
+  try {
+    const logs = []
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: (m) => logs.push(m), args: {}, budget: noBudget })
+    const result = await run()
+    assert.equal(result.stopReason, 'stopped')
+    assert.deepEqual(result.pending, ['a'])
+    assert.ok(logs.some((m) => m.includes('사람이 멈춤을 요청했다')), logs.join(' | '))
+    assert.throws(() => readFileSync(join(project, '.harness/runs/stop')), '요청은 한 번 읽고 지운다')
+    console.log('✓ 실행 8: 멈춤 요청이 있으면 다음 기능을 시작하지 않는다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -301,6 +325,7 @@ try {
   await runWaiting()
   await runReviewNotRecorded()
   await runRecheckAfterDrift()
+  await runStopRequested()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

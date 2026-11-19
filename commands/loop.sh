@@ -2,12 +2,20 @@
 #
 # harness loop — 사람 없이 루프를 돌리는 트리거.
 #
-#   run [--max N] [--parallel N] [--plugin-dir 경로] [--dry-run]
+#   run [--max N] [--parallel N] [--plugin-dir 경로] [--dry-run] [--detach]
 #       headless Claude 로 feature-loop 를 실행한다.
 #       모델을 부르기 전에 사전 점검과 할 일을 먼저 본다. 실패하거나 할 일이 없으면 토큰을 쓰지 않고 끝난다.
 #       이미 실행 중이면(잠금) 두 번째는 시작하지 않는다. 출력은 .harness/runs/ 에 남는다.
 #       워크플로우가 끝날 때까지 기다린다(loop.headless.maxWaitMinutes, 0 = 끝까지). 끝나지 못하고 끊기면
 #       (루프 종료 기록이 생기지 않으면) 보고서 · 원장 커밋을 대신 하고 1 로 끝난다.
+#       --detach 면 터미널 · 세션과 떼어 띄우고 바로 돌아온다(출력은 .harness/runs/detached-*.out).
+#   status [--json]
+#       돌고 있는 루프(pid · 기록 · 멈춤 요청), 최근 기록, 진행 중인 기능.
+#   stop [--now]
+#       기본: 지금 기능을 마치고 멈춘다(다음 바퀴를 시작하지 않는다). 세션에서 돌린 루프에도 걸린다.
+#       --now: headless claude 를 바로 끝낸다. 진행 중인 기능은 park 하고(반려 사유 · 시도 수는 남는다) 보고서를 남긴다.
+#   tick --json
+#       루프가 바퀴마다 부른다: 요금제 사용량 + 멈춤 요청(읽으면 지운다).
 #   schedule [cron식]
 #       로컬 cron 에 넣을 줄을 출력한다. 시스템 cron 은 건드리지 않는다.
 #
@@ -26,20 +34,23 @@ cd "$PROJECT_ROOT"
 readonly EXIT_ALREADY_RUNNING=4
 # headless claude 가 마지막 턴 뒤 백그라운드 작업(워크플로우)을 기다리는 한도. Claude Code 가 읽는 환경 변수다.
 readonly CLAUDE_BACKGROUND_WAIT_ENV="CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
-readonly LOCK_FILE="$PROJECT_HARNESS_DIR/loop.lock"
+readonly LOCK_FILE="$PROJECT_HARNESS_DIR/loop.lock"   # 1줄: loop run 의 pid · 2줄: 기록 · 3줄: headless claude 의 pid
 readonly RUNS_DIR="$PROJECT_HARNESS_DIR/runs"
+readonly STOP_FILE="$RUNS_DIR/stop"                  # 멈춤 요청: after-current | now (runs/ 는 gitignore)
 
 # ── 잠금 ────────────────────────────────────────────────────────────
 lock_holder_alive() {
   [[ -f "$LOCK_FILE" ]] || return 1
   local pid
-  pid="$(cat "$LOCK_FILE" 2>/dev/null || true)"
+  pid="$(lock_line 1)"
   [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
 }
 
+lock_line() { sed -n "${1}p" "$LOCK_FILE" 2>/dev/null || true; }
+
 acquire_lock() {
   if lock_holder_alive; then
-    info "⏳ loop: 이미 실행 중이다 (pid $(cat "$LOCK_FILE")) — 이번 트리거는 건너뛴다"
+    info "⏳ loop: 이미 실행 중이다 (pid $(lock_line 1)) — 이번 트리거는 건너뛴다"
     exit "$EXIT_ALREADY_RUNNING"
   fi
   echo "$$" > "$LOCK_FILE"
@@ -99,7 +110,7 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
 }
 
 cmd_run() {
-  local max parallel plugin_dir="" dry_run=0
+  local max parallel plugin_dir="" dry_run=0 detach=0
   max="$(cfg '.loop.maxIterations')"
   parallel="$(cfg '.loop.parallel')"
   while [[ $# -gt 0 ]]; do
@@ -108,6 +119,7 @@ cmd_run() {
       --parallel)   parallel="${2:-}"; shift ;;
       --plugin-dir) plugin_dir="${2:-}"; shift ;;
       --dry-run)    dry_run=1 ;;
+      --detach)     detach=1 ;;
       *)            die "$EXIT_USAGE" "알 수 없는 옵션: $1" ;;
     esac
     shift
@@ -116,6 +128,7 @@ cmd_run() {
 
   require_features_file
   ready_or_exit
+  if [[ "$detach" -eq 1 && "$dry_run" -eq 0 ]]; then detach_run "$max" "$parallel" "$plugin_dir"; return 0; fi
   ensure_workflow_copy
   claude_command "$plugin_dir"
   local wait_ms
@@ -129,17 +142,102 @@ cmd_run() {
 
   acquire_lock
   mkdir -p "$RUNS_DIR"
+  rm -f "$STOP_FILE"   # 잠금을 잡은 뒤에 — 앞 실행에 남은 멈춤 요청을 이번 실행에 걸지 않는다(돌고 있는 루프의 요청은 건드리지 않는다)
   local log code=0 ends_before finished=true
   log="$RUNS_DIR/$(date -u +%Y%m%dT%H%M%SZ).log"
+  echo "${log#"$PROJECT_ROOT"/}" >> "$LOCK_FILE"
   info "▶ loop: pending $(pending_count)개, 최대 ${max}바퀴, 병렬 ${parallel} — 기록 ${log#"$PROJECT_ROOT"/}"
   ends_before="$(loop_end_count)"
-  loop_prompt "$max" "$parallel" | env "$CLAUDE_BACKGROUND_WAIT_ENV=$wait_ms" claude "${CLAUDE_ARGS[@]}" > "$log" 2>&1 || code=$?
+  # claude 의 pid 를 잠금에 적고 그 자리에서 claude 가 된다(exec) — loop stop --now 가 끝낼 대상. 전경 실행이라 Ctrl-C 는 그대로다.
+  loop_prompt "$max" "$parallel" | env "$CLAUDE_BACKGROUND_WAIT_ENV=$wait_ms" \
+    bash -c 'echo "$$" >> "$1"; shift; exec "$@"' _ "$LOCK_FILE" claude "${CLAUDE_ARGS[@]}" > "$log" 2>&1 || code=$?
   [[ "$(loop_end_count)" -gt "$ends_before" ]] || finished=false
   trace_add loop-run "$(jq -cn --arg log "${log#"$PROJECT_ROOT"/}" --argjson code "$code" --argjson finished "$finished" \
     '{log: $log, exitCode: $code, finished: $finished}')"
   tail -n 40 "$log"
+  if [[ "$(cat "$STOP_FILE" 2>/dev/null)" == now ]]; then finish_stopped_loop "$log"; return 0; fi
   [[ "$code" -eq 0 ]] || die "$EXIT_GATE_FAILED" "loop: claude 가 $code 로 끝났다 — $log"
   [[ "$finished" == true ]] || stop_unfinished_loop "$log"
+}
+
+# 터미널 · 대화 세션의 도구 시간 제한과 떼어 띄운다(현장 보고 J14). 사전 점검은 이미 했다.
+detach_run() {  # detach_run <max> <parallel> <plugin-dir>
+  local out
+  mkdir -p "$RUNS_DIR"
+  out="$RUNS_DIR/detached-$(date -u +%Y%m%dT%H%M%SZ).out"
+  nohup bash "$HARNESS_HOME/commands/loop.sh" run --max "$1" --parallel "$2" ${3:+--plugin-dir "$3"} > "$out" 2>&1 < /dev/null &
+  info "▶ loop: 떼어 띄웠다 (pid $!) — 출력 ${out#"$PROJECT_ROOT"/}. 상태: harness loop status · 멈춤: harness loop stop"
+}
+
+# loop stop --now 로 끝났다. 진행 중인 기능의 이번 시도를 park 해 트리를 비우고(반려 사유 · 시도 수는 남는다),
+# 워크플로우가 끝에 하던 보고서 · 원장 커밋을 대신 한다.
+finish_stopped_loop() {  # finish_stopped_loop <log>
+  local id parked=() kept=()
+  rm -f "$STOP_FILE"
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    if bash "$HARNESS_HOME/commands/feature.sh" park "$id" >/dev/null 2>&1; then parked+=("$id"); else kept+=("$id"); fi
+  done < <(jq -r "$JQ_IN_FLIGHT"' .features[] | select(in_flight) | .id' "$(features_file)")
+  local why="사람이 멈췄다(loop stop --now)"
+  [[ ${#parked[@]} -gt 0 ]] && why="$why — park: ${parked[*]}"
+  [[ ${#kept[@]} -gt 0 ]] && why="$why — park 하지 못함(범위를 가를 수 없다): ${kept[*]}"
+  bash "$HARNESS_HOME/commands/trace.sh" report --stop-reason stopped --reason "$why" >/dev/null 2>&1 || true
+  info "⏹ loop: $why"
+}
+
+# ── 멈춤 · 상태 ────────────────────────────────────────────────────
+# 한 프로세스와 그 자손(서브에이전트 · 빌드)을 끝낸다. pgrep 이 없으면(Windows) 그 프로세스만.
+kill_tree() {  # kill_tree <pid>
+  local child
+  if command -v pgrep >/dev/null 2>&1; then
+    for child in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$child"; done
+  fi
+  kill -TERM "$1" 2>/dev/null || true
+}
+
+cmd_stop() {
+  local claude_pid
+  mkdir -p "$RUNS_DIR"
+  if [[ "${1:-}" != "--now" ]]; then
+    echo after-current > "$STOP_FILE"
+    if lock_holder_alive; then info "⏸ loop: 지금 기능을 마치면 멈춘다 (pid $(lock_line 1))"
+    else info "⏸ loop: loop run 이 돌고 있지 않다 — 세션에서 돌고 있는 루프면 다음 기능을 시작하기 전에 멈춘다"; fi
+    return 0
+  fi
+  lock_holder_alive || { echo after-current > "$STOP_FILE"; info "⏸ loop: loop run 이 돌고 있지 않다(끝낼 headless claude 가 없다) — 세션의 루프는 다음 기능 전에 멈춘다"; return 0; }
+  claude_pid="$(lock_line 3)"
+  echo now > "$STOP_FILE"
+  [[ -n "$claude_pid" ]] && kill_tree "$claude_pid"
+  info "⏹ loop: headless claude(pid ${claude_pid:-?})를 끝냈다 — loop run 이 진행 중인 기능을 park 하고 보고서를 남긴다"
+}
+
+cmd_tick() {
+  local usage stop=false
+  usage="$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null)"
+  jq -e 'type == "object"' <<<"$usage" >/dev/null 2>&1 || usage='{"result":"unavailable"}'
+  [[ -f "$STOP_FILE" ]] && { stop=true; rm -f "$STOP_FILE"; }   # 읽으면 지운다 — 다음 실행에 남지 않게
+  jq -c --argjson s "$stop" '. + {stopRequested: $s}' <<<"$usage"
+}
+
+cmd_status() {
+  local running=false log claude events in_flight
+  lock_holder_alive && running=true
+  log="$(lock_line 2)"; claude="$(lock_line 3)"
+  [[ "$running" == true ]] || { log="$(ls -t "$RUNS_DIR"/*.log 2>/dev/null | head -n 1)"; log="${log#"$PROJECT_ROOT"/}"; claude=""; }
+  events="$( [[ -f "$(trace_file)" ]] && tail -n 5 "$(trace_file)" | jq -sc 'map({ts, event, feature, result})' || echo '[]')"
+  in_flight="$(bash "$HARNESS_HOME/commands/feature.sh" status --json 2>/dev/null | jq -c '.inFlight // []' || echo '[]')"
+  if [[ "${1:-}" == "--json" ]]; then
+    jq -cn --argjson r "$running" --arg pid "$( [[ "$running" == true ]] && lock_line 1)" --arg log "$log" --arg c "$claude" \
+      --arg stop "$(cat "$STOP_FILE" 2>/dev/null)" --argjson e "$events" --argjson f "$in_flight" \
+      '{running: $r, pid: $pid, log: $log, claudePid: $c, stopRequested: $stop, recent: $e, inFlight: $f}'
+    return 0
+  fi
+  if [[ "$running" == true ]]; then echo "▶ 돌고 있다 — pid $(lock_line 1)${claude:+ · claude $claude} · 기록 $log"
+  else echo "⏹ 돌고 있지 않다${log:+ — 마지막 기록 $log}"; fi
+  [[ -f "$STOP_FILE" ]] && echo "멈춤 요청: $(cat "$STOP_FILE")"
+  echo "최근:"; jq -r '.[] | "  \(.ts) \(.event) \(.feature // "") \(.result // "")"' <<<"$events"
+  [[ "$in_flight" == "[]" ]] || { echo "진행 중:"; jq -r '.[] | "  \(.id) \(.status) " + (if .scope == null then "범위 없음" else "범위 \(.scope | length)개" end)' <<<"$in_flight"; }
+  return 0
 }
 
 # 워크플로우가 끝나기 전에 끊겼다. 워크플로우가 끝에 하던 일(보고서 · 원장 커밋)을 대신 하고 실패로 끝낸다.
@@ -162,6 +260,9 @@ EOF
 source "$HARNESS_HOME/lib/trace.sh"
 case "${1:-}" in
   run)      shift; cmd_run "$@" ;;
+  status)   shift; cmd_status "$@" ;;
+  stop)     shift; cmd_stop "$@" ;;
+  tick)     shift; cmd_tick "$@" ;;
   schedule) shift; cmd_schedule "$@" ;;
-  *)        die "$EXIT_USAGE" "사용: harness loop <run|schedule>" ;;
+  *)        die "$EXIT_USAGE" "사용: harness loop <run|status|stop|tick|schedule>" ;;
 esac

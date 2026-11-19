@@ -374,7 +374,9 @@ let usage = null
 for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
   if (budget.total && budget.remaining() < BUDGET_FLOOR) { stopReason = 'budget'; break }
   // 요금제 사용량(모델 호출 없음). 읽지 못하면 멈추지 않는다. 한도에 걸려 기능 중간에 끊기기 전에 멈춘다.
-  const read = await runHarness('usage --json', `사용량#${iteration}`)
+  // 사람이 멈춤을 요청했으면(loop stop) 다음 기능을 시작하지 않는다. 사용량과 같은 명령으로 묻는다(바퀴마다 한 번).
+  const read = await runHarness('loop tick --json', `사용량#${iteration}`)
+  if (read && read.stopRequested) { stopReason = 'stopped'; break }
   usage = read && read.result === 'ok' ? read : null
   if (usage && usage.stop) { stopReason = 'usage-limit'; break }
 
@@ -406,6 +408,7 @@ if (stuck) {
 if (stopReason === 'ledger-unreadable') log('다음 기능을 고르는 명령이 응답하지 않았다 — 완료가 아니다. 루프를 멈춘다.')
 if (stopReason === 'usage-limit') log(`요금제 사용량이 ${usage.stopPercent}% 를 넘었다(${usage.summary}) — 다음 기능을 시작하지 않는다. 한도가 풀린 뒤 다시 돌린다.`)
 if (stopReason === 'max-iterations') log(`최대 ${MAX_ITERATIONS}바퀴에 도달 — 남은 기능은 다음 실행에서 이어간다.`)
+if (stopReason === 'stopped') log('사람이 멈춤을 요청했다(loop stop) — 다음 기능을 시작하지 않는다. 남은 기능은 다음 실행에서 이어간다.')
 
 currentPhase = 'Audit'
 phase('Audit')

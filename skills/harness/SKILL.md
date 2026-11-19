@@ -176,7 +176,10 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 ```bash
 .harness/bin/harness feature list
 .harness/bin/harness feature status
+.harness/bin/harness loop status      # loop run 으로 돌고 있는 루프
 ```
+`feature status` 는 진행 중인 기능(기록 전 — 변경이 트리에 있다)과 그 범위도 보여 준다. "범위 없음" 경고가 있으면 그 기능이 기록할 때 트리의 기록 전 변경을 모두 가져간다고 알린다.
+사용자가 루프를 멈추라고 하면 `loop stop`(지금 기능을 마치고) 이 기본이다. "당장" 이면 `loop stop --now` — 진행 중인 기능은 park 된다. 프로세스를 직접 찾아 죽이지 않는다.
 막힌 기능은 `lastFailure` 와 `lastFailureDetail` 을 함께 보여 준다: `.harness/bin/harness feature list --json`
 
 ## 4. 판단 요청에 답하기 ("캐싱은 Redis로 해")
