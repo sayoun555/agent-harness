@@ -1630,6 +1630,79 @@ test_harness_rm_moves_files_aside_and_refuses_unsafe_paths() {
   assert_contains "$(h prompt implement a)" "\`rm\` 대신 \`.harness/bin/harness rm 경로\` 를 쓴다"
 }
 
+# 빼는 글롭(!): nextjs 의 *.env* 가 예시 파일(.env.local.example)까지 승인 대상으로 잡았다(현장 보고 M)
+test_exclusion_globs_keep_example_env_files_out_of_risk() {
+  jq '.preset = "nextjs" | del(.approval)' .harness/project.json > p && mv p .harness/project.json && git commit -qam nextjs
+  echo 'API=1' > .env.local; echo '# API=http://localhost:8080' > .env.local.example
+  assert_eq "$(h risk --json | jq -c .riskyFiles)" '[".env.local"]'
+}
+
+# 판단 대기로 보낼 때 하네스가 이미 변경을 치웠다는 것을 질문에 붙인다 — 구현자는 모르고 "지운 뒤 reset" 을 권했다(현장 보고 M).
+# 확인용 파일은 저장소 밖에 둔다는 규칙도 구현 지시문에 있다.
+test_ask_tells_where_changes_were_parked_and_prompt_forbids_probe_files() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 1 > src/x.js; h feature claim x --files src/x.js >/dev/null
+  h feature ask x --question "probe 파일을 지울까?" >/dev/null 2>&1
+  assert_contains "$(field_of x question)" "probe 파일을 지울까?"
+  assert_contains "$(field_of x question)" "(하네스: 이 시도의 변경은 .harness/parked/x.patch 에 보관됐고 트리 · 범위는 비었다."
+  assert_contains "$(h prompt implement x)" "저장소 밖 임시 폴더(\`\$TMPDIR\` 등)에 둔다"
+}
+
+# 검증자의 후속 과제(followUps)는 판정에 들어가지 않고 보고서의 "후속 과제" 에 모인다(현장 보고 M: 요약 글에 묻혔다)
+test_review_follow_ups_are_collected_in_report() {
+  add_feature sub "빼기" 'true'
+  h feature verify sub >/dev/null 2>&1
+  h feature review sub --verdict-json "$(full_checklist sub | jq -c '. + {followUps: [{area: "설계 · CI", note: "문서만 바뀐 커밋은 서버 테스트를 건너뛴다"}]}')" >/dev/null
+  assert_eq "$(status_of sub)" "reviewed" "(판정에는 들어가지 않는다)"
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "## 후속 과제 — 검증자가 남긴 것"
+  assert_contains "$(cat .harness/runs/report.md)" "sub [설계 · CI]: 문서만 바뀐 커밋은 서버 테스트를 건너뛴다"
+}
+
+# usage_loop_claude → 모델 호출마다 results 의 다음 줄을 loop-end 결과로 남기고, /usage 에는 usage 의 다음 줄(세션 %, 주간 %)로 답하는 가짜
+usage_loop_claude() {
+  local dir
+  dir="$(mktemp -d)"
+  cat > "$dir/claude" <<FAKE
+#!/usr/bin/env bash
+[[ "\$1 \$2" == "plugin list" ]] && { echo '[{"id":"agent-harness@agent-harness","scope":"user"}]'; exit 0; }
+pop() { local first; first="\$(head -n 1 "$dir/\$1")"; tail -n +2 "$dir/\$1" > "$dir/\$1.tmp"; mv "$dir/\$1.tmp" "$dir/\$1"; printf '%s' "\$first"; }
+if [[ "\$1 \$2" == "-p /usage" ]]; then
+  read -r session week <<<"\$(pop usage)"
+  printf '{"result":"Current session: %s%% used · resets 7pm\\\\nCurrent week (all models): %s%% used · resets Mon"}\\n' "\$session" "\$week"
+  exit 0
+fi
+cat > /dev/null
+echo run >> "$dir/runs"
+printf '{"ts":"2026-01-01T00:00:00Z","event":"loop-end","result":"%s"}\\n' "\$(pop results)" >> .harness/trace.jsonl
+FAKE
+  chmod +x "$dir/claude"
+  printf '%s\n' "$dir"
+}
+
+# 사용량 한도로 멈추면 기준 아래로 내려올 때까지 기다렸다가 다시 돈다. 주간 상한에 닿으면 끝낸다(현장 보고 M)
+test_loop_waits_for_usage_reset_and_stops_at_weekly_cap() {
+  add_feature a "에이" 'true'
+  jq '.loop.usageWaitSeconds = 1' .harness/project.json > p && mv p .harness/project.json && git commit -qam "대기 1초"
+  local bin
+  bin="$(usage_loop_claude)"
+  printf 'usage-limit\nall-done\n' > "$bin/results"
+  printf '95 20\n10 20\n' > "$bin/usage"   # 끝난 직후 95%(기다림) → 10%(다시 시작)
+  assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run --wait-for-reset
+  assert_eq "$(wc -l < "$bin/runs" | tr -d ' ')" "2" "(사용량이 내려온 뒤 한 번 더 돌았다)"
+  assert_eq "$(jq -r 'select(.event == "loop-wait") | .result' .harness/trace.jsonl)" "resumed"
+
+  bin="$(usage_loop_claude)"
+  printf 'usage-limit\n' > "$bin/results"
+  printf '95 85\n' > "$bin/usage"
+  assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run --wait-for-reset --weekly-cap 80
+  assert_eq "$(wc -l < "$bin/runs" | tr -d ' ')" "1" "(주간 85% ≥ 80% — 기다리지 않고 끝낸다)"
+  assert_contains "$(jq -r 'select(.event == "loop-wait") | .result' .harness/trace.jsonl | tail -n 1)" "weekly-cap"
+  assert_exit 2 h loop run --weekly-cap 0
+}
+
 test_loop_run_refuses_second_run_while_locked() {
   add_feature a "첫째" 'true'
   sleep 30 & local holder=$!

@@ -155,8 +155,11 @@ review_by_checklist() {  # review_by_checklist <id> <json-mode> <대조표>
   local id="$1" json_mode="$2" verdict="$3"
   set_feature_criteria_scope "$id"   # 검증 프롬프트의 대조표 항목과 같은 범위 (lib/workspaces.sh)
   evaluate_verdict "$verdict"
-  valid_verdict_shape "$verdict" && REVIEW_CHECKS="$(jq -c '.checks | {kept: [.[] | select(.result == "kept") | .id],
-    violated: [.[] | select(.result == "violated") | .id], na: [.[] | select(.result == "na") | .id]}' <<<"$verdict")"
+  # 후속 과제(followUps)는 판정에 들어가지 않는다. 기록에 남겨 보고서의 "후속 과제" 에 모은다 — 요약 글에 묻히지 않게(현장 보고 M)
+  valid_verdict_shape "$verdict" && REVIEW_CHECKS="$(jq -c '(.checks | {kept: [.[] | select(.result == "kept") | .id],
+    violated: [.[] | select(.result == "violated") | .id], na: [.[] | select(.result == "na") | .id]})
+    + ([(.followUps // [])[]? | objects | select((.note // "") != "") | {area: (.area // ""), note}]
+       | if length == 0 then {} else {followUps: .} end)' <<<"$verdict")"
   set_feature_fields "$id" "$(jq -cn --arg v "$verdict" '{lastReview: (try ($v | fromjson) catch $v)}')"
   if [[ "$VERDICT_DECISION" == approve ]]; then approve_review "$id" "$json_mode" "$VERDICT_REASON"
   else reject_review "$id" "$json_mode" "$VERDICT_REASON"; fi

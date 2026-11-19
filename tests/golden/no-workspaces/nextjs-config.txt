@@ -162,7 +162,10 @@
       "*payment*",
       "*middleware.ts",
       "*proxy.ts",
-      "*.env*"
+      "*.env*",
+      "!*.example",
+      "!*.sample",
+      "!*.template"
     ]
   },
   "app": {

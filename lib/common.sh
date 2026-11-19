@@ -156,13 +156,16 @@ project_path() { printf '%s/%s\n' "$PROJECT_ROOT" "$1"; }
 
 # ── 경로 매칭 ───────────────────────────────────────────────────────
 # path_matches_any <path> <glob...> — [[ == ]] 의 * 는 / 도 매칭한다.
+# ! 로 시작하는 글롭은 빼는 글롭이다(gitignore 처럼). 어디에 있든 맞으면 그 경로는 맞지 않은 것으로 본다 —
+#   예: "*.env*" 와 "!*.example" 이면 .env.local 은 맞고 .env.local.example 은 맞지 않는다(현장 보고 M).
 path_matches_any() {
-  local path="$1" glob; shift
+  local path="$1" glob hit=1; shift
   for glob in "$@"; do
     # shellcheck disable=SC2053  # glob 매칭이 의도다
-    [[ "$path" == $glob ]] && return 0
+    if [[ "$glob" == '!'* ]]; then [[ "$path" == ${glob#!} ]] && return 1
+    elif [[ "$path" == $glob ]]; then hit=0; fi
   done
-  return 1
+  return "$hit"
 }
 
 # ── 운용 방식 ───────────────────────────────────────────────────────

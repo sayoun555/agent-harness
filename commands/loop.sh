@@ -2,13 +2,15 @@
 #
 # harness loop — 사람 없이 루프를 돌리는 트리거.
 #
-#   run [--max N] [--parallel N] [--plugin-dir 경로] [--dry-run] [--detach]
+#   run [--max N] [--parallel N] [--plugin-dir 경로] [--dry-run] [--detach] [--wait-for-reset [--weekly-cap N]]
 #       headless Claude 로 feature-loop 를 실행한다.
 #       모델을 부르기 전에 사전 점검과 할 일을 먼저 본다. 실패하거나 할 일이 없으면 토큰을 쓰지 않고 끝난다.
 #       이미 실행 중이면(잠금) 두 번째는 시작하지 않는다. 출력은 .harness/runs/ 에 남는다.
 #       워크플로우가 끝날 때까지 기다린다(loop.headless.maxWaitMinutes, 0 = 끝까지). 끝나지 못하고 끊기면
 #       (루프 종료 기록이 생기지 않으면) 보고서 · 원장 커밋을 대신 하고 1 로 끝난다.
 #       --detach 면 터미널 · 세션과 떼어 띄우고 바로 돌아온다(출력은 .harness/runs/detached-*.out).
+#       --wait-for-reset 이면 요금제 사용량 한도로 멈췄을 때 기준 아래로 내려올 때까지 기다렸다가 다시 돈다
+#       (loop.usageWaitSeconds 마다 다시 읽는다, 기본 600). --weekly-cap N 이면 주간 사용량이 N% 에 닿을 때 끝낸다.
 #   status [--json]
 #       돌고 있는 루프(pid · 기록 · 멈춤 요청), 최근 기록, 진행 중인 기능.
 #   stop [--now]
@@ -34,7 +36,7 @@ cd "$PROJECT_ROOT"
 readonly EXIT_ALREADY_RUNNING=4
 # headless claude 가 마지막 턴 뒤 백그라운드 작업(워크플로우)을 기다리는 한도. Claude Code 가 읽는 환경 변수다.
 readonly CLAUDE_BACKGROUND_WAIT_ENV="CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
-readonly LOCK_FILE="$PROJECT_HARNESS_DIR/loop.lock"   # 1줄: loop run 의 pid · 2줄: 기록 · 3줄: headless claude 의 pid
+readonly LOCK_FILE="$PROJECT_HARNESS_DIR/loop.lock"   # 1줄: loop run 의 pid · 2줄: 기록 · 3줄: headless claude 의 pid · 4줄: 대기 중이면 그 사정
 readonly RUNS_DIR="$PROJECT_HARNESS_DIR/runs"
 readonly STOP_FILE="$RUNS_DIR/stop"                  # 멈춤 요청: after-current | now (runs/ 는 gitignore)
 
@@ -110,7 +112,7 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
 }
 
 cmd_run() {
-  local max parallel plugin_dir="" dry_run=0 detach=0
+  local max parallel plugin_dir="" dry_run=0 detach=0 wait_reset=0 weekly_cap=""
   max="$(cfg '.loop.maxIterations')"
   parallel="$(cfg '.loop.parallel')"
   while [[ $# -gt 0 ]]; do
@@ -120,15 +122,24 @@ cmd_run() {
       --plugin-dir) plugin_dir="${2:-}"; shift ;;
       --dry-run)    dry_run=1 ;;
       --detach)     detach=1 ;;
+      --wait-for-reset) wait_reset=1 ;;
+      --weekly-cap) weekly_cap="${2:-}"; shift ;;
       *)            die "$EXIT_USAGE" "알 수 없는 옵션: $1" ;;
     esac
     shift
   done
   [[ "$max" =~ ^[1-9][0-9]*$ && "$parallel" =~ ^[1-9][0-9]*$ ]] || die "$EXIT_USAGE" "--max 와 --parallel 은 1 이상의 정수"
+  [[ -z "$weekly_cap" || ( "$weekly_cap" =~ ^[1-9][0-9]*$ && "$weekly_cap" -le 100 ) ]] || die "$EXIT_USAGE" "--weekly-cap 은 1~100 의 정수(%)"
 
   require_features_file
   ready_or_exit
-  if [[ "$detach" -eq 1 && "$dry_run" -eq 0 ]]; then detach_run "$max" "$parallel" "$plugin_dir"; return 0; fi
+  if [[ "$detach" -eq 1 && "$dry_run" -eq 0 ]]; then
+    local passed=()
+    [[ "$wait_reset" -eq 1 ]] && passed+=(--wait-for-reset)
+    [[ -n "$weekly_cap" ]] && passed+=(--weekly-cap "$weekly_cap")
+    detach_run "$max" "$parallel" "$plugin_dir" ${passed[@]+"${passed[@]}"}
+    return 0
+  fi
   ensure_workflow_copy
   claude_command "$plugin_dir"
   local wait_ms
@@ -143,8 +154,53 @@ cmd_run() {
   acquire_lock
   mkdir -p "$RUNS_DIR"
   rm -f "$STOP_FILE"   # 잠금을 잡은 뒤에 — 앞 실행에 남은 멈춤 요청을 이번 실행에 걸지 않는다(돌고 있는 루프의 요청은 건드리지 않는다)
+  while true; do
+    run_once "$max" "$parallel" "$wait_ms"
+    [[ "$wait_reset" -eq 1 && "$(last_loop_end_result)" == usage-limit ]] || return 0
+    wait_for_usage_reset "$weekly_cap" || return 0
+    ready_or_exit   # 기다리는 동안 사람이 원장을 바꿨을 수 있다 — 사전 점검부터 다시
+  done
+}
+
+last_loop_end_result() { [[ -f "$(trace_file)" ]] && grep '"event":"loop-end"' "$(trace_file)" | tail -n 1 | jq -r '.result // empty' || true; }
+
+# 요금제 사용량 한도로 멈췄다. 기준 아래로 내려올 때까지 다시 읽으며 기다린다(현장 보고 M: 세션이 따로 대기 명령을 돌렸다).
+#   리셋 시각은 문장("resets Oct 21 at 7:20pm")이라 해석하지 않고 상태에 보여 주기만 한다. → 다시 돌면 0, 끝내면 1
+wait_for_usage_reset() {  # wait_for_usage_reset <weekly-cap>
+  local cap="$1" usage interval week waited
+  interval="$(cfg '.loop.usageWaitSeconds')"; [[ "$interval" =~ ^[1-9][0-9]*$ ]] || interval=600
+  while true; do
+    usage="$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null)"
+    if ! jq -e '.result == "ok"' <<<"$usage" >/dev/null 2>&1; then
+      info "⏹ loop: 사용량을 읽지 못해 기다리지 않고 끝낸다"; return 1
+    fi
+    week="$(jq -r '[.limits[] | select(.name | startswith("Current week")) | .percent] | max // 0' <<<"$usage")"
+    if [[ -n "$cap" && "$week" -ge "$cap" ]]; then
+      trace_add loop-wait "$(jq -cn --arg s "$(jq -r .summary <<<"$usage")" --argjson c "$cap" '{result: "weekly-cap", usage: $s, cap: $c}')"
+      info "⏹ loop: 주간 사용량 ${week}% 가 기준(${cap}%)에 닿아 끝낸다"; return 1
+    fi
+    if ! jq -e '.stop' <<<"$usage" >/dev/null; then
+      trace_add loop-wait "$(jq -cn --arg s "$(jq -r .summary <<<"$usage")" '{result: "resumed", usage: $s}')"
+      info "▶ loop: 사용량이 기준 아래로 내려왔다($(jq -r .summary <<<"$usage")) — 다시 시작한다"; return 0
+    fi
+    write_lock "" "" "사용량 대기 — $(jq -r '.summary + " · 리셋 " + ([.limits[] | select(.percent >= $s.stopPercent) | .resets // "?"] | join(" · "))' --argjson s "$usage" <<<"$usage")"
+    waited=0
+    while (( waited < interval )); do
+      [[ -f "$STOP_FILE" ]] && { rm -f "$STOP_FILE"; info "⏹ loop: 기다리는 중에 멈춤 요청을 받았다"; return 1; }
+      sleep 5; waited=$((waited + 5))
+    done
+  done
+}
+
+write_lock() {  # write_lock <기록> <claude pid> <사정> — 1줄은 늘 이 loop run 의 pid
+  printf '%s\n%s\n%s\n%s\n' "$$" "$1" "$2" "$3" > "$LOCK_FILE"
+}
+
+run_once() {  # run_once <max> <parallel> <wait-ms>
+  local max="$1" parallel="$2" wait_ms="$3"
   local log code=0 ends_before finished=true
   log="$RUNS_DIR/$(date -u +%Y%m%dT%H%M%SZ).log"
+  echo "$$" > "$LOCK_FILE"
   echo "${log#"$PROJECT_ROOT"/}" >> "$LOCK_FILE"
   info "▶ loop: pending $(pending_count)개, 최대 ${max}바퀴, 병렬 ${parallel} — 기록 ${log#"$PROJECT_ROOT"/}"
   ends_before="$(loop_end_count)"
@@ -161,11 +217,11 @@ cmd_run() {
 }
 
 # 터미널 · 대화 세션의 도구 시간 제한과 떼어 띄운다(현장 보고 J14). 사전 점검은 이미 했다.
-detach_run() {  # detach_run <max> <parallel> <plugin-dir>
-  local out
+detach_run() {  # detach_run <max> <parallel> <plugin-dir> [run 옵션...]
+  local out max="$1" parallel="$2" plugin_dir="$3"; shift 3
   mkdir -p "$RUNS_DIR"
   out="$RUNS_DIR/detached-$(date -u +%Y%m%dT%H%M%SZ).out"
-  nohup bash "$HARNESS_HOME/commands/loop.sh" run --max "$1" --parallel "$2" ${3:+--plugin-dir "$3"} > "$out" 2>&1 < /dev/null &
+  nohup bash "$HARNESS_HOME/commands/loop.sh" run --max "$max" --parallel "$parallel" ${plugin_dir:+--plugin-dir "$plugin_dir"} "$@" > "$out" 2>&1 < /dev/null &
   info "▶ loop: 떼어 띄웠다 (pid $!) — 출력 ${out#"$PROJECT_ROOT"/}. 상태: harness loop status · 멈춤: harness loop stop"
 }
 
@@ -229,11 +285,13 @@ cmd_status() {
   if [[ "${1:-}" == "--json" ]]; then
     jq -cn --argjson r "$running" --arg pid "$( [[ "$running" == true ]] && lock_line 1)" --arg log "$log" --arg c "$claude" \
       --arg stop "$(cat "$STOP_FILE" 2>/dev/null)" --argjson e "$events" --argjson f "$in_flight" \
-      '{running: $r, pid: $pid, log: $log, claudePid: $c, stopRequested: $stop, recent: $e, inFlight: $f}'
+      --arg waiting "$( [[ "$running" == true ]] && lock_line 4)" \
+      '{running: $r, pid: $pid, log: $log, claudePid: $c, waiting: $waiting, stopRequested: $stop, recent: $e, inFlight: $f}'
     return 0
   fi
   if [[ "$running" == true ]]; then echo "▶ 돌고 있다 — pid $(lock_line 1)${claude:+ · claude $claude} · 기록 $log"
   else echo "⏹ 돌고 있지 않다${log:+ — 마지막 기록 $log}"; fi
+  [[ "$running" == true && -n "$(lock_line 4)" ]] && echo "대기: $(lock_line 4)"
   [[ -f "$STOP_FILE" ]] && echo "멈춤 요청: $(cat "$STOP_FILE")"
   echo "최근:"; jq -r '.[] | "  \(.ts) \(.event) \(.feature // "") \(.result // "")"' <<<"$events"
   [[ "$in_flight" == "[]" ]] || { echo "진행 중:"; jq -r '.[] | "  \(.id) \(.status) " + (if .scope == null then "범위 없음" else "범위 \(.scope | length)개" end)' <<<"$in_flight"; }

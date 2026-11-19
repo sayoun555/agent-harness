@@ -64,8 +64,11 @@ violated 의 note 에 적는 고칠 방법도 기준을 지켜야 한다. 구현
 {"checks": [{"id": "Q2", "result": "violated", "where": "src/session/Connection.kt:40",
              "note": "연결 상태를 isConnecting·isConnected·isRetrying 플래그 셋으로 흉내 냄 — 상태 하나(enum·sealed)로"},
             {"id": "Q3", "result": "na", "note": "공유 상태를 건드리지 않음"}],
- "summary": "한 줄 요약"}
+ "summary": "한 줄 요약",
+ "followUps": [{"area": "설계 · CI", "note": "문서만 바뀐 커밋은 서버 테스트를 건너뛴다 — 규칙을 다시 볼 것"}]}
 ```
+
+`followUps` 는 선택이다. 이번 기능의 대조표 밖이지만 따로 다뤄야 할 것(설계 · 다른 기능 · 운영의 후속 과제)을 적는다. 판정에는 들어가지 않고 보고서의 "후속 과제" 에 모인다. 이번 기능이 고쳐야 할 것은 여기 적지 않고 해당 항목을 violated 로 둔다.
 
 # 코드 기준 — 공통 (초안)
 

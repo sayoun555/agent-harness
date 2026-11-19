@@ -18,6 +18,11 @@ cmd_ask() {
   set_feature_fields "$id" "$(jq -cn --arg q "$question" --arg at "$(utc_now)" --arg head "$(current_head)" \
     '{status: "needs-decision", question: $q, askedAt: {at: $at, head: $head}}')"
   set_aside_changes "$id" "needs-decision"
+  # 구현자는 하네스가 변경을 치운 것을 모르고 "지운 뒤 reset 하라" 같은 처리를 권하기도 한다(현장 보고 M). 질문에 지금 상태를 붙인다.
+  if [[ -n "$(parked_ref "$id")" ]]; then
+    question="$question"$'\n'"(하네스: 이 시도의 변경은 $(parked_ref "$id") 에 보관됐고 트리 · 범위는 비었다. 결정하면 다음 구현이 그 보관본을 되살려 이어서 한다 — 보관본에서 뺄 것이 있으면 결정에 적는다)"
+    set_feature_fields "$id" "$(jq -cn --arg q "$question" '{question: $q}')"
+  fi
   trace_add ask "$(jq -cn --arg id "$id" --arg q "$question" '{feature: $id, result: "needs-decision", question: $q}')"
   emit "$(json_mode_of "$@")" "$(result_json "$id" needs-decision "$question")" "❓ ask $id → needs-decision: $question"
 }

@@ -163,6 +163,7 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 ```bash
 .harness/bin/harness loop run --max 10        # 지금 한 번 (headless claude)
 .harness/bin/harness loop run --detach        # 터미널 · 대화 세션과 떼어 띄우고 바로 돌아온다
+.harness/bin/harness loop run --detach --wait-for-reset --weekly-cap 80   # 사용량 한도로 멈추면 내려올 때까지 기다렸다 다시, 주간 80% 면 끝
 .harness/bin/harness loop status              # 돌고 있는지, 기록, 최근 사건, 진행 중인 기능
 .harness/bin/harness loop stop [--now]        # 지금 기능을 마치고 멈춘다 / 바로 끝내고 진행 중인 기능을 park
 .harness/bin/harness loop schedule '0 3 * * *' # 로컬 cron 에 넣을 줄 (cron 은 직접 넣는다)
@@ -295,6 +296,8 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 | 구현자가 설계 결정을 물음 | "캐싱은 Redis로 해" | `harness feature decide ID --answer 답`. 질문 뒤에 커밋이 쌓였으면 사전 점검 · 보고서가 "질문은 <커밋> 시점 — 그 뒤 커밋 N개" 를 붙인다. 전제가 바뀌었는지 보고 답한다 |
 | 위험 파일이라 승인 대기 | "결제 기능 승인해 줘" | `harness feature approve ID` |
 | 같은 실패 반복·시도 한도·커밋 실패로 막힘 | 원인을 보고 "그거 다시 해 줘" | `harness feature reset ID` |
+| 예시 · 견본 파일(`.env.local.example` 등)까지 승인 대상으로 잡힘 | — | 글롭 앞에 `!` 를 붙이면 빼는 글롭이다(gitignore 처럼, 어디 있든 이긴다). nextjs 프리셋은 `!*.example` · `!*.sample` · `!*.template` 을 뺀다. 비밀값은 check 게이트가 따로 막는다 |
+| 검증자가 판정 밖의 후속 과제를 남김 | "남은 과제 뭐 있어?" | 대조표의 `followUps` 는 판정에 들어가지 않고 보고서의 "후속 과제" 절에 모인다. 기능으로 만들거나 설계 문서로 옮긴다 |
 | 루프의 구현자가 파일을 지우지 못함(사용자 설정이 `rm` · `git clean` 을 사람에게 묻게 해 둠) | — | 구현 지시문이 `rm` 대신 `harness rm 경로` 를 쓰게 한다. 지운 것은 `.harness/runs/removed/<시각>/` 로 옮겨져 `mv` 로 되살린다. 프로젝트 밖 · `.git` · `.harness` 는 지우지 않는다. Claude Code 는 deny → ask → allow 순으로 봐서 프로젝트 설정의 허용으로는 사용자 설정의 ask 를 풀 수 없다 |
 | 결정이 바뀌어 통과한 기능의 요구가 달라짐(언어 · 스택 변경 등) | "그 결정 바뀌었어, 다시 해 줘" | `harness feature reopen ID --reason "결정 번호"` — 통과 기록은 history 에 남고 pending 이 된다. 그 뒤 `feature edit ID --desc … --acceptance …` 로 새 요구를 적는다. 기대는 통과 기능이 있으면 알려 준다 |
 | 통과했던 기능이 깨졌는지 | "통과한 거 아직 괜찮아?" | `harness feature audit` |
@@ -324,7 +327,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 259개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 263개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인

@@ -123,6 +123,12 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
                   "검증 \($IDLE_REVIEWS)번 이상 늘 해당 없음이었다. 기준은 구현 · 검증 프롬프트마다 들어가고, 쌓이면 구현자가 필요 없이 몸을 사린다. 반려가 없는 것만으로는 빼지 않는다 — 지켜지고 있는 규칙일 수 있다.", "",
                   .[], "")
             end ),
+        ( [$t[] | select(.event == "review" and (.followUps | type) == "array") | .ts as $ts | .feature as $f
+            | .followUps[] | "- \($ts) \($f)" + (if .area != "" then " [\(.area | cell)]" else "" end) + ": \(.note | cell)"]
+          | if length == 0 then empty
+            else ("## 후속 과제 — 검증자가 남긴 것", "",
+                  "판정에 들어가지 않은 것이다(설계 · 다른 기능 · 운영). 기능으로 만들거나 설계 문서에 옮긴다.", "", .[], "")
+            end ),
         "## 하네스 이상 신호",
         "",
         ( [ ($t[] | select(.event == "loop-end" and (.result == "stuck" or .result == "ledger-unreadable" or .result == "budget" or .result == "usage-limit" or .result == "interrupted"))
