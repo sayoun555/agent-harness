@@ -1603,6 +1603,33 @@ test_criteria_add_stops_on_similar_existing_criterion() {
   assert_exit 0 h criteria add --title "원시 타입 포장 예외" --rule "DTO 는 포장하지 않는다" --distinct
 }
 
+# 사용자 설정이 rm 을 사람에게 묻게 하면 루프의 구현자는 파일을 지울 수 없다(현장 보고 L2). harness rm 은 지운 것을
+# .harness/runs/removed/ 로 옮겨 두어 언제든 되살린다. 프로젝트 밖 · .git · .harness 는 지우지 않는다.
+test_harness_rm_moves_files_aside_and_refuses_unsafe_paths() {
+  mkdir -p src/probe && echo 'probe' > src/probe/probe.test.ts
+  local out removed
+  out="$(h rm src/math.js src/probe)"
+  assert_contains "$out" "🗑️ rm: src/math.js src/probe → .harness/runs/removed/"
+  assert_eq "$(test -e src/math.js -o -e src/probe && echo left || echo gone)" "gone"
+  removed="$(jq -r 'select(.event == "rm") | .to' .harness/trace.jsonl)"
+  assert_eq "$(cat "$removed/src/math.js")" "export const add = (a, b) => a + b;" "(옮겨 두었다 — 되살릴 수 있다)"
+  assert_eq "$(cat "$removed/src/probe/probe.test.ts")" "probe"
+  assert_contains "$(git status --porcelain)" " D src/math.js" "(지운 것은 기능의 변경으로 잡힌다)"
+  assert_not_contains "$(git status --porcelain --untracked-files=all)" ".harness/runs/removed" "(옮긴 곳은 변경이 아니다)"
+  mv "$removed/src/math.js" src/math.js
+  assert_eq "$(git status --porcelain -- src/math.js)" ""
+  echo keep > keep.txt
+  assert_exit 2 h rm keep.txt /etc/hosts      # 하나라도 안 되면 아무것도 옮기지 않는다
+  assert_eq "$(cat keep.txt)" "keep"
+  assert_exit 2 h rm ../outside
+  assert_exit 2 h rm .git
+  assert_exit 2 h rm .harness/project.json
+  assert_exit 2 h rm src/no-such-file
+  assert_exit 2 h rm
+  add_feature a "에이" 'true'
+  assert_contains "$(h prompt implement a)" "\`rm\` 대신 \`.harness/bin/harness rm 경로\` 를 쓴다"
+}
+
 test_loop_run_refuses_second_run_while_locked() {
   add_feature a "첫째" 'true'
   sleep 30 & local holder=$!
