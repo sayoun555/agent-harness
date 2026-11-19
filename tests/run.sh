@@ -509,6 +509,63 @@ test_decide_records_answer_and_requeues() {
   assert_eq "$(jq -r '.features[0].decisions | length' .harness/features.json)" "2" "(결정은 누적)"
 }
 
+# 판단 대기로 떠날 때 보관한 변경은 결정을 받은 뒤 이어서 쓴다 — 구현을 시작할 때 지금 트리에 되살린다.
+# 예전에는 보관본이 그대로 남아 다음 시도가 처음부터 만들었다(현장: 결정이 "나머지는 보관본대로" 인데 되살아나지 않았다).
+test_decided_feature_resumes_parked_changes_when_started() {
+  use_ledger_mode
+  add_feature x "엑스" 'test -f src/x.js'
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js; h feature claim x --files src/x.js >/dev/null
+  h feature ask x --question "헤더를 어디서 붙이나?" >/dev/null 2>&1
+  assert_eq "$(test -e src/x.js && echo left || echo parked)" "parked"
+  assert_eq "$(jq -r '.features[0].parked.reason' .harness/features.json)" "needs-decision"
+  h feature decide x --answer "미들웨어에서. 나머지는 그대로" >/dev/null
+  assert_eq "$(test -e src/x.js && echo back || echo parked)" "parked" "(결정만으로는 트리를 건드리지 않는다 — 루프가 다른 기능을 하고 있을 수 있다)"
+  assert_contains "$(h feature brief x)" "[판단 대기 때 보관한 변경이 있다 — .harness/parked/x.patch] 구현을 시작할 때"
+  local out
+  out="$(h feature start x)"
+  assert_contains "$out" "[판단 대기 때 보관한 변경(.harness/parked/x.patch)을 지금 트리에 되살렸다"
+  assert_eq "$(cat src/x.js)" "export const x = 1;"
+  assert_eq "$(jq -c '.features[0] | [.parked, .scope]' .harness/features.json)" '[null,["src/x.js"]]'
+  assert_eq "$(test -e .harness/parked/x.patch && echo left || echo dropped)" "dropped"
+}
+
+test_decided_feature_keeps_parked_changes_when_they_conflict() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js; h feature claim x --files src/x.js >/dev/null
+  h feature ask x --question "어디서?" >/dev/null 2>&1
+  h feature decide x --answer "여기서" >/dev/null
+  echo 'export const x = 2;' > src/x.js   # 그사이 같은 파일이 생겼다
+  assert_contains "$(h feature start x)" "되살리지 못했다(충돌)"
+  assert_eq "$(jq -r '.features[0].parked.ref' .harness/features.json)" ".harness/parked/x.patch" "(보관본은 그대로)"
+}
+
+# 사람이 park 한 시도 · 막힘의 보관본은 되살리지 않는다 — 다음 시도는 처음부터(참고로만 알린다)
+test_parked_by_hand_is_not_resumed() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js; h feature claim x --files src/x.js >/dev/null
+  h feature park x >/dev/null
+  local out
+  out="$(h feature start x)"
+  assert_contains "$out" "[앞 시도의 변경은 보관돼 있다 — .harness/parked/x.patch] 실패 · 반려 사유를 고친 구조로"
+  assert_eq "$(test -e src/x.js && echo back || echo parked)" "parked"
+}
+
+test_decided_feature_resumes_from_branch_in_commit_mode() {
+  add_feature x "엑스" 'test -f src/x.js'
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js
+  h feature ask x --question "어디서?" >/dev/null 2>&1
+  assert_eq "$(jq -r '.features[0].parked.kind' .harness/features.json)" "branch"
+  h feature decide x --answer "여기서" >/dev/null
+  assert_contains "$(h feature start x)" "을 지금 트리에 되살렸다"
+  assert_eq "$(cat src/x.js)" "export const x = 1;"
+  assert_eq "$(git branch --list 'harness/x')" "" "(보관 브랜치는 지운다)"
+}
+
 test_reset_accepts_needs_decision() {
   add_feature cache "캐싱" 'true'
   h feature ask cache --question "어디에?" >/dev/null 2>&1

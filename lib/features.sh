@@ -111,6 +111,15 @@ project_relative_path() {  # project_relative_path <경로> → 프로젝트 기
   printf '%s\n' "${path#"$root"/}"
 }
 
+# 보관본(parked)을 왜 남겼나 — needs-decision · blocked · awaiting-approval · parked. 예전 원장에는 reason 이 없어
+#   trace 의 마지막 park 사건으로 본다(lib/trace.sh 가 함께 source 돼 있어야 한다).
+parked_reason() {
+  local why
+  why="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | .parked.reason // empty' "$(features_file)")"
+  [[ -n "$why" || ! -f "$(trace_file)" ]] || why="$(jq -r --arg id "$1" 'select(.event == "park" and .feature == $id) | .kind' "$(trace_file)" 2>/dev/null | tail -n 1)"
+  printf '%s\n' "$why"
+}
+
 clear_feature_field() {  # clear_feature_field <id> <field> — 있을 때만 지운다(원장을 괜히 다시 쓰지 않는다)
   jq -e --arg id "$1" --arg f "$2" '.features[] | select(.id == $id) | has($f)' "$(features_file)" >/dev/null || return 0
   json_update "$(features_file)" '(.features[] | select(.id == $id)) |= del(.[$f])' --arg id "$1" --arg f "$2"

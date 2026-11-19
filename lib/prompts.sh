@@ -25,7 +25,7 @@ readonly REVIEW_MODES="standalone|loop"
 #   shared      커밋 없는 병렬. 같은 작업 트리에서 다른 기능과 동시에 구현한다
 
 feature_brief_block() {  # feature_brief_block <id>
-  jq -r --arg id "$1" '.features[] | select(.id == $id) |
+  jq -r --arg id "$1" --arg parked_for "$(parked_reason "$1")" '.features[] | select(.id == $id) |
     "기능 id: \(.id)\n설명: \(.description)\n완료 기준(acceptance): `\(.acceptance)`"
     + (if .designDoc then "\n설계 문서: \(.designDoc) — 이 기능에 해당하는 구성 요소·설계 결정·요구 원천 절만 찾아 읽고 그대로 따른다." else "" end)
     + (if (.figma // "") != "" then "\n\n[화면 기준 — Figma] \(.figma)\n- 이 노드를 Figma MCP 로 열어 레이아웃·간격·색·글꼴·상태(빈·로딩·오류)를 확인하고 그대로 만든다. 파일 전체를 훑지 않는다.\n- 저장소의 디자인 시스템(토큰·공용 컴포넌트)이 있으면 그것으로 표현한다. 값을 하드코딩해 흉내 내지 않는다.\n- Figma 를 열 수 없으면 추측해서 만들지 않는다. 판단 요청(needsDecision)으로 그렇다고 알린다." else "" end)
@@ -35,8 +35,10 @@ feature_brief_block() {  # feature_brief_block <id>
     + (if (.decisions // []) | length > 0
        then "\n\n[사람이 내린 결정 — 그대로 따른다]\n" + ([.decisions[] | "- \(.question) → \(.answer)"] | join("\n"))
        else "" end)
-    + (if (.parked.ref // "") != "" and .status == "pending"
-       then "\n\n[앞 시도의 변경은 보관돼 있다 — \(.parked.ref)] 반려 사유를 고친 구조로 다시 만든다. 보관본은 참고만 한다(그대로 되살리지 않는다)."
+    + (if (.parked.ref // "") != "" and .status == "pending" then
+         (if $parked_for == "needs-decision"
+          then "\n\n[판단 대기 때 보관한 변경이 있다 — \(.parked.ref)] 구현을 시작할 때(feature start) 지금 트리에 되살린다. 되살리지 못했으면(맨 위 알림) 결정에 맞춰 필요한 부분을 보관본에서 가져와 다시 만든다."
+          else "\n\n[앞 시도의 변경은 보관돼 있다 — \(.parked.ref)] 실패 · 반려 사유를 고친 구조로 다시 만든다. 보관본은 참고만 한다(그대로 되살리지 않는다)." end)
        else "" end)
     + (if (.attempts // 0) > 0 and (.lastFailure // "") != ""
        then "\n\n[직전 시도 실패 — 이번에 반드시 해결한다. 그 자리를 막는 수정이 아니라 원인을 구조로 해결한다] \(.lastFailure)"
@@ -168,6 +170,26 @@ criteria_change_notice() {  # criteria_change_notice <id>
   printf '\n\n'
 }
 
+# 판단 대기로 떠날 때 보관한 변경은 결정을 받은 뒤 이어서 쓴다 — 결정은 보통 그 일부에 관한 것이고 나머지 작업은 그대로 유효하다.
+#   구현을 시작할 때 지금 트리에 되살린다(feature start). 결정 직후(decide)가 아니라 이때 하는 것은, 사람이 결정하는 동안
+#   루프가 다른 기능을 이 트리에서 구현하고 있을 수 있어서다. 막힘 · 사람 park 의 보관본은 되살리지 않는다(참고로만 알린다).
+#   격리(워크트리) 구현에서는 보관본이 그 워크트리에 없어 되살리지 않는다. → 프롬프트 맨 위에 붙일 한 줄 (할 일이 없으면 빈 출력)
+resume_after_decision() {  # resume_after_decision <id> <mode>
+  [[ "$(feature_field "$1" status)" == "$STATUS_PENDING" && "$(parked_reason "$1")" == needs-decision && "$2" != isolated ]] || return 0
+  [[ -n "$(parked_ref "$1")" ]] || return 0
+  local ref
+  ref="$(parked_ref "$1")"
+  if bring_back_changes "$1"; then
+    adopt_patch_scope "$1"
+    drop_parked "$1"
+    trace_add resume "$(jq -cn --arg id "$1" --arg ref "$ref" '{feature: $id, result: "resumed", ref: $ref}')"
+    printf '[판단 대기 때 보관한 변경(%s)을 지금 트리에 되살렸다 — 결정에 맞춰 이어서 고친다. 결정과 맞지 않는 부분은 고치거나 빼고, 처음부터 다시 만들지 않는다]\n' "$ref"
+  else
+    trace_add resume "$(jq -cn --arg id "$1" --arg ref "$ref" --arg e "${BRING_BACK_ERROR:0:300}" '{feature: $id, result: "conflict", ref: $ref, detail: $e}')"
+    printf '[판단 대기 때 보관한 변경(%s)을 지금 트리에 되살리지 못했다(충돌) — 결정에 맞춰 필요한 부분을 보관본에서 가져와 다시 만든다]\n%s\n' "$ref" "$(head -n 5 <<<"$BRING_BACK_ERROR")"
+  fi
+}
+
 # emit_implement_prompt <id> [--start] [--mode M] [--json]
 #   --start 면 구현 시작으로 남긴다(feature start). 없으면 읽기만 한다(prompt implement · feature brief) — 원장을 바꾸지 않는다.
 emit_implement_prompt() {
@@ -176,7 +198,10 @@ emit_implement_prompt() {
   mode="${mode:-sequential}"
   [[ "$mode" =~ ^($IMPLEMENT_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 sequential · isolated · shared"
   set_feature_criteria_scope "$id"   # 워크스페이스 · 기준 범위 (검증 프롬프트 · 대조표 판정과 같은 함수)
+  local resumed=""
+  has_flag --start "$@" && resumed="$(resume_after_decision "$id" "$mode")"
   prompt="$(implement_prompt "$id" "$mode")"
+  [[ -n "$resumed" ]] && prompt="$resumed"$'\n\n'"$prompt"
   has_flag --start "$@" && remember_implementation_start "$id" "$mode"
   emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg mode "$mode" --arg p "$prompt" '{id: $id, mode: $mode, prompt: $p}')" "$prompt"
 }

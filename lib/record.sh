@@ -12,7 +12,7 @@
 #   보관           harness/<id> 브랜치 + 트리 되돌림       .harness/parked/<id>.patch + 기준선으로 되돌림
 #   되가져오기     브랜치 cherry-pick                     git apply
 #
-# 원장의 parked 필드: {kind: "branch"|"patch", ref: "<브랜치 이름|패치 경로>"}
+# 원장의 parked 필드: {kind: "branch"|"patch", ref: "<브랜치 이름|패치 경로>", reason: "needs-decision"|"blocked"|"awaiting-approval"|"parked"}
 #
 
 readonly PARKED_DIR_NAME="parked"
@@ -176,7 +176,7 @@ set_aside_changes() {
     parked='{"kind":"patch"}'
   fi
   [[ -z "$ref" ]] && return 0
-  set_feature_fields "$id" "$(jq -cn --argjson p "$parked" --arg ref "$ref" '{parked: ($p + {ref: $ref})}')"
+  set_feature_fields "$id" "$(jq -cn --argjson p "$parked" --arg ref "$ref" --arg why "$kind" '{parked: ($p + {ref: $ref, reason: $why})}')"
   trace_add park "$(jq -cn --arg id "$id" --arg kind "$kind" --arg ref "$ref" '{feature: $id, kind: $kind, ref: $ref}')"
 }
 
