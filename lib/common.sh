@@ -60,7 +60,7 @@ PROJECT_CONFIG="$PROJECT_HARNESS_DIR/project.json"
 project_is_plugged_in() { [[ -f "$PROJECT_CONFIG" ]]; }
 
 # ── 설정 해석 ───────────────────────────────────────────────────────
-# 해석 순서(뒤가 앞을 덮는다): defaults → preset → addons(배열은 이어 붙임) → project.json
+# 해석 순서(뒤가 앞을 덮는다): defaults → preset → 언어(preset 의 languages.<language>) → addons(배열은 이어 붙임) → project.json
 #   객체는 깊게 병합, 배열은 통째로 교체(jq `*` 의미).
 #   이것이 루트 설정이다. project.json 에 workspaces 가 있으면 폴더마다 해석한 설정이 더 있다(lib/workspaces.sh).
 DEFAULTS_FILE="$HARNESS_HOME/presets/_defaults.json"
@@ -88,6 +88,24 @@ readonly JQ_STACK_LAYERS='
         $base + [$add[] | select(. as $item | any($base[]; . == $item) | not)]
       else $add end;'
 
+# 언어 층: 한 스택을 두 언어로 쓰는 프리셋(spring 의 java · kotlin)은 언어마다 다른 값(확장자 · import 규칙 글롭 ·
+#   메서드 세는 패턴)을 languages.<언어> 에 둔다. language 는 맨 위 층(project.json · 워크스페이스 overrides)까지 본 값이고,
+#   그 층을 프리셋 바로 위에 얹는다 — 프로젝트 설정은 여전히 그 위를 덮는다. 언어를 바꿀 때 overrides 를 걷어 내지 않는다(현장 보고 K3).
+readonly JQ_LANGUAGE_LAYER='
+    def with_language($stack; $top):
+      (($stack * $top).language // "") as $lang
+      | (if $lang != "" and ((($stack.languages // {})[$lang]) | type) == "object"
+         then $stack * $stack.languages[$lang] else $stack end) * $top;'
+
+# language 가 프리셋이 아는 언어인지 (해석한 설정 하나를 받는다)
+language_problem() {  # language_problem <설정 JSON> → 문제면 한 줄
+  jq -r '(.language // "") as $l | ((.languages // {}) | keys | map(select(startswith("_") | not))) as $known
+    | if $l == "" then empty
+      elif ($known | length) == 0 then "language(\($l))를 고르는 프리셋이 아니다 — 지우거나 언어를 고르는 프리셋(spring)을 쓴다"
+      elif ($known | index($l)) == null then "language 는 \($known | join(" · ")) 중 하나다: \($l)"
+      else empty end' <<<"$1"
+}
+
 # 루트 설정. 워크스페이스 설정으로 바꿨다가 돌아올 때 쓴다(lib/workspaces.sh 의 use_root_config).
 ROOT_RESOLVED_CONFIG=""
 
@@ -104,10 +122,13 @@ load_config() {
     [[ -f "$file" ]] || die "$EXIT_CONFIG" "애드온이 없다: $name ($file)"
     addons+=("$file")
   done < <(jq -r '(.addons // [])[]' "$PROJECT_CONFIG" 2>/dev/null || true)
-  RESOLVED_CONFIG="$(jq -s "$JQ_STACK_LAYERS"'
-    (reduce .[2:-1][] as $addon (.[0] * .[1]; stack(.; $addon))) * (.[-1] | del(.preset, .addons))' \
+  RESOLVED_CONFIG="$(jq -s "$JQ_STACK_LAYERS$JQ_LANGUAGE_LAYER"'
+    with_language(reduce .[2:-1][] as $addon (.[0] * .[1]; stack(.; $addon)); .[-1] | del(.preset, .addons))' \
     "$DEFAULTS_FILE" "$preset_file" ${addons[@]+"${addons[@]}"} "$PROJECT_CONFIG")" \
     || die "$EXIT_CONFIG" "설정 병합 실패 — JSON 문법을 확인하라: $PROJECT_CONFIG"
+  local problem
+  problem="$(language_problem "$RESOLVED_CONFIG")"
+  [[ -z "$problem" ]] || die "$EXIT_CONFIG" "$problem ($PROJECT_CONFIG)"
   ROOT_RESOLVED_CONFIG="$RESOLVED_CONFIG"
   # 워크스페이스 목록은 있을 때만 읽고 검사한다. 없는 프로젝트는 문자열 비교 하나로 지나간다.
   if [[ "$RESOLVED_CONFIG" == *'"workspaces"'* ]]; then load_workspaces; fi

@@ -114,14 +114,16 @@ resolve_workspace_config() {  # resolve_workspace_config <번호>
   local i="$1" layers=() line
   [[ -n "${WS_CONFIGS[$i]:-}" ]] && return 0
   while IFS= read -r line; do [[ -n "$line" ]] && layers+=("$line"); done <<<"${WS_LAYER_FILES[$i]}"
-  WS_CONFIGS[$i]="$(jq -s --arg name "${WS_NAMES[$i]}" "$JQ_STACK_LAYERS"'
+  WS_CONFIGS[$i]="$(jq -s --arg name "${WS_NAMES[$i]}" "$JQ_STACK_LAYERS$JQ_LANGUAGE_LAYER"'
     .[-1] as $project
     | (first($project.workspaces[] | select(.name == $name)) | .overrides // {}) as $overrides
-    | (reduce .[2:-1][] as $addon (.[0] * .[1]; stack(.; $addon)))
-      * ($project | del(.preset, .addons, .workspaces, .build, .app, .runtime))
-      * $overrides' \
+    | with_language(reduce .[2:-1][] as $addon (.[0] * .[1]; stack(.; $addon));
+        ($project | del(.preset, .addons, .workspaces, .build, .app, .runtime)) * $overrides)' \
     "$DEFAULTS_FILE" "${layers[@]}" "$PROJECT_CONFIG")" \
     || die "$EXIT_CONFIG" "워크스페이스 ${WS_NAMES[$i]} 의 설정 병합 실패 — JSON 문법을 확인하라: $PROJECT_CONFIG"
+  local problem
+  problem="$(language_problem "${WS_CONFIGS[$i]}")"
+  [[ -z "$problem" ]] || die "$EXIT_CONFIG" "워크스페이스 ${WS_NAMES[$i]}: $problem"
 }
 
 # 서브셸에서 바꿔 읽기 전에 부모 셸에서 미리 만들어 둔다(서브셸에서 만든 설정은 나오면 사라진다).

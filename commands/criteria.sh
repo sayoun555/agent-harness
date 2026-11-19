@@ -5,10 +5,14 @@
 #   list                      검증에 쓰는 기준 ID 와 제목, 어느 파일인지
 #   show [ID...]              검증에 쓰는 기준 전체 (review --criteria 와 같다). ID 를 주면 그 항목만
 #   add --title 제목 --rule 규칙 [--why 이유] [--when 적용 조건] [--check 확인 방법] [--file 이름.md] [--from 기준ID]
+#       [--overrides ID,ID | --distinct]
 #                             프로젝트 기준(.harness/criteria/)에 새 항목을 P<번호> 로 붙인다.
 #                             반려가 반복된 항목을 여기 쌓으면 다음 구현·검증에 자동으로 들어간다.
 #                             --from 은 반복된 반려 기준(trace report 의 제안)에서 왔다는 표시다. 보고서는 그 뒤에
 #                             같은 기준 반려가 다시 반복될 때만 다시 제안한다.
+#                             제목이 비슷한 기존 기준(공통 · 스택 · 프로젝트)이 있으면 붙이지 않고 보여 준다(번호를 쓰지 않는다).
+#                             이 프로젝트에서 그 기준 대신 따를 것이면 --overrides ID(제목 · 본문에 우선 관계를 적는다),
+#                             다른 규칙이면 --distinct 로 다시 낸다. --from 의 기준은 구체화하는 대상이라 비교에서 뺀다.
 #   edit ID [--title …] [--rule …] [--why …] [--when …] [--check …] [--reason 바꾼 이유]
 #                             프로젝트 기준(P…) 하나를 번호를 그대로 둔 채 고친다. 준 칸만 바뀐다.
 #                             바꾼 이력(날짜 · 칸 · 이유)은 .harness/criteria/history.txt 에 남는다(프롬프트에는 들어가지 않는다).
@@ -62,8 +66,23 @@ ensure_project_criteria_file() {  # ensure_project_criteria_file <파일>
 HEADER
 }
 
+# 제목이 비슷한 기존 기준: "ID<TAB>제목<TAB>겹치는 말" (겹침이 많은 순 셋까지). 한글은 두 글자 조각, 영문은 세 글자 이상 낱말로 맞춘다.
+#   "~한다" 같은 어미 조각은 뺀다. 판정이 아니라 사람이 볼 후보다(현장 보고 K4: 겹치고 어긋나는 프로젝트 기준이 생겼다).
+similar_criteria() {  # similar_criteria <제목> <뺄 ID>
+  review_criterion_index | jq -Rnr --arg t "$1" --arg skip "${2:-}" '
+    def grams: ascii_downcase | [scan("[0-9a-z]+|[가-힣]+")]
+      | map(if test("^[0-9a-z]+$") then (if length >= 3 then [.] else [] end)
+            else . as $w | [range(0; ($w | length) - 1) | $w[.:(. + 2)]] end) | add // [] | unique
+      | map(select(IN("한다", "는다", "않는", "하지", "지않", "으로", "에서", "이다", "된다", "는지") | not));
+    ($t | grams) as $new
+    | [inputs | split("\t") | {id: .[0], title: .[1]} | select(.id != $skip)
+       | . + {shared: ((.title | grams) as $g | [$new[] | select(. as $x | $g | index($x))])}
+       | select((.shared | length) >= 2)]
+    | sort_by(-(.shared | length)) | .[:3][] | "\(.id)\t\(.title)\t\(.shared | join(", "))"'
+}
+
 cmd_add() {
-  local title rule why when check name from file id
+  local title rule why when check name from file id overrides similar
   title="$(flag_value --title "$@")"
   rule="$(flag_value --rule "$@")"
   why="$(flag_value --why "$@")"
@@ -71,18 +90,39 @@ cmd_add() {
   check="$(flag_value --check "$@")"
   name="$(flag_value --file "$@")"
   from="$(flag_value --from "$@")"
-  [[ -n "$title" && -n "$rule" ]] || die "$EXIT_USAGE" "사용: criteria add --title 제목 --rule 규칙 [--why 이유] [--when 적용 조건] [--check 확인 방법] [--file 이름.md] [--from 기준ID]"
+  overrides="$(flag_value --overrides "$@")"
+  [[ -n "$title" && -n "$rule" ]] || die "$EXIT_USAGE" "사용: criteria add --title 제목 --rule 규칙 [--why 이유] [--when 적용 조건] [--check 확인 방법] [--file 이름.md] [--from 기준ID] [--overrides ID,ID | --distinct]"
   [[ -z "$from" ]] || review_criterion_index | cut -f1 | grep -qxF "$from" \
     || die "$EXIT_USAGE" "--from 은 이 프로젝트의 검증 기준 ID 여야 한다: $from (harness criteria list)"
   [[ "${name:-$DEFAULT_PROJECT_CRITERIA_FILE}" =~ ^[a-z0-9-]+\.md$ ]] || die "$EXIT_USAGE" "--file 은 영문 소문자 kebab-case.md"
+  local o
+  while IFS= read -r o; do
+    [[ -z "$o" ]] && continue
+    review_criterion_index | cut -f1 | grep -qxF "$o" || die "$EXIT_USAGE" "--overrides 는 이 프로젝트의 검증 기준 ID 여야 한다: $o (harness criteria list)"
+  done < <(split_commas "$overrides")
+  if [[ -z "$overrides" ]] && ! has_flag --distinct "$@"; then
+    similar="$(similar_criteria "$title" "$from")"
+    if [[ -n "$similar" ]]; then
+      echo "⚠️ 제목이 비슷한 기준이 있어 붙이지 않았다 (번호를 쓰지 않았다):" >&2
+      awk -F'\t' '{ printf "   %s %s (겹치는 말: %s)\n", $1, $2, $3 }' <<<"$similar" >&2
+      echo "   같은 규칙이면 쌓지 않는다. 이 프로젝트에서 그 기준 대신 따를 것이면 --overrides ID, 다른 규칙이면 --distinct 로 다시 낸다." >&2
+      exit "$EXIT_USAGE"
+    fi
+  fi
   file="$(project_criteria_dir)/${name:-$DEFAULT_PROJECT_CRITERIA_FILE}"
   ensure_project_criteria_file "$file"
   id="$(next_project_criterion_id)"
+  local heading="$title" precedence=""
+  if [[ -n "$overrides" ]]; then
+    heading="$title ($(split_commas "$overrides" | paste -sd'·' - | sed 's/·/ · /g') 보다 우선)"
+    precedence="
+- **우선:** 이 프로젝트에서는 $(split_commas "$overrides" | paste -sd'·' - | sed 's/·/ · /g') 대신 이 기준을 따른다. 둘이 어긋나면 이 기준으로 판정한다."
+  fi
   cat >> "$file" <<ITEM
 
-## $id. $title
+## $id. $heading
 
-- **규칙:** $rule
+- **규칙:** $rule$precedence
 - **이유:** ${why:-이 프로젝트에서 ${from:+$from }반려가 반복됐다.}
 - **적용 조건:** ${when:-이 규칙이 다루는 코드를 새로 쓰거나 바꿀 때.}
 - **확인 방법:** ${check:-검증자가 바뀐 코드에서 위반을 찾으면 파일:줄과 함께 지적한다.}

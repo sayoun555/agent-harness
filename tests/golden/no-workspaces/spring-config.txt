@@ -300,6 +300,49 @@
         "why": "Cloudflare Workers 에 배포하거나 비밀을 바꾼다"
       }
     ]
+  },
+  "languages": {
+    "_about": "language 로 고른다(java · kotlin). 고르면 그 언어의 층을 이 프리셋 바로 위에 얹고, 기준 문장의 (Java) · (Kotlin) 줄 가운데 그 언어 줄만 남긴다. 비우면 층 없이 두 언어를 함께 본다(확장자 둘, import 규칙은 *.java).",
+    "java": {
+      "source": {
+        "extensions": [
+          "java"
+        ]
+      }
+    },
+    "kotlin": {
+      "source": {
+        "extensions": [
+          "kt"
+        ]
+      },
+      "rules": {
+        "forbiddenImports": [
+          {
+            "id": "domain-outer-layer",
+            "files": "*/domain/*.kt",
+            "pattern": "^import[[:space:]]+([A-Za-z0-9_]+\\.)+(infrastructure|api|application|web|controller)\\.",
+            "message": "도메인이 바깥 레이어를 import 한다 — 의존성 방향 (B2)",
+            "severity": "warn"
+          },
+          {
+            "id": "domain-spring-web",
+            "files": "*/domain/*.kt",
+            "pattern": "^import[[:space:]]+org\\.springframework\\.(web|http)\\.",
+            "message": "도메인이 웹 계층에 의존한다 (B2)",
+            "severity": "warn"
+          },
+          {
+            "id": "application-infra",
+            "files": "*/application/*.kt",
+            "pattern": "^import[[:space:]]+([A-Za-z0-9_]+\\.)+(infrastructure|api|web|controller)\\.",
+            "message": "Application 이 인프라·API 를 직접 import 한다 — 도메인 인터페이스로 받는다 (B2)",
+            "severity": "warn"
+          }
+        ],
+        "publicMethodPattern": "^[[:space:]]*((public|override|open|suspend|inline|operator|infix|final)[[:space:]]+)*fun[[:space:]]+([A-Za-z0-9_<>,. ]+[.])?[a-z][A-Za-z0-9_]*[[:space:]]*[(<]"
+      }
+    }
   }
 }
 --- stderr

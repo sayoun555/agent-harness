@@ -32,6 +32,7 @@ load_check_rules() {
   SECRET_EXCLUDE_RE="$(cfg '.rules.secretExcludePattern')"
   MAX_FILE_LINES="$(cfg '.rules.maxFileLines')"
   MAX_PUBLIC_METHODS="$(cfg '.rules.maxPublicMethods')"
+  PUBLIC_METHOD_PATTERN="$(cfg '.rules.publicMethodPattern')"
   HARDCODE_PATTERNS="$(load_config; jq -c '(.rules.hardcodePatterns // [])[]' <<<"$RESOLVED_CONFIG")"
   FORBIDDEN_IMPORTS="$(load_config; jq -c '(.rules.forbiddenImports // [])[]' <<<"$RESOLVED_CONFIG")"
 }
@@ -82,7 +83,12 @@ warn_hardcodes() {  # warn_hardcodes <file>
 }
 
 # public 메서드 수 (Q5) — 반환 타입이 있는 public 선언. 생성자와 타입 선언은 세지 않는다.
+#   언어마다 선언 꼴이 다르면 rules.publicMethodPattern(ERE, 한 줄에 선언 하나)으로 준다 — 예: Kotlin 은 수식어 없는 fun 이 public 이다.
 count_public_methods() {
+  if [[ -n "$PUBLIC_METHOD_PATTERN" ]]; then
+    { grep -E "$PUBLIC_METHOD_PATTERN" "$1" 2>/dev/null || true; } | wc -l | tr -d ' '
+    return
+  fi
   # BSD grep 과 GNU grep 에서 같게 동작하도록 단순한 ERE 만 쓴다(복잡한 대괄호 식은 구현마다 다르다).
   # "public <반환 타입> <소문자로 시작하는 이름>(" — 생성자(대문자 이름)와 필드(괄호 없음)는 맞지 않는다.
   { grep -E '^[[:space:]]*public[[:space:]]+[^=;(]*[[:space:]][a-z][A-Za-z0-9_]*[[:space:]]*[(]' "$1" 2>/dev/null \

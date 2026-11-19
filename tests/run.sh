@@ -1483,6 +1483,69 @@ test_criteria_edit_keeps_number_and_logs_history() {
   assert_exit 2 h criteria edit P1 --rule y   # 진행 중인 기능이 있으면 루프 사이에 한다
 }
 
+# 결정이 바뀌어 통과한 기능의 요구가 달라졌다(현장 보고 K2). 통과 기록은 history 에 남기고 다시 열어 요구를 고친다.
+test_reopen_passing_feature_for_changed_decision() {
+  add_feature base "바탕" 'test -f src/base.js'
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  jq '(.features[] | select(.id == "sub")).dependsOn = ["base"]' .harness/features.json > f.tmp && mv f.tmp .harness/features.json
+  git commit -qam "의존"
+  echo 'export const base = 1;' > src/base.js
+  pass_feature base
+  assert_eq "$(status_of base)" "passing"
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  pass_feature sub
+  assert_exit 2 h feature edit base --desc "새 바탕"   # 통과한 기능은 그대로는 고치지 않는다
+  assert_exit 2 h feature reopen base                  # 이유가 필요하다
+  local out
+  out="$(h feature reopen base --reason "ADR-7 서버 언어 변경")"
+  assert_contains "$out" "이 기능에 기대는 통과 기능: sub"
+  assert_eq "$(status_of base)" "pending"
+  assert_eq "$(field_of base passedAt)" "null"
+  assert_eq "$(jq -r '.features[0].history[0].reason' .harness/features.json)" "ADR-7 서버 언어 변경"
+  assert_contains "$(field_of base lastFailure)" "다시 열림 — ADR-7"
+  assert_exit 0 h feature edit base --desc "새 바탕(Java)"
+  assert_exit 2 h feature reopen base --reason "다시"   # 이제 통과한 기능이 아니다
+}
+
+# 한 스택을 두 언어로 쓰는 프리셋: language 로 그 언어의 층을 얹고 기준 문장에서 그 언어 줄만 남긴다(현장 보고 K3).
+# 언어를 바꿀 때 overrides 를 손으로 걷어 내지 않는다.
+test_language_layer_selects_values_and_criteria_lines() {
+  jq '.preset = "spring"' .harness/project.json > p && mv p .harness/project.json
+  assert_eq "$(h config -r '.source.extensions | join(",")')" "java,kt" "(고르지 않으면 두 언어를 함께 본다)"
+  assert_contains "$(h review --criteria)" "(Java) Java 21 이면"
+  assert_contains "$(h review --criteria)" "(Kotlin) \`@JvmInline value class\`"
+  jq '.preset = "spring" | .language = "kotlin"' .harness/project.json > p && mv p .harness/project.json
+  assert_eq "$(h config -r '.source.extensions | join(",")')" "kt"
+  assert_eq "$(h config -r '.rules.forbiddenImports[0].files')" "*/domain/*.kt"
+  assert_contains "$(h review --criteria)" "(Kotlin) \`@JvmInline value class\`"
+  assert_not_contains "$(h review --criteria)" "(Java) Java 21 이면"
+  jq '.rules.maxFileLines = 99' .harness/project.json > p && mv p .harness/project.json
+  assert_eq "$(h config -r '.rules.maxFileLines')" "99" "(프로젝트 설정은 언어 층 위를 덮는다)"
+  mkdir -p src/main/kotlin && printf 'class A {\n  fun one() = 1\n  override fun two(): Int = 2\n  private fun hidden() = 3\n  suspend fun three() {}\n}\n' > src/main/kotlin/A.kt
+  jq '.rules.maxPublicMethods = 2' .harness/project.json > p && mv p .harness/project.json
+  assert_contains "$(h check src/main/kotlin/A.kt 2>&1)" "public 메서드 3개 > 2"
+  jq '.language = "rust"' .harness/project.json > p && mv p .harness/project.json
+  assert_exit 3 h config '.language'
+  jq '.preset = "generic" | .language = "kotlin"' .harness/project.json > p && mv p .harness/project.json
+  assert_exit 3 h config '.language'   # 언어를 고르지 않는 프리셋
+}
+
+# 제목이 비슷한 기존 기준이 있으면 붙이지 않고 보여 준다(현장 보고 K4: 공통 기준과 겹치고 어긋나는 프로젝트 기준).
+test_criteria_add_stops_on_similar_existing_criterion() {
+  jq '.preset = "spring"' .harness/project.json > p && mv p .harness/project.json
+  local out
+  out="$(h criteria add --title "원시값 포장 · 일급 컬렉션" --rule "모든 값을 포장한다" 2>&1)"
+  assert_contains "$out" "K5 원시 타입을 포장한다"
+  assert_contains "$out" "K6 "
+  assert_eq "$(test -e .harness/criteria/project.md && echo added || echo none)" "none" "(번호를 쓰지 않았다)"
+  h criteria add --title "원시값 포장 · 일급 컬렉션" --rule "모든 값을 포장한다" --overrides K5 >/dev/null
+  assert_contains "$(cat .harness/criteria/project.md)" "## P1. 원시값 포장 · 일급 컬렉션 (K5 보다 우선)"
+  assert_contains "$(cat .harness/criteria/project.md)" "- **우선:** 이 프로젝트에서는 K5 대신 이 기준을 따른다"
+  assert_contains "$(h review --criteria)" "## P1. 원시값 포장 · 일급 컬렉션 (K5 보다 우선)"
+  assert_exit 2 h criteria add --title "x" --rule "y" --overrides Z9
+  assert_exit 0 h criteria add --title "원시 타입 포장 예외" --rule "DTO 는 포장하지 않는다" --distinct
+}
+
 test_loop_run_refuses_second_run_while_locked() {
   add_feature a "첫째" 'true'
   sleep 30 & local holder=$!
@@ -1576,7 +1639,8 @@ test_android_gets_oop_criteria_but_not_spring_ones() {
   local out
   out="$(h review --criteria)"
   assert_contains "$out" "K4. 객체에 일을 시킨다"
-  assert_contains "$out" "Kotlin 이면 \`@JvmInline value class\`"
+  assert_contains "$out" "(Kotlin) \`@JvmInline value class\`"
+  assert_contains "$out" "(Java) Java 21 이면" "(언어를 고르지 않는 프리셋은 언어별 줄을 거르지 않는다)"
   assert_contains "$out" "A1. 화면 상태는 하나의 불변 상태로 흐른다"
   assert_eq "$(grep -c 'K9\.' <<<"$out" || true)" "0" "(Spring 설정 기준은 Android 에 없다)"
 }

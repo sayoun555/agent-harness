@@ -52,8 +52,23 @@ print_files() {  # print_files < 파일 목록 — 이어 붙여 출력
   return 0
 }
 
-print_design_criteria() { design_criteria_files | print_files; }
-print_review_criteria() { review_criteria_files | print_files; }
+# 기준 문장의 언어별 줄("- (Java) …" · "- (Kotlin) …"). 기준 범위의 설정이 모두 언어를 골랐으면 고른 언어의 줄만 남긴다.
+#   하나라도 고르지 않았으면 모두 남긴다(두 표현이 다 나온다). 프리셋이 아는 언어 이름의 줄만 거른다(현장 보고 K3).
+criteria_language_filter() {
+  local chosen known
+  chosen="$(scoped_config_lines '[.language // "*"]' | sort -u | paste -sd' ' -)"
+  if [[ -z "$chosen" || " $chosen " == *" * "* ]]; then cat; return 0; fi
+  known="$(scoped_config_lines '(.languages // {}) | keys | map(select(startswith("_") | not))' | sort -u | paste -sd' ' -)"
+  awk -v chosen=" $chosen " -v known=" $known " '
+    match($0, /^[[:space:]]*- \([A-Za-z]+\) /) {
+      tag = tolower(substr($0, index($0, "(") + 1, index($0, ")") - index($0, "(") - 1))
+      if (index(known, " " tag " ") && !index(chosen, " " tag " ")) next
+    }
+    { print }'
+}
+
+print_design_criteria() { design_criteria_files | print_files | criteria_language_filter; }
+print_review_criteria() { review_criteria_files | print_files | criteria_language_filter; }
 
 # 기준 ID 와 제목: "ID<TAB>제목" 한 줄씩 (검증 대조표의 항목)
 criterion_index() {  # criterion_index < 파일 목록

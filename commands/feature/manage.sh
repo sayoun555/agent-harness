@@ -28,7 +28,7 @@ cmd_edit() {
   require_features_file; require_feature "$id"
   if has_flag --desc "$@" || has_flag --acceptance "$@"; then
     [[ "$(feature_field "$id" status)" != "$STATUS_PASSING" ]] \
-      || die "$EXIT_USAGE" "통과한 기능($id)의 설명 · 완료 기준은 바꾸지 않는다 — 기록과 어긋난다. 바뀐 요구는 새 기능으로 추가한다"
+      || die "$EXIT_USAGE" "통과한 기능($id)의 설명 · 완료 기준은 바꾸지 않는다 — 기록과 어긋난다. 바뀐 요구는 새 기능으로 추가하거나, 결정이 바뀌어 이 기능의 요구가 달라졌으면 feature reopen $id --reason 이유 로 다시 연 뒤 고친다"
   fi
   if has_flag --desc "$@"; then
     value="$(flag_value --desc "$@")"; [[ -n "$value" ]] || die "$EXIT_USAGE" "--desc 는 비울 수 없다"
@@ -109,4 +109,28 @@ cmd_move() {
     --arg id "$id" --arg position "$position" --arg anchor "${anchor:-}"
   trace_add move "$(jq -cn --arg id "$id" --arg p "$position" --arg a "${anchor:-}" '{feature: $id, position: $p, anchor: $a}')"
   echo "↕️ move $id: $(jq -r '[.features[].id] | join(" → ")' "$(features_file)")"
+}
+
+# 결정이 바뀌어 통과한 기능의 요구가 달라졌을 때(현장 보고 K2: 서버 언어를 바꿨다). 통과 기록은 history 에 남기고
+# pending 으로 되돌린다 — 그 뒤 feature edit 로 설명 · 완료 기준을 고칠 수 있다. 코드와 기록 파일(verifiedFiles)은 그대로 둔다:
+# 다음 시도가 지금 코드 위에서 새 요구대로 바꾸고, 검증자는 기록할 때 내용 대비 바뀐 곳을 본다.
+cmd_reopen() {
+  local id="${1:-}" reason dependents; shift || true
+  reason="$(flag_value --reason "$@")"
+  [[ -n "$id" && -n "$reason" ]] || die "$EXIT_USAGE" "사용: feature reopen ID --reason 이유(바뀐 결정 등)"
+  require_features_file; require_feature "$id"
+  [[ "$(feature_field "$id" status)" == "$STATUS_PASSING" ]] \
+    || die "$EXIT_USAGE" "$id 는 통과한 기능이 아니다($(feature_field "$id" status)) — 통과 전 기능은 feature edit 로 바로 고친다"
+  json_update "$(features_file)" '
+    (.features[] | select(.id == $id)) |=
+      (.history = ((.history // []) + [{passedAt, reviewNote, reopenedAt: $at, reason: $why}])
+       | .status = "pending" | .attempts = 0 | .repeats = 0
+       | .lastFailure = ("다시 열림 — " + $why + " (요구가 바뀌었다: 설명 · 완료 기준을 고친 뒤 다시 구현한다)")
+       | .lastFailureDetail = "" | .lastFailureFingerprint = "" | .implementedUnder = null | .scope = null
+       | del(.passedAt, .recheck))' --arg id "$id" --arg at "$(utc_now)" --arg why "$reason"
+  trace_add reopen "$(jq -cn --arg id "$id" --arg r "$reason" '{feature: $id, result: "reopened", reason: $r}')"
+  dependents="$(jq -r --arg id "$id" '[.features[] | select(.status == "passing" and ((.dependsOn // []) | index($id))) | .id] | join(", ")' "$(features_file)")"
+  echo "🔁 reopen $id → pending (통과 기록은 history 에). 다음: feature edit $id --desc … --acceptance … 로 새 요구를 적는다"
+  [[ -z "$dependents" ]] || echo "   이 기능에 기대는 통과 기능: $dependents — 같은 결정으로 요구가 바뀌었으면 함께 다시 연다"
+  return 0
 }
