@@ -1376,7 +1376,7 @@ test_loop_run_invokes_headless_claude_with_workflow() {
   assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run --max 5 --parallel 2 --plugin-dir /opt/harness
   assert_contains "$(cat "$bin/prompt")" '"scriptPath": "'"$(project_root)"'/.harness/bin/feature-loop.js"'
   assert_contains "$(cat "$bin/prompt")" '{"maxIterations":5,"parallel":2,"agents":{"runner":"agent-harness:harness-runner"'
-  assert_contains "$(paste -sd ' ' "$bin/args")" "-p --output-format text --permission-mode acceptEdits"
+  assert_contains "$(paste -sd ' ' "$bin/args")" "-p --output-format json --permission-mode acceptEdits"
   assert_contains "$(paste -sd ' ' "$bin/args")" "--plugin-dir /opt/harness"
   assert_eq "$(ls .harness/runs/*.log | wc -l | tr -d ' ')" "1"
   assert_eq "$(jq -r 'select(.event == "loop-run") | .exitCode' .harness/trace.jsonl)" "0"
@@ -1816,6 +1816,52 @@ test_unfinished_loop_parks_in_flight_attempt_for_resume() {
   assert_contains "$(cat .harness/runs/report.md)" "이어서 할 시도를 보관: x"
   assert_contains "$(h feature start x)" "실행이 끊겨 보관한 이 기능의 앞 시도"
   assert_eq "$(cat src/x.js)" "export const x = 1;"
+}
+
+# 기능당 비용: 루프가 바퀴마다 남긴 누적 출력 토큰 · 세션 사용량의 증가로 잰다(모델 호출 없음).
+# 루프 종료를 넘는 구간(다음 실행)은 세지 않는다.
+test_report_shows_cost_per_feature_and_run_totals() {
+  local t=.harness/trace.jsonl
+  cat >> "$t" <<'TRACE'
+{"ts":"2026-01-01T00:00:00Z","event":"tick","outputTokens":0,"session":10,"week":5}
+{"ts":"2026-01-01T00:01:00Z","event":"implement","feature":"a","mode":"sequential","attempt":1}
+{"ts":"2026-01-01T00:05:00Z","event":"record","feature":"a","result":"passing"}
+{"ts":"2026-01-01T00:05:01Z","event":"tick","outputTokens":5000,"session":14,"week":5}
+{"ts":"2026-01-01T00:06:00Z","event":"implement","feature":"b","mode":"sequential","attempt":1}
+{"ts":"2026-01-01T00:09:00Z","event":"verify","feature":"b","result":"fail"}
+{"ts":"2026-01-01T00:09:01Z","event":"tick","outputTokens":9000,"session":20,"week":6}
+{"ts":"2026-01-01T00:10:00Z","event":"implement","feature":"b","mode":"sequential","attempt":2}
+{"ts":"2026-01-01T00:12:00Z","event":"record","feature":"b","result":"passing"}
+{"ts":"2026-01-01T00:12:01Z","event":"tick","outputTokens":12000,"session":25,"week":6}
+{"ts":"2026-01-01T00:12:02Z","event":"loop-end","result":"all-done","reason":""}
+{"ts":"2026-01-01T00:12:03Z","event":"loop-run","log":"x.log","exitCode":0,"finished":true,"costUsd":3.14159,"inputTokens":120,"outputTokens":12000,"cacheReadTokens":900000,"cacheWriteTokens":80000,"turns":42,"durationMs":720000}
+{"ts":"2026-01-02T00:00:00Z","event":"tick","outputTokens":0,"session":3,"week":7}
+{"ts":"2026-01-02T00:01:00Z","event":"implement","feature":"c","mode":"sequential","attempt":1}
+TRACE
+  h trace report >/dev/null 2>&1
+  local report
+  report="$(cat .harness/runs/report.md)"
+  assert_contains "$report" "## 기능당 비용"
+  assert_contains "$report" "| b | 2 | 7000 | 11%p |"
+  assert_contains "$report" "| a | 1 | 5000 | 4%p |"
+  assert_not_contains "$report" "| c |" "(끝나지 않은 다음 실행의 구간은 세지 않는다)"
+  assert_contains "$report" "| 2026-01-01T00:12:03Z | 3.14 | 12000 | 120 · 900000 · 80000 | 42 | 12 |"
+  h loop tick --json --spent 321 >/dev/null
+  assert_eq "$(tail -n 1 "$t" | jq -c '{event, outputTokens}')" '{"event":"tick","outputTokens":321}'
+  h trace report --stop-reason all-done --spent 654 >/dev/null 2>&1
+  assert_eq "$(jq -r 'select(.event == "tick") | .outputTokens' "$t" | tail -n 1)" "654" "(루프가 끝날 때의 값이 마지막 바퀴의 끝값)"
+}
+
+# headless 결과(JSON)의 비용 · 토큰 · 턴을 trace 에 남기고, 사람이 읽는 기록에는 결과 글만 붙인다
+test_loop_run_records_headless_cost() {
+  add_feature a "첫째" 'true'
+  local bin
+  bin="$(fake_loop_claude '{"type":"result","subtype":"success","result":"루프 끝 — 모두 통과","total_cost_usd":1.25,"usage":{"input_tokens":10,"output_tokens":4000,"cache_read_input_tokens":50000,"cache_creation_input_tokens":7000},"num_turns":12,"duration_ms":90000}')"
+  assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run
+  assert_eq "$(jq -c 'select(.event == "loop-run") | {costUsd, outputTokens, cacheReadTokens, turns}' .harness/trace.jsonl)" \
+    '{"costUsd":1.25,"outputTokens":4000,"cacheReadTokens":50000,"turns":12}'
+  assert_contains "$(cat .harness/runs/*.log)" "루프 끝 — 모두 통과"
+  assert_not_contains "$(cat .harness/runs/*.log)" "total_cost_usd"
 }
 
 test_loop_run_refuses_second_run_while_locked() {

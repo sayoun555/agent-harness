@@ -83,6 +83,35 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
           | .[0:$i + 1] as $run
           | "| \(.[0].feature) | \([$run[] | select(.result == "fail" or .result == "reject")] | length) | \(minutes($run[0].ts; $run[-1].ts)) |" ),
         "",
+        ( [$t | to_entries[] | select(.value.event == "tick" and (.value.outputTokens | type) == "number")
+             | {at: .key, tokens: .value.outputTokens, session: .value.session}] as $ticks
+          | [range(0; ($ticks | length) - 1) as $i | $ticks[$i] as $a | $ticks[$i + 1] as $b
+              | select($b.tokens >= $a.tokens)
+              | select(any($t[($a.at + 1):$b.at][]; .event == "loop-end") | not)
+              | {features: ([$t[($a.at + 1):$b.at][]
+                             | select(.feature != null and (.event | IN("implement", "verify", "review", "record", "ask", "adopt")))
+                             | .feature] | unique),
+                 tokens: ($b.tokens - $a.tokens),
+                 usage: (if ($a.session | type) == "number" and ($b.session | type) == "number" and $b.session >= $a.session
+                         then $b.session - $a.session else null end)}
+              | select(.features | length > 0)]
+          | group_by(.features | join(" + "))
+          | map({name: (.[0].features | join(" + ")), rounds: length, tokens: (map(.tokens) | add),
+                 usage: (if any(.[]; .usage == null) then null else (map(.usage) | add) end)})
+          | sort_by(-.tokens)
+          | if length == 0 then empty
+            else ("## 기능당 비용", "",
+                  "루프가 바퀴마다 남긴 누적 출력 토큰 · 세션 사용량의 증가다(모델 호출 없음). 출력 토큰은 그 바퀴에 루프 · 구현자 · 검증자 · 실행기가 쓴 것을 합한 값이고, 한 바퀴에 기능이 여럿이면(병렬) 함께 센다. 입력 · 캐시 토큰은 아래 실행 합계에 있다.", "",
+                  "| 기능 | 바퀴 | 출력 토큰 | 세션 사용량 |", "|---|---|---|---|",
+                  (.[] | "| \(.name) | \(.rounds) | \(.tokens) | \(if .usage == null then "—" else "\(.usage)%p" end) |"), "")
+            end ),
+        ( [$t[] | select(.event == "loop-run" and (.costUsd | type) == "number")]
+          | if length == 0 then empty
+            else ("## 실행 합계 — headless 루프", "",
+                  "loop run 한 번의 claude 세션 전체(서브에이전트 포함)다. 구독이면 비용은 청구액이 아니라 API 단가로 환산한 값이다.", "",
+                  "| 시각 | 비용(USD) | 출력 토큰 | 입력 · 캐시 읽기 · 캐시 쓰기 | 턴 | 분 |", "|---|---|---|---|---|---|",
+                  (.[] | "| \(.ts) | \(((.costUsd * 100) | round) / 100) | \(.outputTokens // 0) | \(.inputTokens // 0) · \(.cacheReadTokens // 0) · \(.cacheWriteTokens // 0) | \(.turns // 0) | \(((.durationMs // 0) / 60000) | floor) |"), "")
+            end ),
         "## 기능을 넘어 반복된 반려 기준",
         "",
         "품질 기준 ID(Q2 · P1 …)만 센다. REQ(요구) · REG(회귀)는 기능마다 다른 내용이라 반복으로 보지 않는다.",

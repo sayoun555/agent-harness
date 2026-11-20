@@ -380,7 +380,8 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
   if (budget.total && budget.remaining() < BUDGET_FLOOR) { stopReason = 'budget'; break }
   // 요금제 사용량(모델 호출 없음). 읽지 못하면 멈추지 않는다. 한도에 걸려 기능 중간에 끊기기 전에 멈춘다.
   // 사람이 멈춤을 요청했으면(loop stop) 다음 기능을 시작하지 않는다. 사용량과 같은 명령으로 묻는다(바퀴마다 한 번).
-  const read = await runHarness('loop tick --json', `사용량#${iteration}`)
+  // 누적 출력 토큰을 넘겨 trace 에 남긴다 — 보고서가 바퀴 사이 증가로 기능당 비용을 잰다(모델 호출 없음)
+  const read = await runHarness(`loop tick --json --spent ${budget.spent()}`, `사용량#${iteration}`)
   if (read && read.stopRequested) { stopReason = 'stopped'; break }
   usage = read && read.result === 'ok' ? read : null
   if (usage && usage.stop) { stopReason = 'usage-limit'; break }
@@ -443,7 +444,7 @@ const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${s
     : `${usage.summary} (기준 ${usage.stopPercent}%)`) : ''
 const stopNote = (stopWhy ? ` --reason ${shellQuote(stopWhy)}` : '') + (agentsFallback ? ` --agents-fallback ${shellQuote(agentsFallback)}` : '')
   + (preflight.effort ? ` --effort ${shellQuote(JSON.stringify(EFFORT))}` : '')
-const report = await runHarness(`trace report --stop-reason ${stopReason}${stopNote} --json`, '보고서')
+const report = await runHarness(`trace report --stop-reason ${stopReason}${stopNote} --spent ${budget.spent()} --json`, '보고서')
 const byStatus = (status) => features
   .filter((f) => f.status === status)
   .map((f) => ({ id: f.id, reason: f.lastFailure || '' }))

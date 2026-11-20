@@ -15,3 +15,14 @@ trace_add() {
   jq -cn --arg ts "$(utc_now)" --arg event "$event" --argjson payload "$payload" \
     '{ts: $ts, event: $event} + $payload' >> "$file"
 }
+
+# 루프의 바퀴마다(그리고 끝날 때) 사용량과 누적 출력 토큰을 남긴다. 보고서가 바퀴 사이 증가로 기능당 비용을 잰다(모델 호출 없음).
+#   세션 · 주간 %는 /usage 를 읽지 못하면 비운다. 누적 출력 토큰은 루프 한 번(Workflow 한 번) 안에서만 이어진다.
+trace_usage_tick() {  # trace_usage_tick <usage JSON> <누적 출력 토큰>
+  trace_add tick "$(jq -c --argjson spent "$2" '
+    {outputTokens: $spent}
+    + (if .result == "ok" then
+         {session: ([.limits[] | select(.name == "Current session") | .percent] | max),
+          week: ([.limits[] | select(.name | startswith("Current week")) | .percent] | max)}
+       else {} end)' <<<"$1")"
+}

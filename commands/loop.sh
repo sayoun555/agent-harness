@@ -104,7 +104,7 @@ loop_end_count() {
 }
 
 claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
-  CLAUDE_ARGS=(-p --output-format text)
+  CLAUDE_ARGS=(-p --output-format json)   # 끝에 결과 글과 함께 비용 · 토큰 · 턴이 온다 — trace 에 남긴다
   local extra
   while IFS= read -r extra; do [[ -n "$extra" ]] && CLAUDE_ARGS+=("$extra"); done < <(cfg_lines '.loop.headless.claudeArgs')
   [[ -n "$1" ]] && CLAUDE_ARGS+=(--plugin-dir "$1")
@@ -209,15 +209,33 @@ run_once() {  # run_once <max> <parallel> <wait-ms>
   info "▶ loop: pending $(pending_count)개, 최대 ${max}바퀴, 병렬 ${parallel} — 기록 ${log#"$PROJECT_ROOT"/}"
   ends_before="$(loop_end_count)"
   # claude 의 pid 를 잠금에 적고 그 자리에서 claude 가 된다(exec) — loop stop --now 가 끝낼 대상. 전경 실행이라 Ctrl-C 는 그대로다.
+  local result="${log%.log}.json"
   loop_prompt "$max" "$parallel" | env "$CLAUDE_BACKGROUND_WAIT_ENV=$wait_ms" \
-    bash -c 'echo "$$" >> "$1"; shift; exec "$@"' _ "$LOCK_FILE" claude "${CLAUDE_ARGS[@]}" > "$log" 2>&1 || code=$?
+    bash -c 'echo "$$" >> "$1"; shift; exec "$@"' _ "$LOCK_FILE" claude "${CLAUDE_ARGS[@]}" > "$result" 2> "$log" || code=$?
   [[ "$(loop_end_count)" -gt "$ends_before" ]] || finished=false
   trace_add loop-run "$(jq -cn --arg log "${log#"$PROJECT_ROOT"/}" --argjson code "$code" --argjson finished "$finished" \
-    '{log: $log, exitCode: $code, finished: $finished}')"
+    --argjson cost "$(run_cost_json "$result")" '{log: $log, exitCode: $code, finished: $finished} + $cost')"
+  append_result_text "$result" "$log"
   tail -n 40 "$log"
   if [[ "$(cat "$STOP_FILE" 2>/dev/null)" == now ]]; then finish_stopped_loop "$log"; return 0; fi
   [[ "$finished" == true ]] || stop_unfinished_loop "$log" "$code"
   [[ "$code" -eq 0 ]] || die "$EXIT_GATE_FAILED" "loop: claude 가 $code 로 끝났다 — $log"
+}
+
+# headless 결과(JSON)의 비용 · 토큰 · 턴 · 시간 → trace 칸 (JSON 이 아니면 {}). 구독이면 비용은 청구액이 아니라 API 단가로 환산한 값이다.
+run_cost_json() {  # run_cost_json <결과 파일>
+  jq -c 'if type == "object" and .type == "result" then
+      {costUsd: .total_cost_usd, inputTokens: .usage.input_tokens, outputTokens: .usage.output_tokens,
+       cacheReadTokens: .usage.cache_read_input_tokens, cacheWriteTokens: .usage.cache_creation_input_tokens,
+       turns: .num_turns, durationMs: .duration_ms}
+      | with_entries(select(.value != null))
+    else {} end' "$1" 2>/dev/null || echo '{}'
+}
+
+# 사람이 읽는 기록에는 결과 글만 붙인다. JSON 이 아니면(예전 CLI · 끊긴 출력) 받은 그대로 붙인다.
+append_result_text() {  # append_result_text <결과 파일> <기록>
+  [[ -s "$1" ]] || return 0
+  jq -er 'select(type == "object" and .type == "result") | .result // ""' "$1" >> "$2" 2>/dev/null || cat "$1" >> "$2"
 }
 
 # 터미널 · 대화 세션의 도구 시간 제한과 떼어 띄운다(현장 보고 J14). 사전 점검은 이미 했다.
@@ -272,10 +290,13 @@ cmd_stop() {
 }
 
 cmd_tick() {
-  local usage stop=false
+  local usage stop=false spent
+  [[ "${1:-}" == --json ]] && shift
+  spent="$(flag_value --spent "$@")"
   usage="$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null)"
   jq -e 'type == "object"' <<<"$usage" >/dev/null 2>&1 || usage='{"result":"unavailable"}'
   [[ -f "$STOP_FILE" ]] && { stop=true; rm -f "$STOP_FILE"; }   # 읽으면 지운다 — 다음 실행에 남지 않게
+  [[ "$spent" =~ ^[0-9]+$ ]] && trace_usage_tick "$usage" "$spent"
   jq -c --argjson s "$stop" '. + {stopRequested: $s}' <<<"$usage"
 }
 
@@ -329,6 +350,7 @@ EOF
 }
 
 source "$HARNESS_HOME/lib/trace.sh"
+source "$HARNESS_HOME/lib/cli.sh"
 case "${1:-}" in
   run)      shift; cmd_run "$@" ;;
   status)   shift; cmd_status "$@" ;;

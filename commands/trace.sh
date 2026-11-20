@@ -4,12 +4,13 @@
 #   harness trace show        전체
 #   harness trace tail [N]    마지막 N줄 (기본 20)
 #   harness trace summary     이벤트·결과별 개수
-#   harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--json]
+#   harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--json]
 #                             사람이 읽는 보고서(state.reportFile)를 다시 만든다 — 기능별 문제와 해결, 시간 · 시도,
 #                             반복된 반려 기준, 하네스 이상 신호, 사람이 할 일. 모델을 부르지 않는다.
 #                             --stop-reason 은 루프가 끝날 때 그 이유를 trace 에 먼저 남기고,
 #                             커밋 운용이면 바뀐 원장만 커밋한다. --agents-fallback 은 전용 에이전트 대신 기본 에이전트로 돈 이유.
 #                             --effort 는 루프가 구현자 · 검증자에 넘긴 추론 노력({implementer, reviewer}) — 루프 종료에 같이 남는다.
+#                             --spent 는 루프가 끝날 때의 누적 출력 토큰 — 사용량과 함께 마지막 바퀴의 끝값으로 남긴다(기능당 비용).
 #
 set -euo pipefail
 source "$HARNESS_HOME/lib/common.sh"
@@ -38,18 +39,20 @@ commit_ledger_at_loop_end() {  # commit_ledger_at_loop_end <stop-reason> → 커
 }
 
 cmd_report() {
-  local stop_reason="" reason="" agents_fallback="" effort="{}" json_mode=0 out ledger committed=""
+  local stop_reason="" reason="" agents_fallback="" effort="{}" spent="" json_mode=0 out ledger committed=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --stop-reason) stop_reason="${2:?--stop-reason 에 값}"; shift 2 ;;
       --reason)      reason="${2:-}"; shift 2 ;;
       --agents-fallback) agents_fallback="${2:-}"; shift 2 ;;
       --effort)      effort="${2:?--effort 에 값}"; shift 2 ;;
+      --spent)       spent="${2:-}"; shift 2 ;;
       --json)        json_mode=1; shift ;;
-      *) die "$EXIT_USAGE" "사용: harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--json]" ;;
+      *) die "$EXIT_USAGE" "사용: harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--json]" ;;
     esac
   done
   jq -e 'type == "object"' <<<"$effort" >/dev/null 2>&1 || die "$EXIT_USAGE" "--effort 는 JSON 객체: $effort"
+  [[ "$spent" =~ ^[0-9]+$ ]] && trace_usage_tick "$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null || echo '{}')" "$spent"
   [[ -n "$agents_fallback" ]] && trace_add agents-fallback "$(jq -cn --arg why "$agents_fallback" '{reason: $why}')"
   [[ -n "$stop_reason" ]] && trace_add loop-end "$(jq -cn --arg r "$stop_reason" --arg why "$reason" --argjson e "$effort" \
     '{result: $r, reason: $why} + (if $e == {} then {} else {effort: ($e | {implementer, reviewer})} end)')"
