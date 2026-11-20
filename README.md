@@ -47,7 +47,7 @@
 ## 설치
 
 필요한 것: `bash`, `git`, `jq`, Claude Code. macOS 기본 bash 3.2 에서도 돈다.
-Windows 는 Git for Windows 의 Git Bash 에서 돈다(CI 가 macOS · Ubuntu · Windows 세 곳에서 같은 테스트를 돌린다). WSL 안에서는 리눅스와 같다.
+Windows 는 Git for Windows 의 Git Bash 에서 돈다. CI 가 macOS · Ubuntu · Windows 세 곳에서 같은 테스트를 돌리게 되어 있지만, 0.3.0 이후 변경은 CI 가 돌지 못해 Windows 에서 확인하지 않았다(아래 알려진 한계). WSL 안에서는 리눅스와 같다.
 
 쓰려는 프로젝트 폴더에서 한 줄. 다시 실행하면 업데이트다.
 
@@ -62,7 +62,15 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 
 끝나면 `.harness/`, `.claude/settings.json`, `.gitignore` 를 커밋한다. 팀원이 clone 하면 같은 설정을 받는다.
 
-**플러그인 업데이트.** CLI(`~/.agent-harness`)와 Claude Code 가 불러온 플러그인은 따로 갱신된다. 플러그인이 낡으면 루프가 전용 에이전트를 찾지 못해 기본 에이전트로 돈다(도구 제한이 빠지고 시작 비용이 다섯 배쯤 된다). 루프 결과의 `agentsFallback` · 보고서의 이상 신호에 나오면 `claude plugin update agent-harness@agent-harness` 뒤 Claude Code 를 다시 연다.
+**플러그인 업데이트.** 플러그인이 켜진 프로젝트에서는 `.harness/bin/harness` 가 플러그인 캐시의 하네스를 실행한다. 캐시는 버전마다 폴더(`~/.claude/plugins/cache/agent-harness/agent-harness/<버전>/`)라서, 새 버전을 받으려면 아래 순서를 밟고 Claude Code 를 다시 연다 — 다시 열어야 세션 시작 훅이 `.harness/bin/harness` 를 새 버전으로 바꾼다.
+
+```bash
+claude plugin marketplace update agent-harness
+claude plugin update agent-harness@agent-harness --scope project   # 설치한 범위에 맞춘다
+cat .harness/bin/harness                                           # 경로의 버전을 확인한다
+```
+
+플러그인이 낡으면 루프가 전용 에이전트를 찾지 못해 기본 에이전트로 돈다(도구 제한이 빠지고 시작 비용이 다섯 배쯤 된다). 루프 결과의 `agentsFallback` · 보고서의 이상 신호로 알 수 있다. git 훅은 init 한 하네스 폴더(`~/.agent-harness`)의 것을 쓴다.
 
 **플러그인 설치 범위.** 프로젝트 설정에서 켜는 것(`enabledPlugins`)과 설치는 따로다. `project` · `local` 범위 설치는 설치할 때의 폴더에서만 실린다. 다른 폴더에만 설치돼 있으면 전용 에이전트 정의가 없어 루프가 조용히 기본 에이전트로 돌았다. 지금은 사전 점검이 `claude plugin list` 로 이 프로젝트에 닿는 설치(사용자 범위, 또는 이 폴더의 프로젝트 · 로컬 범위)를 찾고, 없으면 모델을 부르기 전에 멈추고 `claude plugin install agent-harness@agent-harness --scope project` 를 알려 준다. `claude` 가 없거나 목록을 읽지 못하면 켜짐 설정만 믿는다.
 
@@ -96,6 +104,10 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 | "캐싱은 Redis로 해" | 판단을 기다리던 기능에 결정을 붙여 다시 대기열에 |
 | "결제 기능 승인해 줘" | 보관한 변경(브랜치 또는 패치)의 diff 를 보여 주고 승인 |
 | "그거 다시 해 줘" | 원인을 확인한 막힌 기능을 다시 대기열에 |
+| "루프 어디까지 돌았어", "루프 멈춰" | `loop status` 로 상태를 보여 주고, 멈춤은 지금 기능을 마치고(`loop stop`) — "당장" 이면 `--now` |
+| "한도 풀리면 다시 돌려" | `loop run --detach --wait-for-reset` 으로 떼어 띄운다 |
+| "그 결정 바뀌었어, 다시 해 줘" | 통과한 기능을 다시 열고(`feature reopen`) 새 요구를 적는다 |
+| "기능마다 비용 얼마나 썼어" | 보고서의 기능당 비용 · 실행 합계 절을 보여 준다 |
 
 스킬은 첫 단계에서 `.harness/project.json` 이 있는지 확인하고, 없으면 한 줄만 알리고 끝난다.
 훅은 모델 밖의 셸 스크립트라 하네스가 없는 곳에서는 출력 없이 끝난다(토큰 0).
@@ -152,7 +164,7 @@ curl -fsSL https://raw.githubusercontent.com/sayoun555/agent-harness/main/instal
 |---|---|---|
 | 비교 기준 | HEAD | 기준선 (`harness baseline save`, git 트리 객체) |
 | 통과 기록 | 기능마다 git 커밋 | 원장 passing + 기준선 갱신 |
-| 막힘·승인 대기 기능의 변경 | `harness/<id>` 브랜치에 보관 | `.harness/parked/<id>.patch` 에 보관 |
+| 트리를 떠나는 기능의 변경(판단 대기 · 막힘 · 승인 대기 · park · 끊긴 실행) | `harness/<id>` 브랜치에 보관 | `.harness/parked/<id>.patch` 에 보관 |
 | 병렬 | 각자 워크트리 (claim 은 쓰지 않는다) | 같은 트리 + 기능별 범위(claim) + 빌드 잠금 |
 
 **같은 트리의 소유권.** 범위(claim)가 없는 기능은 작업 트리 전체를 자기 변경으로 본다. 그래서 같은 트리에 기록 전인 다른 기능이 있으면(검증·검토를 통과했거나, 이 트리에서 구현을 시작한 기능) 게이트·검증·기록이 아무것도 건드리지 않고 멈춘다. 여러 기능을 같은 트리에서 동시에 하려면 claim 으로 범위를 나눈다. 커밋 없이 운용하는 루프는 순차에서도 구현자가 바꾼 파일을 claim 한다.
@@ -230,7 +242,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
   Figma 링크가 있는 기능은 Figma MCP 를 가진 정의로 띄운다. 조건은 셋이다: 플러그인이 켜져 있다 · 그 기능에 Figma 링크가 있다 · 정의가 아는 이름(`figma`, `plugin:figma:figma`)의 Figma MCP 가 연결돼 있다. 하나라도 빠지면 그 기능만 기본 에이전트로 띄운다.
   프로젝트 CLAUDE.md 는 그대로 실린다. 검증자가 MCP 로 화면을 봐야 할 때만 기본 에이전트로 띄운다.
 - **대상 저장소에서 연 세션으로 작업한다.** 다른 저장소에서 연 세션이면 그 저장소의 CLAUDE.md·메모리가 모든 서브에이전트에 실린다. 플러그인이 대상 프로젝트에만 켜져 있으면 그 세션에는 전용 에이전트가 없고(루프가 기본 에이전트로 바꾼다), Workflow 도구가 프로젝트 안의 워크플로우 사본을 거부한다(그때는 루프 없이 스킬 2B 로).
-- **하네스를 고치는 저장소를 현장에서 그대로 쓰지 않는다.** 프로젝트의 `.harness/bin/harness` 는 하네스 폴더를 그대로 실행한다. 하네스를 고치는 클론을 가리키면, 돌고 있는 루프가 수정 중인 코드로 돈다. 현장은 설치 스크립트가 받는 `~/.agent-harness` 를 쓴다.
+- **하네스를 고치는 저장소를 현장에서 그대로 쓰지 않는다.** 프로젝트의 `.harness/bin/harness` 는 그것을 마지막으로 쓴 하네스를 실행한다 — 플러그인이 켜진 세션이면 플러그인 캐시(버전 폴더), init · 설치 스크립트로 썼으면 그 폴더다. git 훅은 init 한 폴더의 것이다. 하네스를 고치는 클론을 가리키면 돌고 있는 루프 · 훅이 수정 중인 코드로 돈다. 현장은 설치 스크립트가 받는 `~/.agent-harness` 와 플러그인을 쓰고, 하네스 개발은 별도 클론 · 워크트리에서 한다.
 - **이 프로젝트에서 쓰지 않는 플러그인·MCP 는 끈다.** 전역으로 켠 것은 `/plugin` 에서 프로젝트 범위로 옮긴다. `claude mcp list` 로 확인한다.
 - **서브에이전트는 한 번 쓰고 버린다.** 시도마다 새 구현자, 검증마다 새 검증자. 끝난 에이전트에 후속 지시를 이어 붙이면 앞 맥락이 쌓여 비용이 늘고 판단이 흐려진다. 표준 프롬프트 머리에 "기능 · 시도 N · 구현|검증 전용" 이 찍힌다.
 - **서브에이전트 프롬프트는 한 줄이다.** `harness prompt implement|review ID` 를 실행하라고만 한다. 경위 설명·사용자 발언·스펙 전문을 붙이지 않는다. 표준 프롬프트가 읽을 설계 문서와 절만 가리킨다.
@@ -238,7 +250,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 ## 설정의 층
 
-`presets/_defaults.json` → `presets/<preset>.json` → `presets/addons/<addon>.json`(배열은 이어 붙임) → `.harness/project.json` 순서로 덮는다. 객체는 깊게 병합, 배열은 교체.
+`presets/_defaults.json` → `presets/<preset>.json` → 언어 층(`languages.<language>`, 아래) → `presets/addons/<addon>.json`(배열은 이어 붙임) → `.harness/project.json` 순서로 덮는다. 객체는 깊게 병합, 배열은 교체.
 스택 전용 내용(footgun·판단 기준·테스트 패턴·위험 경로)은 전부 프리셋에 있다. 코어 스크립트와 적대자 프로토콜에는 스택 이름이 나오지 않는다.
 이것이 루트 설정이다. 한 저장소에 스택이 여럿이면 폴더마다 설정을 하나씩 더 둔다(아래 워크스페이스).
 
@@ -319,7 +331,9 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 | 루프가 `waiting` 으로 끝남 (남은 기능이 막힘 · 승인 대기인 앞 기능을 기다림) | "뭐 기다려?" | 결과의 `waiting[].waitingFor` 를 승인 · reset 으로 풀면 다음 루프가 이어서 고른다 |
 | 기능을 잘못 등록함 · 순서를 바꾸고 싶음 | "F-06 은 F-05 다음에 해" | `harness feature edit ID --depends-on F-05` · `feature move` · `feature remove` |
 | 리뷰 문서의 지적(이번 기능이 건드리지 않은 레거시 코드)을 고치고 싶음 | "리뷰 문서 보고 고칠 것 기능으로 만들어 줘" | 검증자는 이번 변경만 본다. 지적을 설계 문서의 기능 분해로 옮기고 `design check` → `design import` (스킬 1A) |
-| 루프가 `usage-limit` 으로 멈춤 (요금제 사용량이 기준을 넘음) | "사용량 얼마나 남았어?" | `harness usage` 로 보고 한도가 풀린 뒤 다시 돌린다. 기준은 `loop.usageStopPercent`(0 이면 끔) |
+| 루프가 `usage-limit` 으로 멈춤 (요금제 사용량이 기준을 넘었거나, 기능 하나가 쓴 최대 폭을 더하면 100% 에 닿음) | "사용량 얼마나 남았어?" | `harness usage` 로 본다. 한도가 풀린 뒤 저절로 다시 돌게 하려면 `loop run --detach --wait-for-reset [--weekly-cap N]`. 기준은 `loop.usageStopPercent`(0 이면 끔) |
+| 루프를 멈춰야 함 (결정이 바뀜 · 다른 작업) | "루프 멈춰" | `harness loop stop` — 지금 기능을 마치고 멈춘다. 바로 끝내려면 `--now`(진행 중인 기능은 park 하고 보고서를 남긴다). 프로세스를 찾아 죽이지 않는다 |
+| 루프가 `interrupted` 로 끝남 (오류 · 계정 한도 · 대기 한도) | "왜 끊겼어?" | 진행 중이던 시도는 저절로 보관됐고(`park --resume`), 다음에 그 기능의 구현을 시작할 때 되살아난다. 보고서의 이상 신호와 로그 끝을 본다 |
 
 ## 다른 도구
 
@@ -327,7 +341,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 - **`--no-verify` 차단**: `export PATH="$HOME/.agent-harness/guard/bin:$PATH"`
 - **Codex**: `.harness/bin/harness init --codex` 가 `.codex/hooks.json` 을 만든다.
 - **CI**: `.harness/bin/harness init --ci` 가 워크플로우를 만든다. 저장소 변수 `HARNESS_REPO`·`HARNESS_REF` 로 이 하네스를 버전 고정 참조한다.
-- **명령으로 직접**: `.harness/bin/harness --help`
+- **명령으로 직접**: `.harness/bin/harness --help`(명령 목록), `harness help <명령>` · `harness <명령> [하위명령] --help`(그 명령의 사용법)
 
 ## 근거
 
@@ -342,7 +356,7 @@ bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입�
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인
-node tests/workflow-sim-recovery.mjs  # 복구: 전용 에이전트 없는 세션 · 프로젝트 밖 작업 디렉터리 · 잃은 응답 · 헛도는 반복
+node tests/workflow-sim-recovery.mjs  # 복구: 전용 에이전트 없는 세션 · 프로젝트 밖 작업 디렉터리 · 잃은 응답 · 헛도는 반복 · 판정 제출 막힘 · drift 재확인 · 멈춤 요청 · 예상 사용량 멈춤
 node tests/fuzz-ledger.mjs            # 원장 퍼즈: 명령을 무작위 순서로 돌려 규칙끼리 부딪히는 곳을 찾는다 (모델 호출 없음, 시드로 재현)
 ```
 
