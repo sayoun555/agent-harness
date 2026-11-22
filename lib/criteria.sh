@@ -52,17 +52,24 @@ print_files() {  # print_files < 파일 목록 — 이어 붙여 출력
   return 0
 }
 
-# 기준 문장의 언어별 줄("- (Java) …" · "- (Kotlin) …"). 기준 범위의 설정이 모두 언어를 골랐으면 고른 언어의 줄만 남긴다.
-#   하나라도 고르지 않았으면 모두 남긴다(두 표현이 다 나온다). 프리셋이 아는 언어 이름의 줄만 거른다(현장 보고 K3).
+# 기준 문장의 언어별 줄("- (Java) …" · "- (Kotlin) …" · "- (Python) …"). 언어 이름의 줄만 거른다(현장 보고 K3).
+#   기준 범위의 설정이 모두 언어를 골랐으면 고른 언어의 줄만 남긴다. 하나라도 고르지 않았으면 범위의 프리셋이 아는
+#   언어의 줄을 모두 남긴다(두 표현이 다 나온다). 다른 프리셋의 언어 줄은 뺀다(Spring 프로젝트에 Python 줄이 실리지 않게,
+#   현장 보고 O3). 언어를 하나도 모르는 범위(generic 등)면 모두 남긴다.
 criteria_language_filter() {
-  local chosen known
+  local chosen scope_languages known allowed
   chosen="$(scoped_config_lines '[.language // "*"]' | sort -u | paste -sd' ' -)"
-  if [[ -z "$chosen" || " $chosen " == *" * "* ]]; then cat; return 0; fi
-  known="$(scoped_config_lines '(.languages // {}) | keys | map(select(startswith("_") | not))' | sort -u | paste -sd' ' -)"
-  awk -v chosen=" $chosen " -v known=" $known " '
+  scope_languages="$(scoped_config_lines '(.languages // {}) | keys | map(select(startswith("_") | not))' | sort -u | paste -sd' ' -)"
+  if [[ -n "$chosen" && " $chosen " != *" * "* ]]; then allowed="$chosen"
+  elif [[ -n "$scope_languages" ]]; then allowed="$scope_languages"
+  else cat; return 0; fi
+  known="$( { printf '%s\n' $scope_languages
+              jq -r '(.languages // {}) | keys[] | select(startswith("_") | not)' "$HARNESS_HOME"/presets/*.json 2>/dev/null; } \
+            | sort -u | paste -sd' ' -)"
+  awk -v allowed=" $allowed " -v known=" $known " '
     match($0, /^[[:space:]]*- \([A-Za-z]+\) /) {
       tag = tolower(substr($0, index($0, "(") + 1, index($0, ")") - index($0, "(") - 1))
-      if (index(known, " " tag " ") && !index(chosen, " " tag " ")) next
+      if (index(known, " " tag " ") && !index(allowed, " " tag " ")) next
     }
     { print }'
 }

@@ -13,7 +13,8 @@ USAGE="$(usage_json)"
 if [[ "${1:-}" == "--json" ]]; then
   printf '%s\n' "$USAGE"
 elif [[ "$(jq -r .result <<<"$USAGE")" == ok ]]; then
-  jq -r '"사용량: \(.summary)" + (if .stopPercent > 0 then " (루프는 \(.stopPercent)% 에서 멈춘다)" else "" end)' <<<"$USAGE"
+  jq -r '"사용량: \(.summary)" + (if .stopPercent > 0 then " (루프는 \(.stopPercent)% 에서 멈춘다)" else "" end)
+         + (if (.budgetPercent // 0) > 0 then " · 루프 하나는 시작한 뒤 세션 \(.budgetPercent)%p 까지 쓴다" else "" end)' <<<"$USAGE"
 else
   jq -r '"ℹ️ 사용량을 읽지 못했다: \(.reason)"' <<<"$USAGE"
 fi

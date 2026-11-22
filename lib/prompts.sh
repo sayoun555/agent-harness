@@ -33,7 +33,11 @@ feature_brief_block() {  # feature_brief_block <id>
        then "\n\n[이 기능이 맡은 기본 동작 — 설계에서 반영하기로 했다]\n" + ([.baseline[] | "- \(.id) \(.title): \(.how)"] | join("\n"))
        else "" end)
     + (if (.decisions // []) | length > 0
-       then "\n\n[사람이 내린 결정 — 그대로 따른다]\n" + ([.decisions[] | "- \(.question) → \(.answer)"] | join("\n"))
+       then "\n\n[사람이 내린 결정 — 그대로 따른다]\n"
+            + ([.decisions[] | "- \(.question) → \(.answer)" + (if (.reason // "") != "" then " (이유: \(.reason))" else "" end)] | join("\n"))
+       else "" end)
+    + (if (.followUps // []) | length > 0
+       then "\n\n[다른 기능의 검증자가 이 기능에 넘긴 후속 과제 — 이 기능의 범위에서 다룬다]\n" + ([.followUps[] | "- \(.note) (\(.from) 검증에서)"] | join("\n"))
        else "" end)
     + (if (.parked.ref // "") != "" and .status == "pending" then
          (if $parked_for == "needs-decision" or $parked_for == "interrupted"

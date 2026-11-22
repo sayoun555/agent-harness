@@ -161,9 +161,27 @@ review_by_checklist() {  # review_by_checklist <id> <json-mode> <대조표>
     violated: [.[] | select(.result == "violated") | .id], na: [.[] | select(.result == "na") | .id]})
     + ([(.followUps // [])[]? | objects | select((.note // "") != "") | {area: (.area // ""), note}]
        | if length == 0 then {} else {followUps: .} end)' <<<"$verdict")"
+  hand_over_follow_ups "$id"
   set_feature_fields "$id" "$(jq -cn --arg v "$verdict" '{lastReview: (try ($v | fromjson) catch $v)}')"
   if [[ "$VERDICT_DECISION" == approve ]]; then approve_review "$id" "$json_mode" "$VERDICT_REASON"
   else reject_review "$id" "$json_mode" "$VERDICT_REASON"; fi
+}
+
+# 후속 과제의 area 에 원장의 다른 기능 id 가 있으면 그 기능에 붙인다 — 구현 지시문에 들어가 다음 구현자가 모르고 지나가지 않게(현장 보고 O9).
+#   통과한 기능에는 붙이지 않는다(다시 구현하지 않는다 — 보고서의 후속 과제에만 남는다). 붙인 곳은 기록에 handedTo 로 남긴다.
+hand_over_follow_ups() {  # hand_over_follow_ups <id> → REVIEW_CHECKS 의 followUps 에 handedTo
+  local id="$1" handed
+  jq -e '(.followUps // []) | length > 0' <<<"$REVIEW_CHECKS" >/dev/null 2>&1 || return 0
+  handed="$(jq -c --arg id "$id" --argjson c "$REVIEW_CHECKS" '
+    [.features[] | select(.id != $id and .status != "passing") | .id] as $open
+    | $c.followUps | map(. + {handedTo: ([.area | scan("[a-z0-9]+(?:-[a-z0-9]+)*")] | unique | map(select(. as $t | $open | index($t))))}
+                         | if (.handedTo | length) == 0 then del(.handedTo) else . end)' "$(features_file)")"
+  REVIEW_CHECKS="$(jq -c --argjson h "$handed" '.followUps = $h' <<<"$REVIEW_CHECKS")"
+  jq -e 'any(.[]; has("handedTo"))' <<<"$handed" >/dev/null || return 0
+  json_update "$(features_file)" '
+    reduce ($handed[] | . as $f | (.handedTo // [])[] | {target: ., note: $f.note}) as $h (.;
+      (.features[] | select(.id == $h.target)) |= (.followUps = (((.followUps // []) + [{from: $from, note: $h.note}]) | unique)))' \
+    --argjson handed "$handed" --arg from "$id"
 }
 
 cmd_review() {

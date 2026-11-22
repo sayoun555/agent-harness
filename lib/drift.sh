@@ -101,6 +101,20 @@ reopen_drifted_features() {  # → 다시 연 기능 "ID<TAB>경로들" 한 줄�
   return 0
 }
 
+# 검증 뒤 바뀐 파일 가운데 통과한 기능 둘 이상이 함께 가진 문서(소스가 아닌 파일) — 공용 기록(결정 기록 · 변경 기록 · 목차)으로 보인다.
+#   그대로 다시 열면 사람이 한 줄 덧붙일 때마다 그 파일을 가진 통과 기능이 전부 다시 열린다(현장 보고 O10).
+#   소스는 넣지 않는다 — 여러 기능이 함께 고친 코드가 바뀌면 다시 검증하는 것이 drift 의 목적이다.
+shared_drifted_records() {  # → "경로<TAB>기능, 기능" 한 줄씩
+  local path owners
+  while IFS= read -r path; do
+    [[ -z "$path" ]] && continue
+    has_checked_extension "$path" && continue
+    owners="$(passing_features_owning "$path" | paste -sd, -)"
+    [[ "$owners" == *,* ]] && printf '%s\t%s\n' "$path" "${owners//,/, }"
+  done < <(drifted_features | cut -f2 | tr ',' '\n' | sort -u)
+  return 0
+}
+
 # 이 파일을 검증한 통과 기능 (편집 직후 경고용): ID 한 줄씩
 passing_features_owning() {  # passing_features_owning <상대 경로>
   jq -r --arg p "$1" '.features[] | select(.status == "passing" and ((.verifiedFiles // {}) | has($p))) | .id' "$(features_file)"

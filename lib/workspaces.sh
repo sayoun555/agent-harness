@@ -200,7 +200,29 @@ workspace_dir_command() {  # workspace_dir_command <이름|-> <명령> → 루�
 workspace_cfg() { ( use_workspace "$1"; cfg "$2" ); }   # workspace_cfg <이름|-> <jq-경로>
 
 workspace_build_command() {  # workspace_build_command <이름|-> <build 키> → 그 폴더에서 도는 빌드 명령 (설정 없으면 빈 출력)
+  [[ -n "$(build_files_waiting "$1")" ]] && return 0   # 빌드 파일이 아직 없다 — 건너뛴다
   workspace_dir_command "$1" "$(workspace_cfg "$1" ".build.$2")"
+}
+
+# 빌드 명령이 기대는 파일(build.requiresFiles, 그 폴더 기준)이 아직 없으면 빌드 명령(컴파일 · 포맷 · 테스트)을 건너뛴다.
+#   새 저장소에서는 골격 기능이 pyproject.toml 같은 빌드 파일을 만들기 전까지 명령이 돌 수 없다(현장 보고 O4) — 사전 점검이
+#   막히거나, 사람이 명령을 비워 뒀다가 채우는 사이 지나간 기능이 게이트를 받지 못한다. 만든 기능의 게이트부터 돈다.
+#   한 번 생긴 파일(HEAD 나 기준선에 있다)이 없어졌으면 건너뛰지 않는다 — 빌드 파일을 지워 게이트를 피하지 못하게.
+build_files_waiting() {  # build_files_waiting <이름|-> → 아직 없는 파일(저장소 기준 경로) 한 줄씩
+  local files dir="" file path tree
+  files="$( use_workspace "$1"; cfg_lines '.build.requiresFiles' )"
+  [[ -z "$files" ]] && return 0
+  if [[ "$1" != "$ROOT_WORKSPACE" ]]; then find_workspace "$1" || return 0; dir="${WS_DIRS[$WS_INDEX]%/}/"; fi
+  tree="$(jq -r '.tree // empty' "$PROJECT_HARNESS_DIR/baseline.json" 2>/dev/null || true)"
+  while IFS= read -r file; do
+    [[ -z "$file" ]] && continue
+    path="$dir${file#./}"
+    [[ -e "$PROJECT_ROOT/$path" ]] && continue
+    git -C "$PROJECT_ROOT" cat-file -e "HEAD:$path" 2>/dev/null && continue
+    [[ -n "$tree" ]] && git -C "$PROJECT_ROOT" cat-file -e "$tree:$path" 2>/dev/null && continue
+    printf '%s\n' "$path"
+  done <<<"$files"
+  return 0
 }
 
 workspace_dir_exists() {  # workspace_dir_exists <이름|->

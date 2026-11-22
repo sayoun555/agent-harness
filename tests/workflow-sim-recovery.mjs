@@ -153,13 +153,33 @@ async function runLostSelection() {
 
 // ── 실행 4 ─────────────────────────────────────────────────────────
 async function runUsageLimit() {
+  // 사전 점검이 이미 기준 이상을 보면 실행기 하나로 멈춘다 — 실행기 여럿을 띄운 뒤 첫 바퀴에서 멈추지 않는다(현장 보고 O5)
+  const blocked = makeProject(LEDGER)
+  addFeature(blocked, 'a', '에이', 'true')
+  const runners = []
+  async function blockedAgent(prompt, opts = {}) {
+    runners.push(opts.label)
+    if (!schemaKeys(opts).includes('exitCode')) throw new Error(`구현까지 가면 안 된다: ${opts.label}`)
+    return runCommandNode(blocked, prompt, { ...SIM_ENV, FAKE_USAGE_PERCENT: '95' })
+  }
+  try {
+    const run = await loadWorkflow({ agent: blockedAgent, parallel: fakeParallel, phase: () => {}, log: () => {}, args: {}, budget: noBudget })
+    const result = await run()
+    assert.equal(result.stopReason, 'preflight-failed')
+    assert.match(result.problems.join(' '), /요금제 사용량이 멈출 기준\(90%\)에 닿았다 — 세션 95% · 주간\(전체\) 5% · 리셋 soon/)
+    assert.equal(runners.length, 1, `실행기는 사전 점검 하나만: ${runners.join(', ')}`)
+  } finally {
+    rmSync(blocked, { recursive: true, force: true })
+  }
+
+  // 사전 점검 뒤에 기준을 넘으면 바퀴 사이에서 멈춘다
   const project = makeProject(LEDGER)
   addFeature(project, 'a', '에이', 'true')
   const env = { ...SIM_ENV, FAKE_USAGE_PERCENT: '95' }
   async function agent(prompt, opts = {}) {
     if (!schemaKeys(opts).includes('exitCode')) throw new Error(`구현까지 가면 안 된다: ${opts.label}`)
     if (/feature next/.test(prompt)) throw new Error('사용량이 넘었으면 다음 기능을 고르지 않는다')
-    return runCommandNode(project, prompt, env)
+    return runCommandNode(project, prompt, /loop tick/.test(prompt) ? env : SIM_ENV)
   }
   try {
     const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: () => {}, args: {}, budget: noBudget })
@@ -169,7 +189,7 @@ async function runUsageLimit() {
     assert.deepEqual(result.pending, ['a'])
     const report = readFileSync(join(project, result.report), 'utf8')
     assert.match(report, /루프가 멈춤\(usage-limit\): 세션 95% · 주간\(전체\) 5% \(기준 90%\)/)
-    console.log('✓ 실행 4: 요금제 사용량이 기준을 넘으면 다음 기능을 시작하지 않는다 · 보고서에 이유가 남는다')
+    console.log('✓ 실행 4: 요금제 사용량이 기준을 넘으면 사전 점검에서, 또는 다음 기능 전에 멈춘다 · 보고서에 이유가 남는다')
   } finally {
     rmSync(project, { recursive: true, force: true })
   }
@@ -181,6 +201,8 @@ async function runWaiting() {
   const project = makeProject(LEDGER)
   addFeature(project, 'a', '에이', 'false')
   mustRun(project, `bash ${HARNESS} feature add --id b --desc 비 --acceptance true --depends-on a >/dev/null 2>&1`)
+  mustRun(project, `bash ${HARNESS} feature add --id c --desc 씨 --acceptance true >/dev/null 2>&1`)
+  mustRun(project, `bash ${HARNESS} human add labels --task '정답 라벨' --blocks c >/dev/null 2>&1`)
   const implementedIds = []
   async function agent(prompt, opts = {}) {
     const keys = schemaKeys(opts)
@@ -196,13 +218,14 @@ async function runWaiting() {
   try {
     const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: () => {}, args: {}, budget: noBudget })
     const result = await run()
-    assert.ok(implementedIds.every((id) => id === 'a'), `앞 기능이 막힌 동안 b 를 구현하지 않는다: ${implementedIds}`)
+    assert.ok(implementedIds.every((id) => id === 'a'), `앞 기능이 막히거나 사람 작업이 남은 동안 b · c 를 구현하지 않는다: ${implementedIds}`)
     assert.deepEqual(result.blocked.map((f) => f.id), ['a'])
     assert.equal(result.stopReason, 'waiting')
-    assert.deepEqual(result.waiting, [{ id: 'b', waitingFor: ['a'] }])
+    assert.deepEqual(result.waiting, [{ id: 'b', waitingFor: ['a'] }, { id: 'c', waitingFor: ['labels(사람 작업)'] }])
     const report = readFileSync(join(project, result.report), 'utf8')
     assert.match(report, /- 대기: b ← a\(blocked\)/)
-    console.log('✓ 실행 5: 앞 기능이 막히면 뒤 기능을 고르지 않고 대기로 끝난다 · 보고서의 사람이 할 일에 남는다')
+    assert.match(report, /- 사람 작업: labels — 정답 라벨 \(막는 기능: c\)/)
+    console.log('✓ 실행 5: 앞 기능이 막히거나 사람 작업이 남으면 뒤 기능을 고르지 않고 대기로 끝난다 · 보고서의 사람이 할 일에 남는다')
   } finally {
     rmSync(project, { recursive: true, force: true })
   }
@@ -356,6 +379,46 @@ async function runProjectedUsageStop() {
   }
 }
 
+// ── 실행 10 ────────────────────────────────────────────────────────
+// 루프 예산(loop.usageBudgetPercent): 이 루프가 쓴 세션 사용량 + 기능 하나가 쓴 최대 폭이 예산을 넘으면 다음 기능을 시작하지 않는다(현장 보고 O6)
+async function runUsageBudgetStop() {
+  const project = makeProject({ loop: { ...LEDGER.loop, usageBudgetPercent: 40 } })
+  for (const id of ['a', 'b', 'c']) addFeature(project, id, id, `test -f src/${id}.js`)
+  const percents = [10, 30, 45]   // a 가 20%p, b 가 15%p → 쓴 것 35 + 최대 20 > 40
+  const implemented = []
+  let ticks = 0
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) {
+      const env = /loop tick/.test(prompt) ? { ...SIM_ENV, FAKE_USAGE_PERCENT: String(percents[ticks++] ?? 99) } : SIM_ENV
+      return runCommandNode(project, prompt, env)
+    }
+    const id = featureIdOf(prompt)
+    if (keys.includes('filesChanged')) {
+      followBootstrap(project, prompt)
+      implemented.push(id)
+      writeFileSync(join(project, `src/${id}.js`), `export const ${id} = 1;\n`)
+      return { needsDecision: false, question: '', summary: id, filesChanged: [`src/${id}.js`] }
+    }
+    if (keys.includes('verdictWritten')) return submitVerdict(project, id, checklistVerdict(followBootstrap(project, prompt)))
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const logs = []
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: (m) => logs.push(m), args: {}, budget: noBudget })
+    const result = await run()
+    assert.equal(result.stopReason, 'usage-limit')
+    assert.deepEqual(implemented, ['a', 'b'], '세 번째 기능은 시작하지 않는다')
+    assert.equal(result.usageUsedPercent, 35)
+    assert.ok(logs.some((m) => m.includes('이 루프가 세션 사용량 35%p 를 썼다(예산 loop.usageBudgetPercent 40%p)')), logs.join(' | '))
+    const report = readFileSync(join(project, result.report), 'utf8')
+    assert.match(report, /기능 하나가 최대 20%p 를 써서 다음 기능이 예산을 넘을 수 있다/)
+    console.log('✓ 실행 10: 루프 예산을 넘을 것 같으면 다음 기능을 시작하지 않는다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -366,6 +429,7 @@ try {
   await runRecheckAfterDrift()
   await runStopRequested()
   await runProjectedUsageStop()
+  await runUsageBudgetStop()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

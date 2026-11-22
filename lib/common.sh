@@ -99,11 +99,18 @@ readonly JQ_LANGUAGE_LAYER='
 
 # language 가 프리셋이 아는 언어인지 (해석한 설정 하나를 받는다)
 language_problem() {  # language_problem <설정 JSON> → 문제면 한 줄
-  jq -r '(.language // "") as $l | ((.languages // {}) | keys | map(select(startswith("_") | not))) as $known
+  local problem lang
+  problem="$(jq -r '(.language // "") as $l | ((.languages // {}) | keys | map(select(startswith("_") | not))) as $known
     | if $l == "" then empty
       elif ($known | length) == 0 then "language(\($l))를 고르는 프리셋이 아니다 — 지우거나 언어를 고르는 프리셋(spring)을 쓴다"
       elif ($known | index($l)) == null then "language 는 \($known | join(" · ")) 중 하나다: \($l)"
-      else empty end' <<<"$1"
+      else empty end' <<<"$1")"
+  [[ -z "$problem" ]] && return 0
+  lang="$(jq -r '.language' <<<"$1")"
+  # 언어 이름의 프리셋이 있으면 그쪽을 가리킨다 (generic 에 language: python 을 둔 현장 보고 O3)
+  [[ "$problem" == "language("* && "$lang" =~ ^[a-z][a-z0-9-]*$ && -f "$HARNESS_HOME/presets/$lang.json" ]] \
+    && problem="$problem. $lang 는 프리셋이다 — \"preset\": \"$lang\" 로 쓴다"
+  printf '%s\n' "$problem"
 }
 
 # 루트 설정. 워크스페이스 설정으로 바꿨다가 돌아올 때 쓴다(lib/workspaces.sh 의 use_root_config).

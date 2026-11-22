@@ -36,6 +36,9 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    - 되돌리기 어려운 결정(스키마·외부 API 계약·인증·공개 URL)은 정하지 말고 상태를 `사람 결정 필요` 로, 선택지를 `선택` 열에 적는다.
    - 구성 요소마다 검증 계획에 한 줄 이상. 테스트 환경이 없으면 "테스트 환경 구성" 을 첫 구성 요소와 첫 기능으로 둔다.
    - 기능 분해의 acceptance 는 검증 계획의 명령에서 가져온다. 칸 안의 파이프는 `\|` 로 쓴다.
+   - 설계 결정의 "이유" 칸에 왜 그 선택인가와 버린 선택지를 짧게 적는다(길면 결정 기록 문서 경로). 사람 결정은 이유와 함께 구현 지시문에 들어간다.
+   - 기능 분해의 "앞 기능" 칸은 1B 2의 `--depends-on` 과 같은 기준으로만 채운다(없으면 `-`). 앞 기능은 표에서 위에 둔다.
+   - 사람이 줘야 하는 산출물(시험용 고정본 · 데이터 검수 · 템플릿 · 정답 라벨) · 사람이 하는 실측에 기대는 기능이 있으면 "사람 작업" 표에 적는다(id · 내용 · 막는 기능). 그 기능을 범위 밖으로 빼지 않는다.
    - 기본 동작 점검: `design criteria` 끝의 "기본 동작 점검 항목" 마다 표에 판단을 남긴다. 항목은 질문이지 의무가 아니다.
      이 설계에 필요하면 `반영`(맡을 기능 id · 방법), 필요 없으면 `해당 없음`(이유), 사용자의 취향·정책이 갈리면 `사람 결정 필요`(선택지).
      예: 데이터를 동시에 고칠 수 있으면 동시 수정 경합은 반영이다. 종료 확인 대화상자처럼 앱 성격에 따라 갈리는 것은 사람 결정이다.
@@ -43,7 +46,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    - 워크스페이스 프로젝트면(`.harness/bin/harness config .workspaces` 가 비어 있지 않으면) 기능 분해에 "워크스페이스" 열이 있다. 기능이 바꿀 폴더의 워크스페이스 이름을 적는다. 여럿이면 쉼표로, 폴더 밖 파일(문서 등)만 바꾸면 `-`. 게이트가 그 폴더에서 빌드 · 포맷을 돌리고 그 워크스페이스의 기준이 대조표에 들어간다. 서버 API 를 바꾸고 웹이 그것을 부르면 두 곳을 다 적는다.
      acceptance 는 저장소 루트에서 돈다. 워크스페이스의 테스트는 `cd server && ./gradlew test …` 처럼 적는다.
      문서를 만들 때 `design new 이름 --workspaces server,web` 이면 그 워크스페이스의 기본 동작 점검 항목만 표에 미리 들어간다.
-   - 요구 추적: 1차 문서의 요구 ID 마다 기능 · 구성 요소 · 검증을 잇는다. 이번에 안 하는 요구는 기능을 `범위 밖` 으로 두고 범위 밖 절에 이유를 적는다.
+   - 요구 추적: 1차 문서의 요구 ID 마다 기능 · 구성 요소 · 검증을 잇는다. 기능 여럿이 나눠 맡으면 기능 칸에 쉼표로 적는다(요구를 쪼개지 않는다). 이번에 안 하는 요구는 기능을 `범위 밖` 으로 두고 범위 밖 절에 이유를 적는다.
    - 기능 하나가 요구를 너무 많이 맡으면(검사가 경고한다) 기능을 나눈다. 한 구현자에게 몰지 않는다.
 6. 검사를 돌린다. 문서 문제가 있으면 고치고 다시 돌린다. 요구 추적 요약도 본다.
    ```bash
@@ -117,7 +120,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    `auditTestsFailed` 가 있으면 루프 끝 전체 테스트(`build.testCommand`)가 깨진 것이다. 어느 기능 때문인지는 모른다 — 보고서의 실패 출력을 보여 주고 고칠지 묻는다.
    `agentsFallback` 이 있으면 전용 에이전트 없이 기본 에이전트로 돈 것이다(도구 제한이 빠지고 비용이 크다). `claude plugin update agent-harness@agent-harness` 뒤 Claude Code 를 다시 열라고 알린다.
    판단 필요 질문은 `askedAt.head`(질문이 나온 커밋)와 함께 보여 준다. 보고서에 "그 뒤 커밋 N개" 가 붙은 질문은 전제가 바뀌었을 수 있다고 알린다.
-   `stopReason` 이 `waiting` 이면 남은 기능이 앞 기능(`waiting[].waitingFor`)을 기다린다. 그 앞 기능의 승인 · 막힘을 먼저 풀라고 알린다.
+   `stopReason` 이 `waiting` 이면 남은 기능이 앞 기능 · 사람 작업(`waiting[].waitingFor`)을 기다린다. 그 앞 기능의 승인 · 막힘을 먼저 풀거나, 사람 작업을 끝내라고 알린다(4B).
    `report` 경로(`.harness/runs/report.md`)를 알려 준다. 기능별 문제와 해결 · 시간 · 이상 신호가 들어 있다. 루프 없이 진행했으면 `.harness/bin/harness trace report` 로 만든다.
 
 ## 2B. 루프 없이 진행 ("루프는 안 써", "하나씩 해 줘")
@@ -173,6 +176,11 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 
 보고서의 "프로젝트 기준 정리" 에 기준이 올라오면(검증 10번 이상 늘 해당 없음), 그 기준과 이유를 사용자에게 보여 주고 뺄지 묻는다. 빼라고 하면 `.harness/bin/harness criteria remove P<번호> --why '<이유>'`. 사용자에게 묻지 않고 빼지 않는다.
 
+루프 밖에서 한 일(조사 · 자료 수집 · 손으로 돌린 시험 · 버린 시도)은 한 줄씩 trace 에 남긴다. 보고서의 "메모" 에 모인다.
+```bash
+.harness/bin/harness trace note '무엇을 했고 무엇을 버렸나' [--feature ID]
+```
+
 ## 3. 상태 ("어디까지 됐어", "막힌 거 뭐 있어")
 
 ```bash
@@ -191,6 +199,15 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 .harness/bin/harness feature decide ID --answer '사용자의 답'
 ```
 기능이 다시 대기열에 들어간다. 루프를 다시 돌릴지 묻는다.
+
+## 4B. 사람 작업 ("고정본 넣었어", "라벨 다 달았어")
+
+사람 작업은 루프가 하지 않는 일이다. 끝날 때까지 막는 기능을 고르지 않는다. 사용자가 끝냈다고 하면:
+```bash
+.harness/bin/harness human list
+.harness/bin/harness human done ID --note '무엇을 어디에 두었나'
+```
+설계 문서 밖에서 생긴 사람 작업은 `human add ID --task '내용' --blocks 기능` 으로 넣는다.
 
 ## 5. 승인 ("결제 기능 승인해 줘")
 

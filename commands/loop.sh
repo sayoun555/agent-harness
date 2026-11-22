@@ -29,6 +29,7 @@ source "$HARNESS_HOME/lib/features.sh"
 source "$HARNESS_HOME/lib/shim.sh"
 source "$HARNESS_HOME/lib/mcp.sh"
 source "$HARNESS_HOME/lib/agents.sh"
+source "$HARNESS_HOME/lib/usage.sh"
 require_commands git jq
 project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 없다 (harness init)"
 cd "$PROJECT_ROOT"
@@ -63,10 +64,21 @@ acquire_lock() {
 # 고를 수 있는 기능만 센다 — 앞 기능을 기다리는 기능만 남았으면 모델을 불러도 할 일이 없다
 pending_count() { jq "$JQ_READY"' .features as $all | [.features[] | select(ready($all))] | length' "$(features_file)"; }
 
-ready_or_exit() {
+readonly USAGE_WAIT=10   # ready_or_exit: 요금제 사용량만 막았고 --wait-for-reset 이다 — 기다렸다가 다시 본다
+
+ready_or_exit() {  # ready_or_exit [wait-reset 0|1] → 0 준비됨 · USAGE_WAIT · 그 밖에는 끝낸다
   local preflight
-  if ! preflight="$(bash "$HARNESS_HOME/commands/feature.sh" preflight 2>&1)"; then
-    info "$preflight"
+  preflight="$(bash "$HARNESS_HOME/commands/feature.sh" preflight --json 2>/dev/null)" || true
+  if ! jq -e '.ok == true' <<<"$preflight" >/dev/null 2>&1; then
+    if [[ "${1:-0}" -eq 1 ]] && jq -e '.usage.stop == true and (.problems | length) == 1' <<<"$preflight" >/dev/null 2>&1; then
+      info "⏸ loop: $(jq -r '.problems[0]' <<<"$preflight")"
+      return "$USAGE_WAIT"
+    fi
+    if jq -e '.problems' <<<"$preflight" >/dev/null 2>&1; then
+      info "⛔ preflight 실패"; jq -r '.problems[] | "   - \(.)"' <<<"$preflight" >&2
+    else
+      info "$(bash "$HARNESS_HOME/commands/feature.sh" preflight 2>&1)"
+    fi
     die "$EXIT_GATE_FAILED" "사전 점검 실패 — 모델을 부르지 않았다"
   fi
   if [[ "$(pending_count)" -eq 0 ]]; then
@@ -132,8 +144,9 @@ cmd_run() {
   [[ -z "$weekly_cap" || ( "$weekly_cap" =~ ^[1-9][0-9]*$ && "$weekly_cap" -le 100 ) ]] || die "$EXIT_USAGE" "--weekly-cap 은 1~100 의 정수(%)"
 
   require_features_file
-  ready_or_exit
-  if [[ "$detach" -eq 1 && "$dry_run" -eq 0 ]]; then
+  local ready=0
+  ready_or_exit "$wait_reset" || ready=$?
+  if [[ "$detach" -eq 1 && "$dry_run" -eq 0 ]]; then   # 사용량 대기도 떼어 낸 쪽이 잠금을 잡고 한다
     local passed=()
     [[ "$wait_reset" -eq 1 ]] && passed+=(--wait-for-reset)
     [[ -n "$weekly_cap" ]] && passed+=(--weekly-cap "$weekly_cap")
@@ -154,11 +167,19 @@ cmd_run() {
   acquire_lock
   mkdir -p "$RUNS_DIR"
   rm -f "$STOP_FILE"   # 잠금을 잡은 뒤에 — 앞 실행에 남은 멈춤 요청을 이번 실행에 걸지 않는다(돌고 있는 루프의 요청은 건드리지 않는다)
+  # 기다리는 방식: below — 사전 점검이 사용량으로 막았다(기준 아래로 내려오면 돈다) · after-stop — 루프가 사용량으로 멈췄다
+  local wait_mode=""
+  [[ "$ready" -eq "$USAGE_WAIT" ]] && wait_mode=below
   while true; do
+    if [[ -n "$wait_mode" ]]; then
+      wait_for_usage_reset "$weekly_cap" "$wait_mode" || return 0
+      ready=0
+      ready_or_exit "$wait_reset" || ready=$?   # 기다리는 동안 사람이 원장을 바꿨을 수 있다 — 사전 점검부터 다시
+      [[ "$ready" -eq "$USAGE_WAIT" ]] && { wait_mode=below; continue; }
+    fi
     run_once "$max" "$parallel" "$wait_ms"
     [[ "$wait_reset" -eq 1 && "$(last_loop_end_result)" == usage-limit ]] || return 0
-    wait_for_usage_reset "$weekly_cap" || return 0
-    ready_or_exit   # 기다리는 동안 사람이 원장을 바꿨을 수 있다 — 사전 점검부터 다시
+    wait_mode=after-stop
   done
 }
 
@@ -168,8 +189,9 @@ last_loop_end_result() { [[ -f "$(trace_file)" ]] && grep '"event":"loop-end"' "
 #   리셋 시각은 문장("resets Oct 21 at 7:20pm")이라 해석하지 않고 상태에 보여 주기만 한다. → 다시 돌면 0, 끝내면 1
 #   다시 도는 조건은 "기준 아래" 가 아니라 "멈춘 뒤 세션 사용량이 내려갔다(리셋됐다)" 이다 — 루프는 기준 아래에서도 다음 기능이
 #   계정 한도를 넘을 것 같으면 멈추므로(예상 멈춤), 기준만 보면 곧바로 다시 돌다 또 멈추기를 되풀이한다.
-wait_for_usage_reset() {  # wait_for_usage_reset <weekly-cap>
-  local cap="$1" usage interval week session stopped_at="" waited
+#   below(사전 점검이 사용량으로 막았을 때)는 기준 아래로 내려오면 돈다 — 아직 아무것도 시작하지 않았다.
+wait_for_usage_reset() {  # wait_for_usage_reset <weekly-cap> [after-stop|below]
+  local cap="$1" mode="${2:-after-stop}" usage interval week session stopped_at="" waited
   interval="$(cfg '.loop.usageWaitSeconds')"; [[ "$interval" =~ ^[1-9][0-9]*$ ]] || interval=600
   while true; do
     usage="$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null)"
@@ -183,11 +205,11 @@ wait_for_usage_reset() {  # wait_for_usage_reset <weekly-cap>
     fi
     session="$(jq -r '([.limits[] | select(.name == "Current session") | .percent] | max) // .highest' <<<"$usage")"
     [[ -n "$stopped_at" ]] || stopped_at="$session"
-    if ! jq -e '.stop' <<<"$usage" >/dev/null && [[ "$session" -lt "$stopped_at" ]]; then
+    if ! jq -e '.stop' <<<"$usage" >/dev/null && [[ "$mode" == below || "$session" -lt "$stopped_at" ]]; then
       trace_add loop-wait "$(jq -cn --arg s "$(jq -r .summary <<<"$usage")" '{result: "resumed", usage: $s}')"
       info "▶ loop: 사용량이 기준 아래로 내려왔다($(jq -r .summary <<<"$usage")) — 다시 시작한다"; return 0
     fi
-    write_lock "" "" "사용량 대기 — $(jq -r '.summary + " · 리셋 " + ([.limits[] | select(.percent >= $s.stopPercent) | .resets // "?"] | join(" · "))' --argjson s "$usage" <<<"$usage")"
+    write_lock "" "" "사용량 대기 — $(jq -r .summary <<<"$usage") · 리셋 $(usage_reset_text "$usage")"
     waited=0
     while (( waited < interval )); do
       [[ -f "$STOP_FILE" ]] && { rm -f "$STOP_FILE"; info "⏹ loop: 기다리는 중에 멈춤 요청을 받았다"; return 1; }

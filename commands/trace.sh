@@ -4,6 +4,9 @@
 #   harness trace show        전체
 #   harness trace tail [N]    마지막 N줄 (기본 20)
 #   harness trace summary     이벤트·결과별 개수
+#   harness trace note 글 [--feature ID]
+#                             루프 밖에서 한 일(조사 · 수집 · 손으로 돌린 시험 · 버린 시도)을 한 줄 남긴다(현장 보고 P4).
+#                             보고서의 "메모" 에 모이고, --feature 면 그 기능의 기록에도 나온다.
 #   harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--json]
 #                             사람이 읽는 보고서(state.reportFile)를 다시 만든다 — 기능별 문제와 해결, 시간 · 시도,
 #                             반복된 반려 기준, 하네스 이상 신호, 사람이 할 일. 모델을 부르지 않는다.
@@ -72,7 +75,21 @@ cmd_report() {
   return 0
 }
 
+cmd_note() {
+  local note="${1:-}" feature
+  shift || true
+  feature="$(flag_value --feature "$@")"
+  [[ -n "${note//[[:space:]]/}" && "$note" != --* ]] || die "$EXIT_USAGE" "사용: harness trace note 글 [--feature ID]"
+  if [[ -n "$feature" ]]; then
+    [[ -f "$(features_file)" ]] && jq -e --arg id "$feature" 'any(.features[]; .id == $id)' "$(features_file)" >/dev/null \
+      || die "$EXIT_USAGE" "원장에 없는 기능이다: $feature"
+  fi
+  trace_add note "$(jq -cn --arg n "$note" --arg f "$feature" '{note: ($n | gsub("[\r\n]+"; " "))} + (if $f == "" then {} else {feature: $f} end)')"
+  info "📝 trace: 메모를 남겼다${feature:+ ($feature)}"
+}
+
 [[ "${1:-}" == "report" ]] && { shift; cmd_report "$@"; exit 0; }
+[[ "${1:-}" == "note" ]] && { shift; cmd_note "$@"; exit 0; }
 [[ -s "$FILE" ]] || { info "trace: 기록 없음 ($FILE)"; exit 0; }
 
 case "${1:-show}" in
@@ -80,5 +97,5 @@ case "${1:-show}" in
   tail)    tail -n "${2:-20}" "$FILE" ;;
   summary) jq -rs 'group_by(.event + "/" + (.result // "-"))
                    | map("\(.[0].event)\t\(.[0].result // "-")\t\(length)") | .[]' "$FILE" ;;
-  *)       die "$EXIT_USAGE" "사용: harness trace [show | tail N | summary | report]" ;;
+  *)       die "$EXIT_USAGE" "사용: harness trace [show | tail N | summary | report | note 글]" ;;
 esac

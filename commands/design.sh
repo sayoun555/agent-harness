@@ -15,8 +15,9 @@
 #   trace 문서 [--json]       요구 추적표 요약 — 요구가 기능·범위 밖으로 얼마나 이어졌는지
 #   trace --all [--json]     설계 폴더의 문서마다 요약, 그리고 문서 둘 이상이 추적하는 요구
 #   import 문서               check 를 통과한 설계의 기능 분해를 원장에 추가한다. 이미 있는 id 는 건너뛴다
-#                            설계 결정 표의 "사람 결정: <답>" 은 각 기능의 decisions 로,
-#                            기본 동작 점검에서 반영한 항목은 맡은 기능의 baseline 으로 옮긴다
+#                            설계 결정 표의 "사람 결정: <답>" 은 (이유 열이 있으면 이유와 함께) 각 기능의 decisions 로,
+#                            기본 동작 점검에서 반영한 항목은 맡은 기능의 baseline 으로, 앞 기능 열은 dependsOn 으로,
+#                            사람 작업 표는 원장의 사람 작업으로 옮긴다(막는 기능은 그 작업이 끝날 때까지 고르지 않는다 — harness human)
 #
 set -euo pipefail
 source "$HARNESS_HOME/lib/common.sh"
@@ -151,6 +152,9 @@ cmd_check_all() {
     [[ -n "$id" ]] && problems+=("기능 id '$id' 가 문서 여럿에 있다($docs) — import 는 먼저 넣은 문서의 것만 원장에 넣고 나머지는 건너뛴다")
   done < <(ids_in_many_docs "기능 분해" "${DOCS[@]}")
   while IFS=$'\t' read -r id docs; do
+    [[ -n "$id" ]] && problems+=("사람 작업 id '$id' 가 문서 여럿에 있다($docs) — import 는 먼저 넣은 문서의 것만 원장에 넣는다")
+  done < <(ids_in_many_docs "$HUMAN_SECTION" "${DOCS[@]}")
+  while IFS=$'\t' read -r id docs; do
     [[ -n "$id" ]] && warnings+=("요구 $id 를 문서 여럿이 추적한다($docs) — 한 요구를 나눠 맡는 것이면 그대로 둔다")
   done < <(ids_in_many_docs "요구 추적" "${DOCS[@]}")
   [[ ${#problems[@]} -gt 0 || ${#unresolved[@]} -gt 0 ]] && ok=false
@@ -193,12 +197,13 @@ cmd_trace() {
   require_doc "$doc"
   local summary
   summary="$(table_rows "$doc" "요구 추적" | jq -Rsc --arg out "$OUT_OF_SCOPE" '
-    split("\n") | map(select(length > 0) | split("\t") | {req: .[0], source: .[1], feature: (.[3] // "")})
+    split("\n") | map(select(length > 0) | split("\t") | {req: .[0], source: .[1], feature: (.[3] // "")}
+                        | .features = (.feature | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))))
     | {total: length,
        mapped: (map(select(.feature != "" and .feature != $out)) | length),
        outOfScope: (map(select(.feature == $out)) | length),
        unmapped: (map(select(.feature == "")) | map(.req)),
-       perFeature: (map(select(.feature != "" and .feature != $out)) | group_by(.feature) | map({(.[0].feature): length}) | add // {}),
+       perFeature: ([.[] | select(.feature != $out) | .features[]] | group_by(.) | map({(.[0]): length}) | add // {}),
        perSource: (group_by(.source) | map({(.[0].source): length}) | add // {})}')"
   if [[ "${1:-}" == "--json" ]]; then echo "$summary"; return; fi
   jq -r '"요구 \(.total)개 — 기능에 이어짐 \(.mapped) · 범위 밖 \(.outOfScope) · 이어지지 않음 \(.unmapped | length)"
@@ -224,14 +229,12 @@ cmd_review_context() {
 cmd_features() {
   local doc="${1:-}"; shift || true
   require_doc "$doc"
-  local rows with_column=false
-  has_workspace_column "$doc" && with_column=true
-  rows="$(table_rows "$doc" "기능 분해" | jq -Rsc --arg doc "$doc" --argjson withColumn "$with_column" --arg root "$ROOT_WORKSPACE" \
-    'split("\n") | map(select(length > 0) | split("\t")
-       | {id: .[0], description: .[1], acceptance: .[2], designDoc: $doc}
-         + (if ((.[3] // "") | . != "" and . != "-") then {figma: .[3]} else {} end)
-         + (if $withColumn then ((.[4] // "") | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "" and . != $root))) as $w
-              | (if ($w | length) > 0 then {workspaces: $w} else {} end) else {} end))')"
+  local rows
+  rows="$(feature_rows_json "$doc" | jq -c --arg doc "$doc" --arg root "$ROOT_WORKSPACE" '
+    map({id, description, acceptance, designDoc: $doc}
+        + (if .screen != "" and .screen != "-" then {figma: .screen} else {} end)
+        + (if (.dependsOn | length) > 0 then {dependsOn} else {} end)
+        + ((.workspaces | map(select(. != $root))) as $w | if ($w | length) > 0 then {workspaces: $w} else {} end))')"
   if [[ "${1:-}" == "--json" ]]; then printf '%s\n' "$rows"; else jq -r '.[] | "\(.id)\t\(.description)\t\(.acceptance)"' <<<"$rows"; fi
 }
 
@@ -242,25 +245,41 @@ cmd_import() {
     cmd_check "$doc" || true
     die "$EXIT_GATE_FAILED" "설계 검사를 통과하지 못해 원장에 넣지 않았다. 위 문제와 사람 결정을 먼저 해결한다."
   fi
-  local ledger added=0 skipped=0 id desc acceptance screen workspaces decisions baseline with_column=0
+  local ledger added=0 skipped=0 id desc acceptance screen deps workspaces decisions baseline
   ledger="$(project_path "$(cfg '.state.featuresFile')")"
   decisions="$(human_decisions_json "$doc")"   # 사람이 내린 결정은 기능마다 붙어 구현 지시문에 들어간다
   baseline="$(baseline_by_feature_json "$doc")" # 반영한 기본 동작은 맡은 기능에만 붙는다
-  has_workspace_column "$doc" && with_column=1   # 워크스페이스 열이 있으면 기능마다 원장의 workspaces 로
-  while IFS="$CELL" read -r id desc acceptance screen workspaces; do
+  # 워크스페이스 열이 있으면 기능마다 원장의 workspaces 로, 앞 기능 열이 있으면 dependsOn 으로 (표의 위에서부터 넣는다)
+  while IFS="$CELL" read -r id desc acceptance screen deps workspaces; do
     [[ -z "$id" ]] && continue
     [[ "$screen" == "-" ]] && screen=""
-    [[ "$with_column" -eq 1 ]] || workspaces=""
-    workspaces="$(split_commas "$workspaces" | awk -v root="$ROOT_WORKSPACE" '$0 != root' | paste -sd, -)"
     if [[ -f "$ledger" ]] && jq -e --arg id "$id" '.features[] | select(.id == $id)' "$ledger" >/dev/null; then
       skipped=$((skipped + 1)); continue
     fi
     bash "$HARNESS_HOME/commands/feature.sh" add --id "$id" --desc "$desc" --acceptance "$acceptance" \
       --design "$doc" --decisions-json "$decisions" ${screen:+--figma "$screen"} ${workspaces:+--workspaces "$workspaces"} \
-      --baseline-json "$(jq -c --arg id "$id" '.[$id] // []' <<<"$baseline")" >/dev/null
+      ${deps:+--depends-on "$deps"} --baseline-json "$(jq -c --arg id "$id" '.[$id] // []' <<<"$baseline")" >/dev/null
     added=$((added + 1))
-  done < <(table_cells "$doc" "기능 분해")
-  echo "➕ 설계 $doc → 기능 ${added}개 추가 (이미 있어 건너뜀 ${skipped}개)"
+  done < <(feature_rows_json "$doc" | jq -r --arg c "$CELL" --arg root "$ROOT_WORKSPACE" \
+             '.[] | [.id, .description, .acceptance, .screen, (.dependsOn | join(",")), (.workspaces | map(select(. != $root)) | join(","))] | join($c)')
+  import_human_tasks "$doc" "$ledger"
+  echo "➕ 설계 $doc → 기능 ${added}개 추가 (이미 있어 건너뜀 ${skipped}개)${HUMAN_ADDED:+ · 사람 작업 ${HUMAN_ADDED}개}"
+}
+
+# 사람 작업 표를 원장의 사람 작업으로 (이미 있는 id 는 건너뛴다). 막는 기능은 그 작업이 끝날 때까지 루프가 고르지 않는다.
+HUMAN_ADDED=""
+import_human_tasks() {  # import_human_tasks <doc> <원장>
+  local doc="$1" ledger="$2" id task blocks count=0
+  has_section "$doc" "$HUMAN_SECTION" || return 0
+  while IFS="$CELL" read -r id task blocks _; do
+    [[ -z "$id" ]] && continue
+    jq -e --arg id "$id" 'any((.humanTasks // [])[]; .id == $id)' "$ledger" >/dev/null && continue
+    blocks="$(split_commas "$blocks" | grep -vxF -- - | paste -sd, - || true)"
+    bash "$HARNESS_HOME/commands/human.sh" add "$id" --task "$task" ${blocks:+--blocks "$blocks"} --design "$doc" >/dev/null
+    count=$((count + 1))
+  done < <(table_cells "$doc" "$HUMAN_SECTION")
+  [[ "$count" -gt 0 ]] && HUMAN_ADDED="$count"
+  return 0
 }
 
 case "${1:-}" in

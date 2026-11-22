@@ -55,14 +55,18 @@ require_status() {  # require_status <id> <허용 상태...>
   die "$EXIT_USAGE" "기능 $id 의 상태가 '$current' 이다. 이 명령은 [$*] 상태에서만 가능하다."
 }
 
-# 고를 수 있는 기능 = pending 이고 앞 기능(dependsOn)이 모두 passing. jq 정의이고 `.features as $all` 아래에서 쓴다.
+# 고를 수 있는 기능 = pending 이고 앞 기능(dependsOn)이 모두 passing 이고 기다리는 사람 작업(waitsFor)이 없다.
+#   jq 정의이고 `.features as $all` 아래에서 쓴다.
 #   앞 기능이 승인 대기 · 막힘이면 그 변경은 보관돼 트리에 없다. 그 위에서 구현하면 승인할 때 충돌한다(현장 보고 H7).
 #   그래서 앞 기능이 기록될 때까지 고르지 않는다. 기다리는 기능은 요약 · 보고서에 "대기" 로 나온다.
+#   사람 작업(humanTasks)이 끝나면 waitsFor 에서 빠진다(harness human done).
 readonly JQ_READY='def ready($all):
   .status == "pending"
+  and ((.waitsFor // []) | length) == 0
   and ((.dependsOn // []) | all(. as $d | $all | any(.id == $d and .status == "passing")));
 def waiting_for($all):
-  [(.dependsOn // [])[] as $d | $all[] | select(.id == $d and .status != "passing") | "\(.id)(\(.status))"];'
+  [(.dependsOn // [])[] as $d | $all[] | select(.id == $d and .status != "passing") | "\(.id)(\(.status))"]
+  + [(.waitsFor // [])[] | "\(.)(사람 작업)"];'
 
 # 고를 차례: 진행 중인 기능(반려돼 변경이 아직 트리에 있다)을 먼저, 그다음 원장 순서.
 #   진행 중인 기능을 두고 다른 기능을 고르면 그 위에 구현을 쌓아 소유권 검사에서 둘 다 막힌다(현장 보고 J17).
@@ -84,6 +88,32 @@ dependency_problem() {
       elif ($missing | length) > 0 then "그런 기능이 없다: \($missing | join(", "))"
       elif ($deps | unique | closure | index($id)) then "순환 의존이 된다: \($id) → \($deps | join(", ")) → … → \($id)"
       else empty end' "$(features_file)"
+}
+
+# ── 사람 작업 ──────────────────────────────────────────────────────
+# 루프가 하지 않는 일(사람이 줘야 하는 산출물 · 검수 · 실측). 원장의 humanTasks 에 있고, 막는 기능의 waitsFor 에
+#   그 id 가 있는 동안 루프는 그 기능을 고르지 않는다. 사람이 끝내면(harness human done) 풀린다(현장 보고 O8).
+human_task_status() { jq -r --arg id "$1" '[(.humanTasks // [])[] | select(.id == $id) | .status][0] // empty' "$(features_file)"; }
+
+# 사람 작업 id 의 문제 (없으면 빈 출력): 형식 · 이미 있는 사람 작업 · 기능 id 와 겹침 · 없는 막는 기능
+human_task_problem() {  # human_task_problem <id> <막는 기능 JSON 배열>
+  jq -r --arg id "$1" --argjson blocks "$2" '
+    [.features[].id] as $features
+    | if ($id | test("^[a-z0-9]+(-[a-z0-9]+)*$") | not) then "사람 작업 id 는 영문 소문자 kebab-case: \($id)"
+      elif any((.humanTasks // [])[]; .id == $id) then "이미 있는 사람 작업이다: \($id)"
+      elif ($features | index($id)) then "기능 id 와 같다: \($id) — 사람 작업은 다른 id 를 쓴다"
+      else ([$blocks[] | select(. as $b | $features | index($b) | not)]) as $missing
+        | if ($missing | length) > 0 then "막는 기능이 원장에 없다: \($missing | join(", "))" else empty end
+      end' "$(features_file)"
+}
+
+# 사람 작업을 넣고, 막는 기능(통과하지 않은 것)의 waitsFor 에 그 id 를 더한다
+add_human_task() {  # add_human_task <id> <내용> <막는 기능 JSON 배열> [설계 문서]
+  json_update "$(features_file)" '
+    .humanTasks = ((.humanTasks // []) + [{id: $id, task: $task, blocks: $blocks, status: "open"}
+                                          + (if $doc == "" then {} else {designDoc: $doc} end)])
+    | (.features[] | select(.status != "passing" and (.id as $f | $blocks | index($f)))) |= (.waitsFor = (((.waitsFor // []) + [$id]) | unique))' \
+    --arg id "$1" --arg task "$2" --argjson blocks "$3" --arg doc "${4:-}"
 }
 
 # --depends-on a,b → JSON 배열 (빈 값이면 [])
@@ -199,7 +229,8 @@ features_summary() {
     + (if ids("blocked") != "" then "\n  막힘(사람 확인 필요): " + ids("blocked") else "" end)
     + (if ids("awaiting-approval") != "" then "\n  승인 대기: " + ids("awaiting-approval") else "" end)
     + ([.features[] | select(.status == "needs-decision") | "\n  판단 필요: \(.id) — \(.question)\(question_age($stale))"] | join(""))
-    + ([.features[] | select(.status == "pending" and (ready($all) | not)) | "\n  대기(앞 기능): \(.id) ← \(waiting_for($all) | join(", "))"] | join(""))
+    + ([.features[] | select(.status == "pending" and (ready($all) | not)) | "\n  대기: \(.id) ← \(waiting_for($all) | join(", "))"] | join(""))
+    + ([(.humanTasks // [])[] | select(.status == "open") | "\n  사람 작업: \(.id) — \(.task) (끝나면 harness human done \(.id))"] | join(""))
     + (([.features[] | select(ready($all))][0]) as $n
        | if $n then "\n  다음: \($n.id) — \($n.description)" else "" end)
   ' "$file"

@@ -72,7 +72,9 @@
 - **규칙:** 불변 값과 닫힌 종류(등급·상태·결과)는 언어가 주는 표현으로 쓴다. 원시 타입 포장과 일급 컬렉션은 도메인 의미가 있을 때 쓴다.
   - (Java) 불변 값은 `record`(검증은 컴팩트 생성자). 닫힌 종류는 `sealed interface` + record, 분기는 패턴 매칭 `switch`.
   - (Kotlin) 불변 값은 `data class`(검증은 `init`), 규칙 있는 값 하나는 `@JvmInline value class`. 닫힌 종류는 `sealed interface` · `sealed class`, 분기는 `when`.
+  - (Python) 불변 값은 `@dataclass(frozen=True)`(검증은 `__post_init__`). 닫힌 종류는 `Enum` 이나 dataclass 의 합 타입(`A | B`), 분기는 `match`. 바깥 의존의 약속은 `Protocol` 로 둔다.
 - **이유:** 수동 `equals/hashCode/getter` 는 장황하기만 하고 틀리기 쉽다. 닫힌 계층은 빠진 분기를 컴파일러가 잡는다.
 - **적용 조건:** 행위와 엄격한 캡슐화가 필요한 값은 일반 클래스로 둔다.
   - (Java) Java 21 이상.
+  - (Python) Python 3.10 이상(`match` · `X | Y`).
 - **확인 방법:** 구성 요소 표에서 값 객체와 닫힌 계층의 표현 방식이 적혀 있다.

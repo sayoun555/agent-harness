@@ -1342,6 +1342,7 @@ fake_loop_claude() {
   cat > "$dir/claude" <<FAKE
 #!/usr/bin/env bash
 [[ "\$1 \$2" == "plugin list" ]] && { echo '[{"id":"agent-harness@agent-harness","scope":"user"}]'; exit 0; }
+[[ "\$1 \$2" == "-p /usage" ]] && exit 1   # 사전 점검의 사용량 읽기 — 모델 호출이 아니다(구독이 아닌 것처럼 읽지 못한다)
 touch "$dir/.called"
 printf '%s\n' "\$@" > "$dir/args"
 printf '%s\n' "\${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-unset}" > "$dir/wait"
@@ -1452,6 +1453,7 @@ sleeping_claude() {
   cat > "$dir/claude" <<'FAKE'
 #!/usr/bin/env bash
 [[ "$1 $2" == "plugin list" ]] && { echo '[{"id":"agent-harness@agent-harness","scope":"user"}]'; exit 0; }
+[[ "$1 $2" == "-p /usage" ]] && exit 1
 cat > /dev/null
 sleep 60
 FAKE
@@ -1689,18 +1691,40 @@ test_loop_waits_for_usage_reset_and_stops_at_weekly_cap() {
   local bin
   bin="$(usage_loop_claude)"
   printf 'usage-limit\nall-done\n' > "$bin/results"
-  printf '95 20\n10 20\n' > "$bin/usage"   # 끝난 직후 95%(기다림) → 10%(다시 시작)
+  # 사전 점검 10%(시작) → 끝난 직후 95%(기다림) → 10%(다시 시작) → 사전 점검 10%
+  printf '10 20\n95 20\n10 20\n10 20\n' > "$bin/usage"
   assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run --wait-for-reset
   assert_eq "$(wc -l < "$bin/runs" | tr -d ' ')" "2" "(사용량이 내려온 뒤 한 번 더 돌았다)"
   assert_eq "$(jq -r 'select(.event == "loop-wait") | .result' .harness/trace.jsonl)" "resumed"
 
   bin="$(usage_loop_claude)"
   printf 'usage-limit\n' > "$bin/results"
-  printf '95 85\n' > "$bin/usage"
+  printf '50 85\n95 85\n' > "$bin/usage"
   assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run --wait-for-reset --weekly-cap 80
   assert_eq "$(wc -l < "$bin/runs" | tr -d ' ')" "1" "(주간 85% ≥ 80% — 기다리지 않고 끝낸다)"
   assert_contains "$(jq -r 'select(.event == "loop-wait") | .result' .harness/trace.jsonl | tail -n 1)" "weekly-cap"
   assert_exit 2 h loop run --weekly-cap 0
+}
+
+# 사전 점검이 사용량을 본다 — 기준 이상이면 모델을 부르지 않는다. --wait-for-reset 이면 기준 아래로 내려올 때까지 기다렸다가 돈다(현장 보고 O5)
+test_loop_preflight_waits_when_usage_is_over_the_stop_line() {
+  add_feature a "에이" 'true'
+  jq '.loop.usageWaitSeconds = 1' .harness/project.json > p && mv p .harness/project.json && git commit -qam "대기 1초"
+  local bin out
+  bin="$(usage_loop_claude)"
+  printf '93 20\n' > "$bin/usage"
+  out="$(PATH="$bin:$PATH" h feature preflight --json)"
+  assert_eq "$(jq -c '{ok, usage}' <<<"$out")" '{"ok":false,"usage":{"summary":"세션 93% · 주간(전체) 20%","stop":true}}'
+  assert_contains "$(jq -r '.problems[0]' <<<"$out")" "요금제 사용량이 멈출 기준(90%)에 닿았다 — 세션 93% · 주간(전체) 20% · 리셋 7pm"
+  printf '93 20\n' > "$bin/usage"
+  assert_exit 1 env PATH="$bin:$PATH" bash "$HARNESS" loop run
+  assert_eq "$(test -e "$bin/runs" && echo called || echo skipped)" "skipped" "(기다리지 않으면 모델을 부르지 않고 끝낸다)"
+
+  printf 'all-done\n' > "$bin/results"
+  printf '93 20\n92 20\n60 20\n60 20\n' > "$bin/usage"   # 사전 점검 93%(대기) → 92%(그대로) → 60%(기준 아래) → 사전 점검 60%
+  assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run --wait-for-reset
+  assert_eq "$(wc -l < "$bin/runs" | tr -d ' ')" "1" "(기준 아래로 내려온 뒤 돌았다)"
+  assert_eq "$(jq -r 'select(.event == "loop-wait") | .result' .harness/trace.jsonl)" "resumed"
 }
 
 # make_unreal_project <이름> → 지금 폴더에 .uproject · 모듈 소스 · 자동화 테스트가 있는 Unreal 프로젝트를 만들고 init 한다
@@ -2274,6 +2298,30 @@ test_drift_skips_shared_record_files() {
   assert_contains "$(h feature drift)" "검증 후 바뀐 기능 없음"
   echo '// 손으로 고친 코드' >> src/math.js
   assert_contains "$(h feature drift)" "- sub: src/math.js" "(코드는 그대로 감시한다)"
+}
+
+# 통과한 기능 여럿이 함께 가진 문서(공용 기록)가 바뀌면 사전 점검이 다시 열지 않고 묻는다 — ADR 두 줄에 통과 기능 5개가 다시 열렸다(현장 보고 O10)
+test_preflight_asks_before_reopening_for_shared_record() {
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  add_feature mul "곱하기" 'grep -q "const mul" src/math.js'
+  mkdir -p docs
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js; echo '- ADR-1 빼기' >> docs/DECISIONS.md
+  pass_feature sub
+  echo 'export const mul = (a, b) => a * b;' >> src/math.js; echo '- ADR-2 곱하기' >> docs/DECISIONS.md
+  pass_feature mul
+  assert_eq "$(status_of sub),$(status_of mul)" "passing,passing"
+  echo '- ADR-3 사람이 덧붙임' >> docs/DECISIONS.md && git commit -qam "ADR 덧붙임"
+  local out
+  out="$(h feature preflight --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "false"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "검증 뒤 바뀐 문서를 통과한 기능 여럿이 함께 가졌다: docs/DECISIONS.md(sub, mul)"
+  assert_eq "$(status_of sub),$(status_of mul)" "passing,passing" "(묻기 전에는 다시 열지 않는다)"
+  jq '.rules.driftIgnore = ["docs/DECISIONS.md"]' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "공용 기록"
+  assert_eq "$(h feature preflight --json | jq -r .ok)" "true"
+  assert_eq "$(status_of sub),$(status_of mul)" "passing,passing"
+  echo '// 손으로 고친 코드' >> src/math.js && git commit -qam "코드"
+  h feature preflight >/dev/null 2>&1
+  assert_eq "$(status_of sub),$(status_of mul)" "pending,pending" "(코드는 그대로 다시 연다)"
 }
 
 test_drift_ignore_also_covers_hashes_recorded_before_the_setting() {
@@ -3531,7 +3579,7 @@ test_design_workspace_column_scopes_baseline_and_import() {
             | .workspaces[1].overrides.design = {baselineChecks: [{id: "W1", title: "로딩 · 에러 · 빈 상태", ask: "세 상태가 있는가"}]}'
   local doc
   doc="$(h design new screens)"
-  assert_contains "$(cat "$doc")" "| id | 설명 | acceptance | 화면 | 워크스페이스 |"
+  assert_contains "$(cat "$doc")" "| id | 설명 | acceptance | 화면 | 앞 기능 | 워크스페이스 |" "(선택 열은 이름으로 찾는다 — 워크스페이스 열이 끝에 붙는다)"
   assert_contains "$(cat "$doc")" "| S1 | 동시 수정 경합 |"
   assert_contains "$(cat "$doc")" "| W1 | 로딩 · 에러 · 빈 상태 |"
   doc="$(h design new api-only --workspaces server)"
@@ -3643,6 +3691,224 @@ test_no_workspaces_outputs_are_unchanged() {
   difference="$(diff -r "$ROOT/tests/golden/no-workspaces" "$out" | head -40)"
   assert_eq "$difference" "" "(골든과 다르다)"
   rm -rf "$out"
+}
+
+# ── 현장 보고 O · P ────────────────────────────────────────────────
+# jq 경로를 점 없이 써도 된다 — build 를 jq 가 함수 호출로 읽고 오류를 냈다(현장 보고 P7)
+test_config_accepts_path_without_leading_dot() {
+  assert_eq "$(h config -r build.testCommandWhen)" "audit"
+  assert_eq "$(h config build | jq -r .testCommandWhen)" "audit"
+  assert_eq "$(h config '.loop | .maxAttempts')" "3" "(jq 식은 그대로)"
+}
+
+# 건너뛴 단계가 있으면 마지막 줄이 "통과" 가 아니다 — 사람도 루프도 마지막 줄만 본다(현장 보고 P1)
+test_ci_does_not_call_skipped_stages_a_pass() {
+  local out
+  out="$(h ci 2>&1)"
+  assert_contains "$out" "⚠️ harness ci: 건너뛴 단계 3개(compile · format · test) — 통과가 아니다"
+  assert_not_contains "$out" "✅ harness ci 통과"
+  assert_exit 0 h ci
+  assert_exit 1 env HARNESS_STRICT=1 bash "$HARNESS" ci
+  jq '.build += {compileCommand: "true", formatCheckCommand: "true", testCommand: "true"}' .harness/project.json > p && mv p .harness/project.json
+  assert_contains "$(h ci 2>&1)" "✅ harness ci 통과"
+  assert_exit 0 env HARNESS_STRICT=1 bash "$HARNESS" ci
+}
+
+# 빌드 파일(build.requiresFiles)이 생기기 전에는 빌드 명령을 건너뛰고, 생긴 뒤부터 돈다. 한 번 생긴 파일을 지우면 건너뛰지 않는다(현장 보고 O4)
+test_build_commands_wait_for_required_build_file() {
+  jq '.build += {requiresFiles: ["pyproject.toml"], compileCommand: "echo compiled >> .git/build.log", formatCheckCommand: "true", testCommand: "true"}' \
+    .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "빌드 명령"
+  local out
+  out="$(h ci 2>&1)"
+  assert_contains "$out" "⏭️  build: 빌드 파일이 아직 없다(pyproject.toml) — compile · format · test 를 건너뛴다"
+  assert_contains "$out" "건너뛴 단계 3개"
+  assert_contains "$(h feature preflight 2>&1)" "빌드 파일이 아직 없다(pyproject.toml)"
+  add_feature calc "계산" 'true'
+  h feature verify calc >/dev/null 2>&1
+  assert_eq "$(status_of calc)" "verified"
+  assert_eq "$(test -f .git/build.log && echo ran || echo skipped)" "skipped" "(빌드 파일이 생기기 전에는 게이트도 건너뛴다)"
+  echo '[project]' > pyproject.toml && git add pyproject.toml && git commit -qm "골격"
+  assert_contains "$(h ci 2>&1)" "✅ harness ci 통과"
+  assert_eq "$(cat .git/build.log)" "compiled"
+  git rm -q pyproject.toml
+  jq '.build.compileCommand = "test -f pyproject.toml"' .harness/project.json > p && mv p .harness/project.json
+  assert_exit 1 h ci "(지운 빌드 파일로 게이트를 피하지 못한다)"
+}
+
+# 소스가 있는데 테스트 명령이 비었으면 사전 점검이 알린다. 막지는 않는다(현장 보고 P5)
+test_preflight_notes_missing_test_command_and_detected_formatter() {
+  add_feature calc "계산" 'true'
+  local out
+  out="$(h feature preflight --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "true"
+  assert_contains "$(jq -r '.notes | join(" ")' <<<"$out")" "소스 파일 2개가 있는데 build.testCommand 가 비어 있다"
+  echo '{"devDependencies": {"prettier": "^3"}}' > package.json && git add package.json && git commit -qm "포매터"
+  assert_contains "$(h feature preflight --json | jq -r '.notes | join(" ")')" \
+    "포맷 검사 명령이 비어 있는데 Prettier 가 설정돼 있다 — .harness/project.json 의 build 에 넣고 harness permissions 를 다시 돌린다"
+}
+
+# 루프 밖에서 한 일을 trace 에 남긴다 — 설계 전 단계(조사 · 수집)가 기록에서 통째로 빠졌다(현장 보고 P4)
+test_trace_note_records_work_outside_the_loop() {
+  assert_exit 2 h trace note ""
+  assert_exit 2 h trace note "메모" --feature nope
+  h trace note "원문 10개를 받아 캐시에만 두었다" >/dev/null 2>&1
+  add_feature calc "계산" 'true'
+  h trace note "실패 처리 시험 8가지를 손으로 돌렸다" --feature calc >/dev/null 2>&1
+  assert_eq "$(jq -sc '[.[] | select(.event == "note") | {note, feature}]' .harness/trace.jsonl)" \
+    '[{"note":"원문 10개를 받아 캐시에만 두었다","feature":null},{"note":"실패 처리 시험 8가지를 손으로 돌렸다","feature":"calc"}]'
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "## 메모 — 루프 밖에서 남긴 것"
+  assert_contains "$(cat .harness/runs/report.md)" " calc: 실패 처리 시험 8가지를 손으로 돌렸다"
+}
+
+# 요구 하나를 기능 여럿이 나눠 맡는다 — 도구에 맞추려고 1차 문서의 요구를 쪼갰다(현장 보고 O1)
+test_design_trace_lets_features_share_a_requirement() {
+  write_design docs/design/calc.md "결정됨" "" "1차" "| SR-305 | SRS §3.5 | sub, mul | calc-sub, calc-mul | 함수 존재 |"
+  assert_exit 0 h design check docs/design/calc.md
+  assert_eq "$(h design trace docs/design/calc.md --json | jq -c '{total, mapped, perFeature}')" \
+    '{"total":4,"mapped":3,"perFeature":{"calc-mul":2,"calc-sub":2}}' "(기능마다 하나로 센다)"
+  write_design docs/design/calc.md "결정됨" "" "1차" "| SR-305 | SRS §3.5 | sub | calc-sub, calc-div | 함수 존재 |"
+  assert_contains "$(h design check docs/design/calc.md)" "요구 SR-305 의 기능 'calc-div' 가 기능 분해에 없다"
+  write_design docs/design/calc.md "결정됨" "" "1차" "| SR-305 | SRS §3.5 | sub | calc-sub, 범위 밖 | 함수 존재 |"
+  assert_contains "$(h design check docs/design/calc.md)" '"범위 밖" 은 기능 id 와 함께 적지 않는다'
+}
+
+with_depends_column() {  # with_depends_column <doc> <calc-sub 앞 기능> <calc-mul 앞 기능>
+  awk -v a="$2" -v b="$3" '
+    /^\| id \| 설명 \| acceptance \|$/ { print "| id | 설명 | acceptance | 화면 | 앞 기능 |"; header = 1; next }
+    header && /^\|---/ { print "|---|---|---|---|---|"; header = 0; next }
+    /^\| calc-sub \|/ { sub(/ \|$/, " | - | " a " |") }
+    /^\| calc-mul \|/ { sub(/ \|$/, " | - | " b " |") }
+    { print }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+
+# 기능 분해의 "앞 기능" 열이 dependsOn 으로 간다 — 병렬 루프가 앞 기능보다 먼저 시작하지 않게(현장 보고 O2 · J3)
+test_design_import_carries_depends_on_column() {
+  write_design docs/design/calc.md "결정됨"
+  with_depends_column docs/design/calc.md calc-mul -
+  assert_contains "$(h design check docs/design/calc.md)" "기능 calc-sub 의 앞 기능 'calc-mul' 가 표에서 아래에 있다"
+  write_design docs/design/calc.md "결정됨"
+  with_depends_column docs/design/calc.md - calc-mul
+  assert_contains "$(h design check docs/design/calc.md)" "기능 calc-mul 이 자기 자신을 앞 기능으로 적었다"
+  write_design docs/design/calc.md "결정됨"
+  with_depends_column docs/design/calc.md calc-div -
+  assert_contains "$(h design check docs/design/calc.md)" "기능 calc-sub 의 앞 기능 'calc-div' 가 기능 분해에도 원장에도 없다"
+  h feature add --id base --desc 기반 --acceptance true >/dev/null 2>&1
+  write_design docs/design/calc.md "결정됨"
+  with_depends_column docs/design/calc.md base calc-sub
+  assert_exit 0 h design check docs/design/calc.md
+  assert_eq "$(h design features docs/design/calc.md --json | jq -c 'map(.dependsOn)')" '[["base"],["calc-sub"]]'
+  h design import docs/design/calc.md >/dev/null
+  assert_eq "$(jq -c '[.features[] | .dependsOn]' .harness/features.json)" '[null,["base"],["calc-sub"]]'
+}
+
+# 설계 결정의 "이유" 가 사람 결정과 함께 구현 지시문에 들어간다(현장 보고 O7)
+test_design_import_carries_decision_reasons() {
+  write_design docs/design/calc.md "사람 결정: 로컬 저장소"
+  awk '/^\| ID \| 결정 \| 선택 \| 근거 기준 \| 상태 \|$/ { print "| ID | 결정 | 선택 | 근거 기준 | 상태 | 이유 |"; header = 1; next }
+       header && /^\|---/ { print "|---|---|---|---|---|---|"; header = 0; next }
+       /^\| D2 \|/ { sub(/ \|$/, " | 오프라인에서도 써야 한다 — 서버 저장은 버렸다 |") }
+       { print }' docs/design/calc.md > d.tmp && mv d.tmp docs/design/calc.md
+  assert_exit 0 h design check docs/design/calc.md
+  h design import docs/design/calc.md >/dev/null
+  assert_eq "$(jq -c '.features[0].decisions' .harness/features.json)" \
+    '[{"question":"D2 저장 방식","answer":"로컬 저장소","reason":"오프라인에서도 써야 한다 — 서버 저장은 버렸다"}]'
+  assert_contains "$(h feature brief calc-sub)" "- D2 저장 방식 → 로컬 저장소 (이유: 오프라인에서도 써야 한다 — 서버 저장은 버렸다)"
+}
+
+# 후속 과제의 area 가 아직 통과하지 않은 기능 id 면 그 기능의 구현 지시문에 붙는다(현장 보고 O9)
+test_review_follow_ups_reach_the_named_feature() {
+  add_feature sub "빼기" 'true'
+  add_feature mul "곱하기" 'true'
+  add_feature done-one "끝난 것" 'true'
+  echo 'export const d = 1;' > src/d.js
+  h feature verify done-one >/dev/null 2>&1; h feature review done-one --approve >/dev/null 2>&1; h feature record done-one >/dev/null 2>&1
+  assert_eq "$(status_of done-one)" "passing"
+  h feature verify sub >/dev/null 2>&1
+  h feature review sub --verdict-json "$(full_checklist sub | jq -c '. + {followUps: [
+      {area: "설계 · mul", note: "어댑터 약속은 application 레이어에 둔다"},
+      {area: "done-one", note: "통과한 기능에는 붙지 않는다"},
+      {area: "운영", note: "로그 보관 기간을 정한다"}]}')" >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "mul") | .followUps' .harness/features.json)" '[{"from":"sub","note":"어댑터 약속은 application 레이어에 둔다"}]'
+  assert_eq "$(jq -c '.features[] | select(.id == "done-one") | .followUps' .harness/features.json)" "null"
+  assert_contains "$(h feature brief mul)" "[다른 기능의 검증자가 이 기능에 넘긴 후속 과제 — 이 기능의 범위에서 다룬다]"
+  assert_contains "$(h feature brief mul)" "- 어댑터 약속은 application 레이어에 둔다 (sub 검증에서)"
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "어댑터 약속은 application 레이어에 둔다 → mul 의 구현 지시문에 붙였다"
+  assert_not_contains "$(cat .harness/runs/report.md)" "통과한 기능에는 붙지 않는다 →"
+}
+
+# 사람 작업: 끝날 때까지 막는 기능을 고르지 않고, 보고서 · 요약의 "사람이 할 일" 에 나온다(현장 보고 O8)
+test_human_tasks_hold_features_until_done() {
+  add_feature collector "수집기" 'true'
+  add_feature other "다른 것" 'true'
+  assert_exit 2 h human add collector --task "겹치는 id"
+  assert_exit 2 h human add fixtures --task "고정본" --blocks nope
+  h human add fixtures --task "수집기 시험용 HTML 고정본" --blocks collector >/dev/null
+  assert_eq "$(jq -c '.features[0].waitsFor' .harness/features.json)" '["fixtures"]'
+  assert_eq "$(h feature next --json | jq -r .id)" "other" "(사람 작업을 기다리는 기능은 고르지 않는다)"
+  assert_contains "$(h human list)" "- fixtures [open] 수집기 시험용 HTML 고정본 — 막는 기능: collector"
+  assert_contains "$(CLAUDE_PROJECT_DIR="$PWD" h hook session < /dev/null 2>/dev/null)" "사람 작업: fixtures — 수집기 시험용 HTML 고정본"
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" '- 사람 작업: fixtures — 수집기 시험용 HTML 고정본 (막는 기능: collector) → 끝나면 `harness human done fixtures`'
+  assert_contains "$(cat .harness/runs/report.md)" "- 대기: collector ← fixtures(사람 작업)"
+  assert_contains "$(h human done fixtures --note "tests/fixtures/ 에 넣었다")" "풀린 기능: collector"
+  assert_eq "$(jq -c '.features[0] | has("waitsFor")' .harness/features.json)" "false"
+  assert_eq "$(h feature next --json | jq -r .id)" "collector"
+  assert_exit 2 h human done fixtures
+  assert_contains "$(h human list --all)" "fixtures [done]"
+}
+
+append_human_section() {  # append_human_section <doc> <행...>
+  local doc="$1"; shift
+  printf '\n## 사람 작업\n\n| id | 내용 | 막는 기능 |\n|---|---|---|\n' >> "$doc"
+  printf '%s\n' "$@" >> "$doc"
+}
+
+test_design_import_carries_human_tasks() {
+  write_design docs/design/calc.md "결정됨"
+  append_human_section docs/design/calc.md "| calc-sub | 겹치는 id | - |" "| labels | 정답 라벨 | calc-div |"
+  local out
+  out="$(h design check docs/design/calc.md)"
+  assert_contains "$out" "사람 작업 id 'calc-sub' 가 기능 id 와 같다"
+  assert_contains "$out" "사람 작업 labels 이 막는 기능 'calc-div' 가 기능 분해에도 원장에도 없다"
+  write_design docs/design/calc.md "결정됨"
+  append_human_section docs/design/calc.md "| labels | 정답 라벨 50개 | calc-mul |" "| measure | 격리 실측 1회 | - |"
+  assert_exit 0 h design check docs/design/calc.md
+  assert_contains "$(h design import docs/design/calc.md)" "· 사람 작업 2개"
+  assert_eq "$(jq -c '[.humanTasks[] | {id, blocks, status}]' .harness/features.json)" \
+    '[{"id":"labels","blocks":["calc-mul"],"status":"open"},{"id":"measure","blocks":[],"status":"open"}]'
+  assert_eq "$(jq -c '[.features[] | .waitsFor]' .harness/features.json)" '[null,["labels"]]'
+  assert_not_contains "$(h design import docs/design/calc.md)" "사람 작업" "(이미 있는 사람 작업은 건너뛴다)"
+}
+
+# Python 프리셋: pyproject.toml 로 고르고, 기준의 Python 줄만 남긴다. generic 에 language 를 두면 프리셋을 가리킨다(현장 보고 O3)
+test_python_preset_is_detected_and_keeps_python_lines() {
+  local dir
+  dir="$(mktemp -d)"
+  ( cd "$dir" && git init -q && echo '[project]' > pyproject.toml && bash "$HARNESS" init --no-git-hooks >/dev/null 2>&1 )
+  assert_eq "$(jq -r .preset "$dir/.harness/project.json")" "python"
+  local criteria
+  criteria="$(cd "$dir" && bash "$HARNESS" design criteria)"
+  assert_contains "$criteria" "(Python) 불변 값은 \`@dataclass(frozen=True)\`"
+  assert_not_contains "$criteria" "(Java) 불변 값은"
+  assert_contains "$criteria" "S1 동시 수정 경합"
+  assert_eq "$(cd "$dir" && bash "$HARNESS" config -r .build.testCommand)" "uv run pytest -q"
+  rm -rf "$dir"
+  jq '.language = "python"' .harness/project.json > p && mv p .harness/project.json
+  local out
+  out="$(h config 2>&1)"
+  assert_contains "$out" 'python 는 프리셋이다 — "preset": "python" 로 쓴다'
+}
+
+test_spring_criteria_drop_python_lines_even_without_language() {
+  jq '.preset = "spring"' .harness/project.json > p && mv p .harness/project.json
+  local criteria
+  criteria="$(h design criteria)"
+  assert_contains "$criteria" "(Java) 불변 값은"
+  assert_contains "$criteria" "(Kotlin) 불변 값은"
+  assert_not_contains "$criteria" "(Python)"
 }
 
 # ── 실행 ────────────────────────────────────────────────────────────

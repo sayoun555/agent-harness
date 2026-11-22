@@ -10,7 +10,7 @@
 #            remove ID · move ID (--before ID | --after ID | --first | --last)
 #            start ID [--mode M] [--json]                          구현 시작: 구현 프롬프트 + 진행 중 표시 (구현자가 실행)
 #            claim ID --files 경로,경로                            같은 트리에서 기능이 맡은 파일 (범위에 더한다)
-#            preflight [--json]                                    시작 전 점검 (커밋 없이 운용하면 기준선 저장)
+#            preflight [--json]                                    시작 전 점검 (커밋 없이 운용하면 기준선 저장 · 요금제 사용량이 멈출 기준이면 실패)
 #   판정     verify ID [--json]                                    컴파일 → 포맷 → 테스트 약화 → acceptance (→ 실행 렌즈). 통과면 verified
 #                                                                  워크스페이스 프로젝트면 컴파일 · 포맷 · 실행 렌즈는 기능의 워크스페이스마다 그 폴더에서
 #            review ID --verdict-json JSON | --verdict-file 파일     독립 검증자의 대조표. 승인·반려는 하네스가 정한다
@@ -50,6 +50,8 @@ source "$HARNESS_HOME/lib/verdict.sh"
 source "$HARNESS_HOME/lib/prompts.sh"
 source "$HARNESS_HOME/lib/drift.sh"
 source "$HARNESS_HOME/lib/runtime.sh"
+source "$HARNESS_HOME/lib/usage.sh"
+source "$HARNESS_HOME/lib/detect.sh"
 for part in query prepare manage gate record human; do
   source "$HARNESS_HOME/commands/feature/$part.sh"
 done

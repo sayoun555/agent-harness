@@ -16,7 +16,7 @@ cmd_add() {
   [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--figma 링크] [--baseline-json JSON] [--depends-on a,b] [--workspaces a,b]"
   require_known_workspaces "$(flag_value --workspaces "$@")"
   workspaces="$(workspaces_json "$(flag_value --workspaces "$@")")"
-  jq -e 'type == "array"' <<<"${decisions:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--decisions-json 은 [{question, answer}] 배열"
+  jq -e 'type == "array"' <<<"${decisions:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--decisions-json 은 [{question, answer, reason?}] 배열"
   jq -e 'type == "array"' <<<"${baseline:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--baseline-json 은 [{id, title, how}] 배열"
   file="$(features_file)"
   [[ -f "$file" ]] || { mkdir -p "$(dirname "$file")"; echo '{"features":[]}' > "$file"; }
@@ -175,7 +175,13 @@ release_stale_in_flight() {  # release_stale_in_flight <기능 id 줄들>
 # 검증을 통과한 뒤 손으로 고친 기능은 다시 대기열로 — 이번 루프가 다시 검증한다
 reopen_drifted_for_loop() {
   [[ -f "$(features_file)" ]] || return 0
-  local id files
+  local id files shared
+  # 공용 기록으로 보이는 문서가 바뀌었으면 아무것도 다시 열지 않고 사람에게 묻는다(현장 보고 O10) — 정하면 다음 점검이 이어서 연다
+  shared="$(shared_drifted_records | awk -F'\t' '{ printf "%s%s(%s)", (NR > 1 ? " · " : ""), $1, $2 }')"
+  if [[ -n "$shared" ]]; then
+    PREFLIGHT_PROBLEMS+=("검증 뒤 바뀐 문서를 통과한 기능 여럿이 함께 가졌다: $shared — 공용 기록(결정 기록 · 변경 기록 등)으로 보여 다시 열지 않았다. 공용 기록이면 .harness/project.json 의 rules.driftIgnore 에 넣는다. 그 기능들을 다시 검증하려면 harness feature drift --reopen")
+    return 0
+  fi
   while IFS=$'\t' read -r id files; do
     [[ -n "$id" ]] && PREFLIGHT_NOTES+=("검증 후 변경된 기능 $id 를 다시 연다: $files")
   done < <(reopen_drifted_features)
@@ -187,7 +193,7 @@ reopen_drifted_for_loop() {
 #   워크스페이스마다 그 폴더에서 돌린다. 폴더가 아직 없는 워크스페이스는 알리고 건너뛴다.
 check_format_ready() {
   local check name
-  check="$(cfg '.build.formatCheckCommand')"
+  check="$(workspace_build_command "$ROOT_WORKSPACE" formatCheckCommand)"   # 빌드 파일이 아직 없으면 빈 값(build.requiresFiles)
   if [[ -n "$check" ]] && ! run_locked_step "$check"; then
     PREFLIGHT_PROBLEMS+=("포맷 검사가 루프 전부터 실패한다($check) — 포매터($(cfg '.build.formatCommand'))를 한 번 돌려 반영하거나 build.formatCheckCommand 를 비운다"$'\n'"$STEP_OUTPUT")
   fi
@@ -203,6 +209,37 @@ check_format_ready() {
     PREFLIGHT_PROBLEMS+=("워크스페이스 $name 의 포맷 검사가 루프 전부터 실패한다($check) — 포매터($(workspace_build_command "$name" formatCommand))를 한 번 돌려 반영하거나 그 워크스페이스의 build.formatCheckCommand 를 비운다"$'\n'"$STEP_OUTPUT")
   done
   return 0
+}
+
+# 빌드 명령의 빈자리를 알린다 — 막지 않는다(현장 보고 O4 · P5).
+#   빌드 파일(build.requiresFiles)이 아직 없으면 그 폴더의 빌드 명령을 건너뛴다. 만드는 기능의 게이트부터 돈다.
+#   워크스페이스가 없는 프로젝트에서는 두 가지를 더 본다. 새 저장소는 init 때 빌드 파일이 없어 포매터를 찾지 못했다 —
+#   포맷 명령이 비었는데 지금 빌드 파일에 포매터가 있으면 채울 값을 보인다(채우는 것은 사람이다 — 허용 규칙도 다시 만든다).
+#   소스가 있는데 테스트 명령이 비었으면 루프 끝 audit 과 ci 가 테스트를 돌리지 않는다.
+note_build_gaps() {
+  local name waiting format count
+  for name in "$ROOT_WORKSPACE" ${WS_NAMES[@]+"${WS_NAMES[@]}"}; do
+    workspace_dir_exists "$name" || continue
+    waiting="$(build_files_waiting "$name" | paste -sd, -)"
+    [[ -n "$waiting" ]] && PREFLIGHT_NOTES+=("빌드 파일이 아직 없다($waiting) — $(workspace_label "$name") 의 빌드 명령(컴파일 · 포맷 · 테스트)을 건너뛴다. 그 파일을 만드는 기능의 게이트부터 돈다 (build.requiresFiles)")
+  done
+  has_workspaces && return 0
+  if [[ -z "$(cfg '.build.formatCheckCommand')" ]]; then
+    format="$(detect_format_commands)"
+    [[ "$format" != "{}" ]] && PREFLIGHT_NOTES+=("포맷 검사 명령이 비어 있는데 $(jq -r .tool <<<"$format") 가 설정돼 있다 — .harness/project.json 의 build 에 넣고 harness permissions 를 다시 돌린다: $(jq -c 'del(.tool)' <<<"$format")")
+  fi
+  if [[ -z "$(cfg '.build.testCommand')" ]]; then
+    count="$(source_file_count)"
+    [[ "$count" -gt 0 ]] && PREFLIGHT_NOTES+=("소스 파일 ${count}개가 있는데 build.testCommand 가 비어 있다 — 기능마다 acceptance 만 돌고 루프 끝 audit · ci 는 테스트를 돌리지 않는다. 스택 프리셋(harness init --preset)을 쓰거나 테스트 명령을 채운다")
+  fi
+  return 0
+}
+
+source_file_count() {  # 검사 대상 확장자(source.extensions)의 파일 수 — 추적 중이거나 무시되지 않은 새 파일
+  local extensions
+  extensions="$(cfg_lines '.source.extensions' | paste -sd '|' -)"
+  [[ -n "$extensions" ]] || { echo 0; return 0; }
+  git -C "$PROJECT_ROOT" ls-files --cached --others --exclude-standard 2>/dev/null | grep -cE "\.($extensions)\$" || true
 }
 
 # testGuard 패턴이 없는 워크스페이스는 테스트 약화 감시 밖이다. 단일 스택일 때 루트 패턴에 걸리던 테스트가
@@ -257,15 +294,27 @@ effort_json() {
   jq -c '(.loop.effort // {}) | {implementer, reviewer} | with_entries(select((.value // "") != "")) | if . == {} then null else . end' <<<"$RESOLVED_CONFIG"
 }
 
+# 요금제 사용량이 멈출 기준(loop.usageStopPercent)에 닿았으면 시작하지 않는다(현장 보고 O5). 루프는 바퀴마다 보지만, 사전 점검이
+#   보지 않으면 실행기 여럿을 띄운 뒤 첫 바퀴 전에 멈춰 같은 계정의 다른 세션 몫을 쓴다. 읽지 못하면(구독이 아님 등) 막지 않는다.
+#   모델을 부르지 않는다(claude /usage). 결과는 JSON 의 usage 로도 싣는다 — loop run --wait-for-reset 이 이것만 막혔으면 기다린다.
+PREFLIGHT_USAGE='{}'
+check_usage_ready() {
+  PREFLIGHT_USAGE="$(usage_json)"
+  jq -e '.result == "ok" and .stop' <<<"$PREFLIGHT_USAGE" >/dev/null 2>&1 || return 0
+  PREFLIGHT_PROBLEMS+=("요금제 사용량이 멈출 기준($(jq -r .stopPercent <<<"$PREFLIGHT_USAGE")%)에 닿았다 — $(jq -r .summary <<<"$PREFLIGHT_USAGE") · 리셋 $(usage_reset_text "$PREFLIGHT_USAGE"). 리셋 뒤 돌린다(loop run --wait-for-reset 이면 기다렸다가 돈다)")
+}
+
 cmd_preflight() {
   PREFLIGHT_PROBLEMS=()
   PREFLIGHT_NOTES=()
+  check_usage_ready
   check_effort_config
   check_plugin_installed
   check_ledger_ready
   reopen_drifted_for_loop
   check_working_tree_ready
   check_format_ready
+  note_build_gaps
   note_unwatched_test_workspaces
   note_stale_questions
   local figma_notice
@@ -282,7 +331,9 @@ cmd_preflight() {
     "$(jq -cn --argjson ok "$ok" --argjson problems "$problems_json" --argjson notes "$notes_json" --argjson mcp "$mcp_json" \
        --argjson parallel "$(cfg '.loop.parallel')" --argjson autoCommit "$(auto_commit_enabled && echo true || echo false)" \
        --argjson agents "$(plugin_agents_json)" --argjson workspaces "$workspaces_json" --argjson effort "$(effort_json)" \
+       --argjson usage "$PREFLIGHT_USAGE" \
        '{ok: $ok, problems: $problems, notes: $notes, mcp: $mcp, parallel: $parallel, autoCommit: $autoCommit, agents: $agents}
+        + (if $usage.result == "ok" then {usage: ($usage | {summary, stop})} else {} end)
         + (if $workspaces == null then {} else {workspaces: $workspaces} end)
         + (if $effort == null then {} else {effort: $effort} end)')" \
     "$([[ "$ok" == true ]] && echo "✅ preflight 통과" || { echo "⛔ preflight 실패"; printf '   - %s\n' "${PREFLIGHT_PROBLEMS[@]}"; })

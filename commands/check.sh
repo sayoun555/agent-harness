@@ -164,7 +164,7 @@ while IFS= read -r file; do
 done < <(candidate_files "$@")
 use_root_config
 
-[[ "$checked" -eq 0 ]] && { echo "✅ check: 검사할 소스 없음"; exit 0; }
+[[ "$checked" -eq 0 ]] && { echo "⏭️  check: 검사할 소스 없음 (source.extensions)"; exit 0; }
 [[ "$warned" -eq 1 && "${HARNESS_STRICT:-0}" == "1" ]] && blocked=1
 [[ "$blocked" -eq 1 ]] && { echo "❌ check 실패 — 차단 항목을 고친다. 우회하지 않는다."; exit "$EXIT_GATE_FAILED"; }
 [[ "$warned" -eq 1 ]] && echo "✅ check 통과 (경고 있음)" || echo "✅ check 통과 (${checked}개 파일)"

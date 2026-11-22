@@ -1,0 +1,104 @@
+{
+  "_about": "Python 3.10 이상 · uv · pytest · ruff. 서버(백엔드)를 기준으로 백엔드 설계 기준과 기본 동작 점검을 든다 — 서버가 아닌 도구 저장소면 점검 항목은 설계 문서에서 '해당 없음' 으로 두고, 맞지 않는 기준은 프로젝트 설정으로 뺀다. 빌드 명령은 pyproject.toml 이 생긴 뒤에 돈다(새 저장소는 골격 기능이 만든다). 컴파일 단계는 없다 — 타입 검사를 쓰면 compileCommand 에 mypy · pyright 를 넣는다.",
+  "language": "python",
+  "languages": {
+    "_about": "기준 문장의 언어별 줄 가운데 (Python) 줄만 남기려고 언어를 밝힌다. 다른 언어 층은 없다.",
+    "python": {}
+  },
+  "source": {
+    "extensions": [
+      "py"
+    ],
+    "testPathPattern": "(^|/)(test|tests)/|(^|/)test_[^/]*\\.py$|_test\\.py$|(^|/)conftest\\.py$"
+  },
+  "build": {
+    "requiresFiles": [
+      "pyproject.toml"
+    ],
+    "testCommand": "uv run pytest -q",
+    "formatCommand": "uv run ruff format .",
+    "formatCheckCommand": "uv run ruff format --check ."
+  },
+  "rules": {
+    "hardcodePatterns": [
+      {
+        "id": "localhost-url",
+        "pattern": "[\"']https?://(localhost|127\\.0\\.0\\.1)",
+        "message": "하드코딩된 호스트 — 설정(환경 변수)으로 (B8)"
+      }
+    ]
+  },
+  "testGuard": {
+    "testCasePattern": "^[[:space:]]*(async[[:space:]]+)?def[[:space:]]+test",
+    "assertionPattern": "(^|[^A-Za-z0-9_])assert[[:space:]]|pytest\\.raises\\(|\\.assert[A-Z][A-Za-z]*\\(",
+    "skipPattern": "@pytest\\.mark\\.(skip|skipif|xfail)\\b|pytest\\.skip\\(|@unittest\\.skip"
+  },
+  "review": {
+    "criteria": [
+      "backend.md"
+    ],
+    "guidance": []
+  },
+  "approval": {
+    "riskGlobs": [
+      "*payment*",
+      "*auth*",
+      "*security*",
+      "*migrations/*",
+      "*alembic*"
+    ]
+  },
+  "design": {
+    "criteria": [
+      "common.md",
+      "backend.md"
+    ],
+    "baselineChecks": [
+      {
+        "id": "S1",
+        "title": "동시 수정 경합",
+        "ask": "같은 데이터를 동시에 고칠 수 있는가? 무엇으로 막는가(버전 · 낙관적 락 · 유니크 제약 · 원자적 갱신) (B4)"
+      },
+      {
+        "id": "S2",
+        "title": "멱등성",
+        "ask": "같은 요청이 두 번 와도(재시도 · 연타 · 네트워크 재전송) 결과가 한 번인가? 멱등 키나 상태 확인이 필요한가"
+      },
+      {
+        "id": "S3",
+        "title": "타임아웃과 재시도",
+        "ask": "외부 호출마다 타임아웃이 있는가? 재시도한다면 몇 번, 어떤 간격, 무엇을 재시도하지 않는가"
+      },
+      {
+        "id": "S4",
+        "title": "트랜잭션 경계",
+        "ask": "트랜잭션은 어디서 시작하고 끝나는가? 외부 호출이 트랜잭션 안에 들어가 있지 않은가"
+      },
+      {
+        "id": "S5",
+        "title": "입력 검증과 오류 응답",
+        "ask": "경계(API)에서 입력을 검증하는가? 오류 응답 형식이 저장소 전체에서 하나인가 (B6)"
+      },
+      {
+        "id": "S6",
+        "title": "인증과 인가",
+        "ask": "누가 무엇을 할 수 있는가? 남의 데이터에 접근하는 경로가 막혀 있는가 (C2: 방식은 사람 결정)"
+      },
+      {
+        "id": "S7",
+        "title": "목록 크기",
+        "ask": "커질 수 있는 목록 조회에 페이지 나누기와 상한이 있는가"
+      },
+      {
+        "id": "S8",
+        "title": "남용 방지",
+        "ask": "공개되거나 비용이 큰 엔드포인트에 호출 제한이 필요한가"
+      },
+      {
+        "id": "S9",
+        "title": "관측",
+        "ask": "실패를 추적할 로그와 지표가 있는가? 비밀·개인정보가 로그에 남지 않는가"
+      }
+    ]
+  }
+}

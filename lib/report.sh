@@ -28,6 +28,7 @@ def describe:
   elif .event == "decide" then "**사람 결정** \(.answer // "")"
   elif .event == "park" then "변경 보관(\(.kind // "")): \(.ref // "")"
   elif .event == "reset" then "사람이 대기열로 되돌림"
+  elif .event == "note" then "메모: \(.note // "")"
   elif .event == "audit" then "**문제** 감사에서 회귀"
   elif .result == "passing" then "기록 → passing" + (if (.ref // "") != "" then " (\(.ref))" else "" end)
   elif .result == "awaiting-approval" then "위험 파일 — 사람 승인 대기"
@@ -153,10 +154,15 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
                   .[], "")
             end ),
         ( [$t[] | select(.event == "review" and (.followUps | type) == "array") | .ts as $ts | .feature as $f
-            | .followUps[] | "- \($ts) \($f)" + (if .area != "" then " [\(.area | cell)]" else "" end) + ": \(.note | cell)"]
+            | .followUps[] | "- \($ts) \($f)" + (if .area != "" then " [\(.area | cell)]" else "" end) + ": \(.note | cell)"
+                + (if (.handedTo // []) | length > 0 then " → \(.handedTo | join(", ")) 의 구현 지시문에 붙였다" else "" end)]
           | if length == 0 then empty
             else ("## 후속 과제 — 검증자가 남긴 것", "",
-                  "판정에 들어가지 않은 것이다(설계 · 다른 기능 · 운영). 기능으로 만들거나 설계 문서에 옮긴다.", "", .[], "")
+                  "판정에 들어가지 않은 것이다(설계 · 다른 기능 · 운영). area 가 아직 통과하지 않은 기능 id 면 그 기능의 구현 지시문에 붙는다. 나머지는 기능으로 만들거나 설계 문서에 옮긴다.", "", .[], "")
+            end ),
+        ( [$t[] | select(.event == "note") | "- \(.ts)" + (if .feature then " \(.feature)" else "" end) + ": \(.note // "" | cell)"]
+          | if length == 0 then empty
+            else ("## 메모 — 루프 밖에서 남긴 것", "", "`harness trace note` 로 남긴 것이다(조사 · 수집 · 손으로 돌린 시험 · 버린 시도).", "", .[], "")
             end ),
         "## 하네스 이상 신호",
         "",
@@ -173,9 +179,13 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
         ( [ ($f[] | select(.status == "needs-decision") | "- 판단: \(.id) — \(.question // "" | cell)\(question_age($stale)) → `harness feature decide \(.id) --answer …`"),
             ($f[] | select(.status == "awaiting-approval") | "- 승인: \(.id) → `harness feature approve \(.id)`"),
             ($f[] | select(.status == "blocked") | "- 막힘: \(.id) — \(.lastFailure // "" | cell) → 원인을 푼 뒤 `harness feature reset \(.id)`"),
+            (($ledger[0].humanTasks // [])[] | select(.status == "open")
+              | "- 사람 작업: \(.id) — \(.task | cell)" + (if (.blocks // []) | length > 0 then " (막는 기능: \(.blocks | join(", ")))" else "" end)
+                + " → 끝나면 `harness human done \(.id)`"),
             ($f as $all | $f[] | select(.status == "pending")
-              | [(.dependsOn // [])[] as $d | $all[] | select(.id == $d and .status != "passing") | "\(.id)(\(.status))"] as $w
-              | select($w | length > 0) | "- 대기: \(.id) ← \($w | join(", ")) — 앞 기능이 기록되면 루프가 이어서 고른다") ]
+              | ([(.dependsOn // [])[] as $d | $all[] | select(.id == $d and .status != "passing") | "\(.id)(\(.status))"]
+                 + [(.waitsFor // [])[] | "\(.)(사람 작업)"]) as $w
+              | select($w | length > 0) | "- 대기: \(.id) ← \($w | join(", ")) — 앞 기능이 기록되거나 사람 작업이 끝나면 루프가 이어서 고른다") ]
           | if length == 0 then "없음." else .[] end )
       ] | .[]
   ' "$1"

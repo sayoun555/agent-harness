@@ -39,7 +39,7 @@ const BUDGET_FLOOR = 50000
 
 // 원장은 필요한 필드만 읽는다. 전체에는 실패 출력 · 대조표가 실려 커지고, 명령 실행 에이전트가 옮기는 동안 걸러질 수 있다.
 const SELECT_FIELDS = 'id,attempts,figma,recheck'         // 선택: 태그 · 시도 횟수 · 구현자 종류 · 게이트부터 다시 확인할지 (워크스페이스 프로젝트면 workspaces 도 — MCP 지시를 고른다)
-const SUMMARY_FIELDS = 'id,status,lastFailure,question,askedAt,dependsOn'   // 끝 요약 (dependsOn: 앞 기능을 기다리는 기능)
+const SUMMARY_FIELDS = 'id,status,lastFailure,question,askedAt,dependsOn,waitsFor'   // 끝 요약 (dependsOn · waitsFor: 앞 기능 · 사람 작업을 기다리는 기능)
 
 // ── 스키마 ─────────────────────────────────────────────────────────
 const COMMAND_RESULT = {
@@ -376,6 +376,16 @@ let usage = null
 let lastHighest = null
 let largestStep = 0
 let projectedStop = false
+// 이 루프가 쓴 세션 사용량(%p). loop.usageBudgetPercent 가 있으면 그 안에서만 돈다 — 같은 계정의 다른 저장소 루프 몫을 남긴다(현장 보고 O6).
+// 계정 사용량만 보이므로 같은 시간에 다른 세션이 쓴 몫도 들어간다. 리셋으로 내려간 바퀴는 세지 않는다.
+let lastSession = null
+let usedPercent = 0
+let largestSessionStep = 0
+let budgetStop = null
+const sessionPercentOf = (u) => {
+  const line = (u.limits || []).find((l) => l.name === 'Current session')
+  return line ? Number(line.percent) : Number(u.highest)
+}
 for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
   if (budget.total && budget.remaining() < BUDGET_FLOOR) { stopReason = 'budget'; break }
   // 요금제 사용량(모델 호출 없음). 읽지 못하면 멈추지 않는다. 한도에 걸려 기능 중간에 끊기기 전에 멈춘다.
@@ -389,6 +399,18 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
     if (lastHighest !== null && usage.highest > lastHighest) largestStep = Math.max(largestStep, usage.highest - lastHighest)
     lastHighest = usage.highest
     if (largestStep > 0 && usage.highest + largestStep >= 100) { stopReason = 'usage-limit'; projectedStop = true; break }
+    const session = sessionPercentOf(usage)
+    if (lastSession !== null && session > lastSession) {
+      usedPercent += session - lastSession
+      largestSessionStep = Math.max(largestSessionStep, session - lastSession)
+    }
+    lastSession = session
+    const budgetPercent = Number(usage.budgetPercent || 0)
+    if (budgetPercent > 0 && (usedPercent >= budgetPercent || (largestSessionStep > 0 && usedPercent + largestSessionStep > budgetPercent))) {
+      stopReason = 'usage-limit'
+      budgetStop = { used: usedPercent, budget: budgetPercent, step: largestSessionStep, reached: usedPercent >= budgetPercent }
+      break
+    }
   }
 
   // 선택 응답을 잃었거나 거부됐으면 할 일이 없는 것이 아니다 — 원장을 읽지 못한 것이다. 완료로 끝내지 않고 멈춘다.
@@ -417,7 +439,10 @@ if (stuck) {
     : `${stuck.feature}: ${stuck.node} → ${stuck.result} 가 진전 없이 두 번 연속 — 루프를 멈춘다. ${stuck.reason}`)
 }
 if (stopReason === 'ledger-unreadable') log('다음 기능을 고르는 명령이 응답하지 않았다 — 완료가 아니다. 루프를 멈춘다.')
-if (stopReason === 'usage-limit') log(projectedStop
+const budgetWhy = (b) => `이 루프가 세션 사용량 ${b.used}%p 를 썼다(예산 loop.usageBudgetPercent ${b.budget}%p)`
+  + (b.reached ? '' : ` — 기능 하나가 최대 ${b.step}%p 를 써서 다음 기능이 예산을 넘을 수 있다`)
+if (stopReason === 'usage-limit') log(budgetStop ? `${budgetWhy(budgetStop)} — 다음 기능을 시작하지 않는다.`
+  : projectedStop
   ? `요금제 사용량 ${usage.summary} — 기능 하나가 최대 ${largestStep}%p 를 써서 다음 기능이 도중에 계정 한도에 걸릴 수 있다. 시작하지 않는다.`
   : `요금제 사용량이 ${usage.stopPercent}% 를 넘었다(${usage.summary}) — 다음 기능을 시작하지 않는다. 한도가 풀린 뒤 다시 돌린다.`)
 if (stopReason === 'max-iterations') log(`최대 ${MAX_ITERATIONS}바퀴에 도달 — 남은 기능은 다음 실행에서 이어간다.`)
@@ -430,16 +455,21 @@ const ledger = await runHarness(`feature list --json --fields ${SUMMARY_FIELDS}`
 const features = Array.isArray(ledger) ? ledger : []
 // 고를 기능이 없어 끝났어도 앞 기능(막힘 · 승인 대기 등)을 기다리는 기능이 남았으면 완료가 아니다
 const statusOf = new Map(features.map((f) => [f.id, f.status]))
+// 사람 작업(waitsFor)을 기다리는 기능도 같다 — 사람이 harness human done 하면 이어서 한다
 const waiting = features
-  .filter((f) => f.status === 'pending' && (f.dependsOn || []).some((d) => statusOf.get(d) !== 'passing'))
-  .map((f) => ({ id: f.id, waitingFor: f.dependsOn.filter((d) => statusOf.get(d) !== 'passing') }))
+  .filter((f) => f.status === 'pending')
+  .map((f) => ({ id: f.id, waitingFor: [
+    ...(f.dependsOn || []).filter((d) => statusOf.get(d) !== 'passing'),
+    ...(f.waitsFor || []).map((t) => `${t}(사람 작업)`)] }))
+  .filter((w) => w.waitingFor.length > 0)
 if (stopReason === 'all-done' && waiting.length > 0) {
   stopReason = 'waiting'
-  log(`남은 기능은 앞 기능을 기다린다: ${waiting.map((w) => `${w.id} ← ${w.waitingFor.join(', ')}`).join(' · ')} — 앞 기능을 풀면 이어서 한다.`)
+  log(`남은 기능은 앞 기능 · 사람 작업을 기다린다: ${waiting.map((w) => `${w.id} ← ${w.waitingFor.join(', ')}`).join(' · ')} — 앞 기능을 풀거나 사람 작업을 끝내면(harness human done) 이어서 한다.`)
 }
 // 사람이 읽는 보고서(기능별 문제와 해결 · 시간 · 이상 신호). 하네스가 trace 로 만든다 — 모델은 명령 하나만 실행한다.
 const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${stuck.reason || ''}`
-  : stopReason === 'usage-limit' ? (projectedStop
+  : stopReason === 'usage-limit' ? (budgetStop ? `${usage.summary} — ${budgetWhy(budgetStop)}`
+    : projectedStop
     ? `${usage.summary} — 기능 하나가 최대 ${largestStep}%p 를 써서 다음 기능이 계정 한도(100%)를 넘을 수 있다`
     : `${usage.summary} (기준 ${usage.stopPercent}%)`) : ''
 const stopNote = (stopWhy ? ` --reason ${shellQuote(stopWhy)}` : '') + (agentsFallback ? ` --agents-fallback ${shellQuote(agentsFallback)}` : '')
@@ -452,6 +482,7 @@ const byStatus = (status) => features
 return {
   stopReason,
   usage: usage ? usage.summary : null,                // 마지막으로 읽은 요금제 사용량 (usage-limit 이면 한도가 풀린 뒤 다시)
+  usageUsedPercent: lastSession === null ? null : usedPercent,   // 이 루프를 도는 동안 오른 세션 사용량(%p, 다른 세션 몫 포함)
   stuck: stuck ? { feature: stuck.feature, node: stuck.node, result: stuck.result, reason: stuck.reason } : null,  // 사람: 이유를 보고 claim · reset 등으로 푼다
   autoCommit: AUTO_COMMIT,
   agentsFallback: agentsFallback || null,             // 사람: 전용 에이전트 없이 돌았다 — 플러그인을 업데이트 · 재설치한다
@@ -463,7 +494,7 @@ return {
   blocked: byStatus('blocked'),                       // 사람: 원인 해결 후 harness feature reset ID
   interrupted: [...byStatus('verified'), ...byStatus('reviewed')].map((f) => f.id),  // 판정 뒤 기록 전에 끊긴 기능
   pending: byStatus('pending').map((f) => f.id),
-  waiting,                                            // 사람: 앞 기능(waitingFor)을 승인 · reset 하면 이어서 한다
+  waiting,                                            // 사람: 앞 기능(waitingFor)을 승인 · reset 하거나 사람 작업을 끝내면(harness human done) 이어서 한다
   auditRegressions: audit && Array.isArray(audit.regressed) ? audit.regressed : [],
   auditTestsFailed: audit && Array.isArray(audit.testsFailed) ? audit.testsFailed : [],   // 사람: 전체 테스트가 깨졌다 — 어느 기능인지는 모른다
   mcpSuggestions,                                     // 사람: 설치할지 결정 (하네스는 설치하지 않는다)

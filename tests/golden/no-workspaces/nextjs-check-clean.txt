@@ -1,4 +1,4 @@
 --- stdout
-✅ check: 검사할 소스 없음
+⏭️  check: 검사할 소스 없음 (source.extensions)
 --- stderr
 --- exit 0
