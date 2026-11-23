@@ -132,7 +132,8 @@ touched_paths() {
   deleted_files ${SCOPE[@]+"${SCOPE[@]}"}
 }
 
-# record_passing <id> <suffix> <status-on-failure> → 실패하면 원장을 되돌리고 1 (RECORD_ERROR)
+# record_passing <id> <suffix> <status-on-failure> → 실패하면 원장을 되돌리고 1 (RECORD_FAILURE 한 줄 · RECORD_ERROR 자세히)
+RECORD_FAILURE=""
 #   통과 표시와 검증한 파일의 해시(drift)를 커밋 전에 원장에 함께 쓴다. 커밋에 원장이 같이 담긴다.
 #   다시 열렸던 기능이면 앞서 검증한 파일도 지금 내용으로 다시 남긴다 — 이번 게이트·검토가 지금 내용을 봤다.
 record_passing() {
@@ -145,12 +146,19 @@ record_passing() {
   set_feature_fields "$id" "$(jq -cn --arg at "$(utc_now)" '{status: "passing", passedAt: $at, scope: null, implementedUnder: null}')"
   remember_verified_files "$id" ${touched[@]+"${touched[@]}"}
   if auto_commit_enabled; then
+    RECORD_FAILURE="git 커밋 실패 (훅 차단 등)"
     commit_passing "$id" "$suffix" && return 0
     printf '%s\n' "$ledger_before" > "$(features_file)"   # 다른 기능의 해시 갱신까지 되돌린다
     set_feature_fields "$id" "$(jq -cn --arg s "$rollback_status" '{status: $s}')"
     return 1
   fi
-  baseline_save ${SCOPE[@]+"${SCOPE[@]}"}
+  if ! baseline_save ${SCOPE[@]+"${SCOPE[@]}"}; then   # 담지 못했으면 통과로 남기지 않는다 — 뒤 기능을 보관할 때 이 기능의 파일이 쓸려 나간다(현장 보고 Q1)
+    printf '%s\n' "$ledger_before" > "$(features_file)"
+    set_feature_fields "$id" "$(jq -cn --arg s "$rollback_status" '{status: $s}')"
+    RECORD_FAILURE="기준선 갱신 실패"
+    RECORD_ERROR="$BASELINE_ERROR"
+    return 1
+  fi
   RECORD_REF="기준선 갱신"
 }
 
@@ -176,7 +184,7 @@ set_aside_changes() {
     ref="$(park_changes "$id" "wip($id): $kind — $(feature_field "$id" description)")"
     parked='{"kind":"branch"}'
   else
-    absorb_committed_into_baseline >/dev/null   # 커밋된 내용을 보관하고 되돌리지 않게
+    absorb_accepted_into_baseline >/dev/null   # 받아들인 내용(커밋 · 통과 기능이 검증한 것)을 보관하고 되돌리지 않게
     ref="$(park_as_patch "$id" ${SCOPE[@]+"${SCOPE[@]}"})"
     parked='{"kind":"patch"}'
   fi

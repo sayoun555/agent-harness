@@ -1691,8 +1691,8 @@ test_loop_waits_for_usage_reset_and_stops_at_weekly_cap() {
   local bin
   bin="$(usage_loop_claude)"
   printf 'usage-limit\nall-done\n' > "$bin/results"
-  # 사전 점검 10%(시작) → 끝난 직후 95%(기다림) → 10%(다시 시작) → 사전 점검 10%
-  printf '10 20\n95 20\n10 20\n10 20\n' > "$bin/usage"
+  # 사전 점검 10%(시작) → 끝난 직후 95%(기다림) → 한 번 못 읽음(다시 읽는다) → 10%(다시 시작) → 사전 점검 10%
+  printf '10 20\n95 20\n\n10 20\n10 20\n' > "$bin/usage"
   assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run --wait-for-reset
   assert_eq "$(wc -l < "$bin/runs" | tr -d ' ')" "2" "(사용량이 내려온 뒤 한 번 더 돌았다)"
   assert_eq "$(jq -r 'select(.event == "loop-wait") | .result' .harness/trace.jsonl)" "resumed"
@@ -1807,7 +1807,7 @@ test_committed_outside_harness_is_not_parked_back() {
   assert_eq "$(test -e src/x.js && echo left || echo parked)" "parked"
   assert_not_contains "$(cat .harness/parked/x.patch)" "DECISIONS"
   echo '더 새 결정' > docs/DECISIONS.md && git commit -qam "또 커밋"
-  assert_contains "$(h feature preflight 2>&1)" "하네스 밖에서 커밋된 파일을 기준선에 맞췄다(HEAD 와 같은 내용 — 이미 받아들인 변경): docs/DECISIONS.md"
+  assert_contains "$(h feature preflight 2>&1)" "이미 받아들인 내용을 기준선에 맞췄다(하네스 밖 커밋 · 통과한 기능이 검증한 내용): docs/DECISIONS.md"
 }
 
 # 승인 대기의 변경은 보관본에 있다 — 그 경로가 범위다. 다른 기능이 진행 중이어도 승인할 수 있다(현장 보고 N:
@@ -3909,6 +3909,101 @@ test_spring_criteria_drop_python_lines_even_without_language() {
   assert_contains "$criteria" "(Java) 불변 값은"
   assert_contains "$criteria" "(Kotlin) 불변 값은"
   assert_not_contains "$criteria" "(Python)"
+}
+
+# ── 현장 보고 Q ────────────────────────────────────────────────────
+# 범위에 트리에도 기준선에도 없는 경로(만들었다 지운 조사용 파일)가 섞여도 기록이 기준선에 들어간다. 섞이면 git 이 아무것도 담지 않아
+#   기준선이 그대로였고, 뒤에 범위 없는 기능을 보관할 때 통과한 파일이 쓸려 나갔다(현장 보고 Q P1-1)
+test_record_puts_scope_into_baseline_even_with_vanished_paths() {
+  use_ledger_mode
+  add_feature x "엑스" 'test -f src/x.js'
+  add_feature y "와이" 'test -f src/y.js'
+  h feature preflight >/dev/null 2>&1
+  echo 'export const x = 1;' > src/x.js
+  echo 'debug' > probe.log
+  printf 'probe.log\n' > .gitignore
+  h feature claim x --files src/x.js,src/probe.tmp,probe.log,.gitignore >/dev/null
+  verify_and_review x
+  assert_exit 0 h feature record x
+  assert_eq "$(status_of x)" "passing"
+  assert_eq "$(git show "$(jq -r .tree .harness/baseline.json):src/x.js")" "export const x = 1;" "(범위의 파일이 기준선에 들어갔다)"
+  h feature start y >/dev/null
+  echo 'export const y = 1;' > src/y.js
+  h feature ask y --question "y 의 형식은?" >/dev/null 2>&1   # 범위 없는 기능을 보관한다
+  assert_eq "$(status_of y)" "needs-decision"
+  assert_eq "$(cat src/x.js 2>/dev/null)" "export const x = 1;" "(통과한 파일은 보관되지 않는다)"
+  assert_eq "$(test -e src/y.js && echo left || echo parked)" "parked"
+}
+
+# 기준선이 이미 통과한 기능의 파일을 놓쳤으면(옛 버전이 남긴 것) 그 내용이 검증한 해시와 같을 때 기준선에 담는다
+test_preflight_heals_baseline_missing_verified_files() {
+  use_ledger_mode
+  add_feature x "엑스" 'test -f src/x.js'
+  h feature preflight >/dev/null 2>&1
+  local before
+  before="$(jq -r .tree .harness/baseline.json)"
+  echo 'export const x = 1;' > src/x.js
+  verify_and_review x
+  h feature record x >/dev/null 2>&1
+  jq --arg t "$before" '.tree = $t' .harness/baseline.json > b.tmp && mv b.tmp .harness/baseline.json   # 기록을 놓친 기준선
+  local out
+  out="$(h feature preflight --json)"
+  assert_contains "$(jq -r '.notes | join(" ")' <<<"$out")" "이미 받아들인 내용을 기준선에 맞췄다(하네스 밖 커밋 · 통과한 기능이 검증한 내용): src/x.js"
+  assert_eq "$(git show "$(jq -r .tree .harness/baseline.json):src/x.js")" "export const x = 1;"
+  echo '// 손으로 고침' >> src/x.js
+  jq --arg t "$before" '.tree = $t' .harness/baseline.json > b.tmp && mv b.tmp .harness/baseline.json
+  assert_not_contains "$(h feature preflight --json | jq -r '.notes | join(" ")')" "기준선에 맞췄다" "(검증한 내용과 다르면 담지 않는다 — drift 가 맡는다)"
+}
+
+# 승인 대기 기능의 설명을 바꾸면 옛 정의로 만든 보관본을 승인하지 않게 다시 연다(현장 보고 Q P2-3)
+test_edit_reopens_awaiting_approval_feature() {
+  use_ledger_mode
+  add_feature pay "결제 15분" 'test -f src/payment.js'
+  h feature preflight >/dev/null 2>&1
+  echo 'export const pay = () => true;' > src/payment.js
+  verify_and_review pay
+  h feature record pay >/dev/null 2>&1
+  assert_eq "$(status_of pay)" "awaiting-approval"
+  assert_contains "$(h feature edit pay --desc "결제 2시간")" "→ pending"
+  assert_contains "$(field_of pay lastFailure)" "승인 대기의 보관본(옛 정의)으로 승인하지 않고 다시 구현"
+  assert_eq "$(jq -r '.features[0].parked.ref' .harness/features.json)" ".harness/parked/pay.patch" "(보관본은 참고로 남는다)"
+  assert_contains "$(h feature brief pay)" "[앞 시도의 변경은 보관돼 있다 — .harness/parked/pay.patch]"
+}
+
+# "사람 결정: 미정" 은 답이 아니다(현장 보고 Q P3-1)
+test_design_check_treats_undecided_answer_as_unresolved() {
+  write_design docs/design/calc.md "사람 결정: 미정 — 서버 저장도 검토"
+  assert_exit 1 h design check docs/design/calc.md
+  assert_eq "$(h design check docs/design/calc.md --json | jq -c '.unresolved')" '[{"id":"D2","decision":"저장 방식","options":"없음 · 로컬 저장소"}]'
+  write_design docs/design/calc.md "사람 결정: TBD"
+  assert_exit 1 h design check docs/design/calc.md
+  write_design docs/design/calc.md "사람 결정: 미정형 그대로 둔다"
+  assert_exit 1 h design check docs/design/calc.md "(미정으로 시작하면 막는다 — 답이면 다른 말로 적는다)"
+  write_design docs/design/calc.md "사람 결정: 로컬 저장소"
+  assert_exit 0 h design check docs/design/calc.md
+}
+
+# 재검증마다 같은 후속 과제가 다시 와도 보고서에는 한 번만(현장 보고 Q P3-3)
+test_report_keeps_one_copy_of_repeated_follow_up() {
+  add_feature sub "빼기" 'true'
+  h feature verify sub >/dev/null 2>&1
+  local verdict
+  verdict="$(full_checklist sub | jq -c '. + {followUps: [{area: "설계", note: "같은 메모"}]}')"
+  h feature review sub --verdict-json "$verdict" >/dev/null
+  h feature reset sub >/dev/null 2>&1; h feature verify sub >/dev/null 2>&1
+  h feature review sub --verdict-json "$verdict" >/dev/null
+  h trace report >/dev/null 2>&1
+  assert_eq "$(grep -c "같은 메모" .harness/runs/report.md)" "1"
+}
+
+# 역할별 모델: 실행기는 기본 haiku, 구현자 · 검증자는 세션 모델. 모양이 틀리면 사전 점검이 막는다(현장 보고 Q P2-6)
+test_preflight_carries_loop_models() {
+  assert_eq "$(h feature preflight --json | jq -c .models)" '{"runner":"haiku"}'
+  jq '.loop.models = {runner: "", implementer: "opus", reviewer: "Bad Model"}' .harness/project.json > p && mv p .harness/project.json
+  local out
+  out="$(h feature preflight --json)"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "loop.models.reviewer 는 모델 별칭(haiku · sonnet · opus)이나 모델 id 다"
+  assert_eq "$(jq -c .models <<<"$out")" '{"implementer":"opus","reviewer":"Bad Model"}'
 }
 
 # ── 실행 ────────────────────────────────────────────────────────────

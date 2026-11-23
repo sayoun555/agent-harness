@@ -126,12 +126,12 @@ check_working_tree_ready() {
   fi
   if has_baseline; then
     local absorbed
-    absorbed="$(absorb_committed_into_baseline | paste -sd',' - | sed 's/,/, /g')"
-    [[ -z "$absorbed" ]] || PREFLIGHT_NOTES+=("하네스 밖에서 커밋된 파일을 기준선에 맞췄다(HEAD 와 같은 내용 — 이미 받아들인 변경): $absorbed")
+    absorbed="$(absorb_accepted_into_baseline | paste -sd',' - | sed 's/,/, /g')"
+    [[ -z "$absorbed" ]] || PREFLIGHT_NOTES+=("이미 받아들인 내용을 기준선에 맞췄다(하네스 밖 커밋 · 통과한 기능이 검증한 내용): $absorbed")
     release_stale_in_flight "$(stale_in_flight_without_commits)"
     return 0
   fi
-  baseline_save
+  baseline_save || die "$EXIT_CONFIG" "기준선을 저장하지 못했다 — $BASELINE_ERROR"
   PREFLIGHT_NOTES+=("기준선을 지금 상태로 저장했다 — 이후 변경은 이 기준선과 비교한다")
 }
 
@@ -280,6 +280,21 @@ check_effort_config() {
   return 0
 }
 
+# loop.models 는 루프가 하위 에이전트에 그대로 넘긴다. 모양만 본다(별칭이나 모델 id) — 없는 모델이면 에이전트가 뜨지 못한다.
+check_models_config() {
+  local role value
+  for role in runner implementer reviewer; do
+    value="$(cfg ".loop.models.$role")"
+    [[ -z "$value" || "$value" =~ ^[a-z0-9][a-z0-9.-]*$ ]] \
+      || PREFLIGHT_PROBLEMS+=("loop.models.$role 는 모델 별칭(haiku · sonnet · opus)이나 모델 id 다(비우면 세션 모델): $value")
+  done
+  return 0
+}
+
+models_json() {   # 정한 값만 (없으면 null — 루프는 세션 모델을 쓴다)
+  jq -c '(.loop.models // {}) | {runner, implementer, reviewer} | with_entries(select((.value // "") != "")) | if . == {} then null else . end' <<<"$RESOLVED_CONFIG"
+}
+
 check_plugin_installed() {
   local problem
   plugin_enabled_for_project || return 0
@@ -309,6 +324,7 @@ cmd_preflight() {
   PREFLIGHT_NOTES=()
   check_usage_ready
   check_effort_config
+  check_models_config
   check_plugin_installed
   check_ledger_ready
   reopen_drifted_for_loop
@@ -330,12 +346,13 @@ cmd_preflight() {
   emit "$(json_mode_of "$@")" \
     "$(jq -cn --argjson ok "$ok" --argjson problems "$problems_json" --argjson notes "$notes_json" --argjson mcp "$mcp_json" \
        --argjson parallel "$(cfg '.loop.parallel')" --argjson autoCommit "$(auto_commit_enabled && echo true || echo false)" \
-       --argjson agents "$(plugin_agents_json)" --argjson workspaces "$workspaces_json" --argjson effort "$(effort_json)" \
+       --argjson agents "$(plugin_agents_json)" --argjson workspaces "$workspaces_json" --argjson effort "$(effort_json)" --argjson models "$(models_json)" \
        --argjson usage "$PREFLIGHT_USAGE" \
        '{ok: $ok, problems: $problems, notes: $notes, mcp: $mcp, parallel: $parallel, autoCommit: $autoCommit, agents: $agents}
         + (if $usage.result == "ok" then {usage: ($usage | {summary, stop})} else {} end)
         + (if $workspaces == null then {} else {workspaces: $workspaces} end)
-        + (if $effort == null then {} else {effort: $effort} end)')" \
+        + (if $effort == null then {} else {effort: $effort} end)
+        + (if $models == null then {} else {models: $models} end)')" \
     "$([[ "$ok" == true ]] && echo "✅ preflight 통과" || { echo "⛔ preflight 실패"; printf '   - %s\n' "${PREFLIGHT_PROBLEMS[@]}"; })
 $([[ ${#PREFLIGHT_NOTES[@]} -gt 0 ]] && printf 'ℹ️ %s\n' "${PREFLIGHT_NOTES[@]}")
 $(mcp_status_text "$mcp_json")"

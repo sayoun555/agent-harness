@@ -146,6 +146,12 @@ check_required_sections() {
   return 0
 }
 
+undecided_answer() {  # undecided_answer <답> → 아직 답이 아니면 0
+  local answer="${1#"${1%%[![:space:]]*}"}"
+  case "$answer" in ""|미정*|미결*|보류*|TBD*|tbd*|"?"*) return 0 ;; esac
+  return 1
+}
+
 check_decisions() {
   local doc="$1" id decision choice basis status _rest
   while IFS="$CELL" read -r id decision choice basis status _rest; do
@@ -153,7 +159,8 @@ check_decisions() {
     case "$status" in
       "결정됨") ;;
       "$DECISION_PENDING") DESIGN_UNRESOLVED+=("$(printf '%s\t%s\t%s' "$id" "$decision" "$choice")") ;;
-      "사람 결정: "*) ;;
+      "사람 결정: "*)   # 답이 비었거나 "미정 · 보류 · TBD" 로 시작하면 아직 답이 아니다(현장 보고 Q P3-1 — 미정 11건이 통과했다)
+        undecided_answer "${status#사람 결정: }" && DESIGN_UNRESOLVED+=("$(printf '%s\t%s\t%s' "$id" "$decision" "$choice")") ;;
       *) problem "결정 $id 의 상태가 올바르지 않다: '$status' (결정됨 · $DECISION_PENDING · 사람 결정: <답>)" ;;
     esac
     [[ -z "$basis" ]] && problem "결정 $id 에 근거 기준이 없다"

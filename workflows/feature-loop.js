@@ -139,7 +139,7 @@ async function runHarness(command, label) {
       '',
       `${HARNESS} ${command}`,
     ].join('\n'),
-    { label, phase: currentPhase, schema: COMMAND_RESULT, effort: 'low' },
+    { label, phase: currentPhase, schema: COMMAND_RESULT, effort: 'low', ...modelFor('runner') },
     'runner'
   )
   return result ? lastJsonLine(result.stdout) : null
@@ -239,7 +239,7 @@ async function gateReviewRecord(feature, iteration) {
   }
   if (gate && Array.isArray(gate.workspaces)) feature.gateWorkspaces = gate.workspaces
 
-  const review = await spawn(reviewPrompt(feature), { label: `검증:${tag}`, phase: 'Loop', schema: REVIEW_RESULT, ...effortFor('reviewer') }, reviewerOf(feature))
+  const review = await spawn(reviewPrompt(feature), { label: `검증:${tag}`, phase: 'Loop', schema: REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') }, reviewerOf(feature))
   const submit = review && review.verdictWritten
     ? `feature review ${feature.id} --verdict-file ${shellQuote(`.harness/verdicts/${feature.id}.json`)} --json`
     : `feature review ${feature.id} --verdict-json ${shellQuote(JSON.stringify(NO_VERDICT))} --json`
@@ -269,12 +269,15 @@ async function submitVerdict(feature, command, tag) {
 }
 
 function implement(feature, mode, schema, extra = {}) {
-  return spawn(implementPrompt(feature, mode), { label: `구현:${tagOf(feature)}`, phase: 'Loop', schema, ...extra, ...effortFor('implementer') }, implementerOf(feature))
+  return spawn(implementPrompt(feature, mode), { label: `구현:${tagOf(feature)}`, phase: 'Loop', schema, ...extra, ...effortFor('implementer'), ...modelFor('implementer') }, implementerOf(feature))
 }
 
 // loop.effort 에 정한 값만 넘긴다. 없으면 루프를 띄운 세션의 값을 따른다.
 let EFFORT = {}
 function effortFor(role) { return EFFORT[role] ? { effort: EFFORT[role] } : {} }
+// 역할별 모델(loop.models). 비면 세션 모델. 실행기는 명령 원문만 돌려주니 가벼운 모델로 충분하다(현장 보고 Q P2-6)
+let MODELS = {}
+function modelFor(role) { return MODELS[role] ? { model: MODELS[role] } : {} }
 
 // 범위를 판단 요청보다 먼저 적는다. 판단 대기로 떠나며 보관할 때 그 기능의 파일만 치우게.
 //   커밋 운용에는 범위가 없다(트리가 깨끗한 데서 한 기능씩 · 병렬은 워크트리).
@@ -352,6 +355,8 @@ for (const note of preflight.notes || []) log(note)
 const AUTO_COMMIT = preflight.autoCommit !== false
 AGENTS = preflight.agents || {}
 EFFORT = preflight.effort || {}
+MODELS = preflight.models || {}
+if (preflight.models) log(`모델: 실행기 ${MODELS.runner || '세션 모델'} · 구현 ${MODELS.implementer || '세션 모델'} · 검증 ${MODELS.reviewer || '세션 모델'}`)
 if (preflight.effort) log(`추론 노력: 구현 ${EFFORT.implementer || '세션 값'} · 검증 ${EFFORT.reviewer || '세션 값'}`)
 if (AGENTS.implementer && !agentsUnavailable) log('하네스 전용 에이전트 사용 (도구를 필요한 것만 가진 정의)')
 const mcp = Array.isArray(preflight.mcp) ? preflight.mcp : []

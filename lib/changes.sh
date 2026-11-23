@@ -56,20 +56,56 @@ write_baseline() {  # write_baseline <tree>
   jq -n --arg tree "$1" --arg at "$(utc_now)" '{tree: $tree, savedAt: $at}' > "$(baseline_file)"
 }
 
+# 범위의 경로 가운데 git 이 담을 수 있는 것: 기준 트리에 있거나(바뀜 · 지워짐), 지금 트리에 있고 무시 목록에 없는 것.
+#   담을 수 없는 경로가 하나라도 섞이면 git add 가 아무것도 담지 않는다. 그런데도 write-tree 는 옛 트리를 내서, 기록한 기능의
+#   파일이 기준선에 들어가지 않은 채 갱신 시각만 바뀌었다(현장 보고 Q1 — 뒤에 범위 없는 기능을 보관할 때 그 파일이 쓸려 나갔다).
+#   트리에도 기준에도 없는 경로(만들었다 지운 조사용 파일)는 담을 것이 없고, 무시 목록의 파일은 트리 스냅숏도 담지 않는다.
+stageable_paths() {  # stageable_paths <tree> <paths...> → 한 줄씩
+  local tree="$1" in_tree ignored path; shift
+  [[ $# -gt 0 ]] || return 0
+  in_tree=$'\n'"$(git -c core.quotePath=false ls-tree -r --name-only "$tree" -- "$@" 2>/dev/null)"$'\n'
+  ignored=$'\n'"$(printf '%s\n' "$@" | git check-ignore --no-index --stdin 2>/dev/null || true)"$'\n'
+  for path in "$@"; do
+    if [[ "$in_tree" == *$'\n'"$path"$'\n'* ]]; then printf '%s\n' "$path"; continue; fi
+    [[ -e "$path" || -L "$path" ]] || continue
+    [[ "$ignored" == *$'\n'"$path"$'\n'* ]] && continue
+    printf '%s\n' "$path"
+  done
+}
+
 # 범위를 주면 기존 기준선에서 그 경로만 지금 상태로 바꾼다. 다른 기능의 진행 중 변경은 기준선에 섞지 않는다.
-snapshot_paths_over() {  # snapshot_paths_over <tree> <paths...>
-  local tree="$1"; shift
-  git read-tree "$tree"
-  git add -A -- "$@"
+snapshot_paths_over() {  # snapshot_paths_over <tree> <paths...> → 새 트리 (git 이 담지 못하면 1)
+  local tree="$1" path paths=(); shift
+  git read-tree "$tree" || return 1
+  while IFS= read -r path; do [[ -n "$path" ]] && paths+=("$path"); done < <(stageable_paths "$tree" "$@")
+  if [[ ${#paths[@]} -gt 0 ]]; then git add -A -- "${paths[@]}" >/dev/null || return 1; fi
   git write-tree
 }
 
-baseline_save() {  # baseline_save [paths...]
-  local tree
+# 트리가 그 경로들을 지금 내용대로 담았는가 — 다른 경로를 한 줄씩 (지금 없는 파일은 트리에도 없어야 한다, 무시 목록은 보지 않는다)
+tree_mismatches() {  # tree_mismatches <tree> <paths...>
+  local tree="$1" path; shift
+  while IFS= read -r path; do
+    [[ -z "$path" ]] && continue
+    if [[ -f "$path" ]]; then
+      [[ "$(git rev-parse -q --verify "$tree:$path" 2>/dev/null)" == "$(git hash-object -- "$path")" ]] || printf '%s\n' "$path"
+    elif [[ ! -e "$path" ]]; then
+      git cat-file -e "$tree:$path" 2>/dev/null && printf '%s\n' "$path"
+    fi
+  done < <(stageable_paths "$tree" "$@")
+  return 0
+}
+
+# baseline_save [paths...] → 실패하면 1 (BASELINE_ERROR). 범위를 담았는지 바로 확인한다 — 조용히 넘어가지 않는다.
+BASELINE_ERROR=""
+baseline_save() {
+  local tree mismatched
   if [[ $# -eq 0 ]] || ! has_baseline; then
-    tree="$(current_tree)"
+    tree="$(current_tree)" || { BASELINE_ERROR="작업 트리를 담지 못했다"; return 1; }
   else
-    tree="$(with_temp_index snapshot_paths_over "$(baseline_tree)" "$@")"
+    tree="$(with_temp_index snapshot_paths_over "$(baseline_tree)" "$@")" || { BASELINE_ERROR="git 이 범위의 경로를 담지 못했다"; return 1; }
+    mismatched="$(tree_mismatches "$tree" "$@" | paste -sd, -)"
+    [[ -z "$mismatched" ]] || { BASELINE_ERROR="기준선에 지금 내용이 들어가지 않았다: $mismatched"; return 1; }
   fi
   write_baseline "$tree"
 }
@@ -77,6 +113,7 @@ baseline_save() {  # baseline_save [paths...]
 # 커밋 없이 운용할 때 하네스 밖에서 커밋된 파일: 작업 트리가 HEAD 와 같은데 기준선과 다르다. 하네스는 이 운용에서 커밋하지
 #   않으므로 HEAD 와 같은 내용은 사람 · 다른 세션이 이미 받아들인 것이다. 기준선을 그 경로에서 지금 내용으로 맞추지 않으면
 #   park 가 커밋된 내용을 옛 기준선으로 되돌리고, 범위 없는 기능의 변경 · 기록에 끼어든다(현장 보고 N).
+#   담는 것은 lib/drift.sh 의 absorb_accepted_into_baseline (통과 기능이 검증한 내용과 함께).
 committed_outside_baseline() {  # → 그런 경로 한 줄씩
   auto_commit_enabled && return 0
   has_head_commit && has_baseline || return 0
@@ -85,14 +122,6 @@ committed_outside_baseline() {  # → 그런 경로 한 줄씩
     [[ -n "$path" && -z "$(git status --porcelain --untracked-files=all -- "$path" 2>/dev/null)" ]] && printf '%s\n' "$path"
   done < <(git diff --name-only --no-renames "$(baseline_tree)" HEAD -- . "$HARNESS_PATHSPEC")
   return 0
-}
-
-absorb_committed_into_baseline() {  # → 맞춘 경로 한 줄씩
-  local path paths=()
-  while IFS= read -r path; do [[ -n "$path" ]] && paths+=("$path"); done < <(committed_outside_baseline)
-  [[ ${#paths[@]} -eq 0 ]] && return 0
-  baseline_save "${paths[@]}"
-  printf '%s\n' "${paths[@]}"
 }
 
 # ── 기준 트리 ───────────────────────────────────────────────────────

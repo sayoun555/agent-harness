@@ -154,8 +154,10 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
                   .[], "")
             end ),
         ( [$t[] | select(.event == "review" and (.followUps | type) == "array") | .ts as $ts | .feature as $f
-            | .followUps[] | "- \($ts) \($f)" + (if .area != "" then " [\(.area | cell)]" else "" end) + ": \(.note | cell)"
-                + (if (.handedTo // []) | length > 0 then " → \(.handedTo | join(", ")) 의 구현 지시문에 붙였다" else "" end)]
+            | .followUps[] | {ts: $ts, feature: $f, area: (.area // ""), note: (.note // ""), handedTo: (.handedTo // [])}]
+          | reverse | unique_by([.feature, .area, .note]) | sort_by(.ts)   # 재검증마다 같은 과제가 다시 온다 — 마지막 것만(현장 보고 Q P3-3)
+          | map("- \(.ts) \(.feature)" + (if .area != "" then " [\(.area | cell)]" else "" end) + ": \(.note | cell)"
+                + (if (.handedTo | length) > 0 then " → \(.handedTo | join(", ")) 의 구현 지시문에 붙였다" else "" end))
           | if length == 0 then empty
             else ("## 후속 과제 — 검증자가 남긴 것", "",
                   "판정에 들어가지 않은 것이다(설계 · 다른 기능 · 운영). area 가 아직 통과하지 않은 기능 id 면 그 기능의 구현 지시문에 붙는다. 나머지는 기능으로 만들거나 설계 문서에 옮긴다.", "", .[], "")

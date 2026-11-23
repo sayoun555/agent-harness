@@ -14,10 +14,15 @@ cmd_start() {
 }
 
 # 판정을 받았거나 받는 중인 기능은 완료 기준이 바뀌면 그 판정이 무효다 — 게이트부터 다시
+#   승인 대기도 다시 연다 — 보관본은 옛 정의로 만든 것이라, 그대로 승인하면 옛 코드가 새 설명으로 기록된다(현장 보고 Q P2-3).
+#   보관본은 남긴다 — 다음 구현자가 참고만 한다(구현 지시문에 그 위치가 나온다).
 reopen_for_new_definition() {  # reopen_for_new_definition <id> <무엇이 바뀌었나>
   case "$(feature_field "$1" status)" in
     "$STATUS_VERIFIED"|"$STATUS_REVIEWED")
       set_feature_fields "$1" "$(jq -cn --arg why "$2 바뀌어 게이트부터 다시" '{status: "pending", lastFailure: $why, lastFailureDetail: ""}')" ;;
+    "$STATUS_AWAITING")
+      set_feature_fields "$1" "$(jq -cn --arg why "$2 바뀌어 승인 대기의 보관본(옛 정의)으로 승인하지 않고 다시 구현" \
+        '{status: "pending", lastFailure: $why, lastFailureDetail: "", riskyFiles: null}')" ;;
   esac
   return 0
 }

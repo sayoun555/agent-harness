@@ -386,10 +386,12 @@ async function runUsageBudgetStop() {
   for (const id of ['a', 'b', 'c']) addFeature(project, id, id, `test -f src/${id}.js`)
   const percents = [10, 30, 45]   // a 가 20%p, b 가 15%p → 쓴 것 35 + 최대 20 > 40
   const implemented = []
+  const runnerModels = []
   let ticks = 0
   async function agent(prompt, opts = {}) {
     const keys = schemaKeys(opts)
     if (keys.includes('exitCode')) {
+      runnerModels.push(opts.model || '세션')
       const env = /loop tick/.test(prompt) ? { ...SIM_ENV, FAKE_USAGE_PERCENT: String(percents[ticks++] ?? 99) } : SIM_ENV
       return runCommandNode(project, prompt, env)
     }
@@ -410,6 +412,8 @@ async function runUsageBudgetStop() {
     assert.equal(result.stopReason, 'usage-limit')
     assert.deepEqual(implemented, ['a', 'b'], '세 번째 기능은 시작하지 않는다')
     assert.equal(result.usageUsedPercent, 35)
+    assert.equal(runnerModels[0], '세션', '사전 점검은 설정을 읽기 전이라 세션 모델')
+    assert.ok(runnerModels.slice(1).every((m) => m === 'haiku'), `그 뒤 실행기는 loop.models.runner(haiku): ${runnerModels}`)
     assert.ok(logs.some((m) => m.includes('이 루프가 세션 사용량 35%p 를 썼다(예산 loop.usageBudgetPercent 40%p)')), logs.join(' | '))
     const report = readFileSync(join(project, result.report), 'utf8')
     assert.match(report, /기능 하나가 최대 20%p 를 써서 다음 기능이 예산을 넘을 수 있다/)

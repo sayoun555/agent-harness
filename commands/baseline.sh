@@ -15,7 +15,7 @@ project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 �
 cd "$PROJECT_ROOT"
 
 cmd_save() {
-  baseline_save "$@"
+  baseline_save "$@" || die "$EXIT_CONFIG" "기준선을 저장하지 못했다 — $BASELINE_ERROR"
   echo "📸 기준선 저장: $(base_label) — 트리 $(baseline_tree | cut -c1-12)"
 }
 

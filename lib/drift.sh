@@ -101,6 +101,33 @@ reopen_drifted_features() {  # → 다시 연 기능 "ID<TAB>경로들" 한 줄�
   return 0
 }
 
+# 통과한 기능이 검증한 내용 그대로인데 기준선이 다른 파일 — 기준선이 기록을 놓친 것이다(현장 보고 Q1). 그대로 두면 범위 없는
+#   기능을 보관할 때 그 파일을 "기준선과 다른 변경" 으로 보고 치워, 통과한 코드가 트리에서 사라진다. 내용이 검증한 해시와 같을 때만
+#   담는다(그 뒤 손으로 바뀐 파일은 drift 가 맡는다). 원장 전체를 보므로 git 호출은 묶는다(파일마다 부르지 않는다).
+verified_outside_baseline() {  # → 경로 한 줄씩
+  auto_commit_enabled && return 0
+  has_baseline || return 0
+  local candidates path hash
+  candidates="$( { git -c core.quotePath=false ls-tree -r "$(baseline_tree)" | awk -F'\t' '{ split($1, meta, " "); print "T\t" $2 "\t" meta[3] }'
+                   jq -r --arg deleted "$DELETED_MARK" '[.features[] | select(.status == "passing") | (.verifiedFiles // {}) | to_entries[]
+                       | select(.value != $deleted)] | unique_by(.key) | .[] | "V\t\(.key)\t\(.value)"' "$(features_file)"; } \
+    | awk -F'\t' '$1 == "T" { blob[$2] = $3; next } blob[$2] != $3 { print $2 "\t" $3 }')"
+  [[ -z "$candidates" ]] && return 0
+  while IFS=$'\t' read -r path hash; do
+    [[ -f "$path" && "$(git hash-object -- "$path")" == "$hash" ]] && printf '%s\n' "$path"
+  done <<<"$candidates"
+  return 0
+}
+
+# 하네스 밖에서 받아들인 변경(커밋 · 통과 기능이 검증한 내용)을 기준선에 담는다 → 담은 경로 한 줄씩. 담지 못하면 멈춘다.
+absorb_accepted_into_baseline() {
+  local path paths=()
+  while IFS= read -r path; do [[ -n "$path" ]] && paths+=("$path"); done < <({ committed_outside_baseline; verified_outside_baseline; } | awk '!seen[$0]++')
+  [[ ${#paths[@]} -eq 0 ]] && return 0
+  baseline_save "${paths[@]}" || die "$EXIT_CONFIG" "기준선을 맞추지 못했다 — $BASELINE_ERROR"
+  printf '%s\n' "${paths[@]}"
+}
+
 # 검증 뒤 바뀐 파일 가운데 통과한 기능 둘 이상이 함께 가진 문서(소스가 아닌 파일) — 공용 기록(결정 기록 · 변경 기록 · 목차)으로 보인다.
 #   그대로 다시 열면 사람이 한 줄 덧붙일 때마다 그 파일을 가진 통과 기능이 전부 다시 열린다(현장 보고 O10).
 #   소스는 넣지 않는다 — 여러 기능이 함께 고친 코드가 바뀌면 다시 검증하는 것이 drift 의 목적이다.

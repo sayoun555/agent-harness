@@ -29,11 +29,11 @@ cmd_record() {
   fi
 
   if ! record_passing "$id" "" "$STATUS_BLOCKED"; then
-    set_feature_fields "$id" "$(jq -cn --arg d "$RECORD_ERROR" '{lastFailure: "git 커밋 실패 (훅 차단 등)", lastFailureDetail: $d}')"
+    set_feature_fields "$id" "$(jq -cn --arg f "$RECORD_FAILURE" --arg d "$RECORD_ERROR" '{lastFailure: $f, lastFailureDetail: $d}')"
     set_aside_changes "$id" "commit-failed"
     trace_add record "$(jq -cn --arg id "$id" '{feature: $id, result: "commit-failed"}')"
-    emit "$json_mode" "$(result_json "$id" commit-failed "git 커밋 실패 (훅 차단 등)" "$RECORD_ERROR")" \
-      "⛔ record $id: git 커밋 실패 → blocked (변경은 $(parked_ref "$id") 에 보관)"$'\n'"$RECORD_ERROR"
+    emit "$json_mode" "$(result_json "$id" commit-failed "$RECORD_FAILURE" "$RECORD_ERROR")" \
+      "⛔ record $id: $RECORD_FAILURE → blocked (변경은 $(parked_ref "$id") 에 보관)"$'\n'"$RECORD_ERROR"
     return "$EXIT_GATE_FAILED"
   fi
   trace_add record "$(jq -cn --arg id "$id" --arg ref "$RECORD_REF" '{feature: $id, result: "passing", ref: $ref}')"
@@ -63,8 +63,8 @@ cmd_approve() {
     die "$EXIT_GATE_FAILED" "승인 전 게이트 실패($FAILED_STEP) — 커밋하지 않았다. awaiting-approval 유지, 변경은 $(parked_ref "$id") 에 그대로 있다"$'\n'"$FAILED_DETAIL"
   fi
   if ! record_passing "$id" " (사람 승인)" "$STATUS_AWAITING"; then
-    restore_clean_tree_keeping_ledger
-    die "$EXIT_GATE_FAILED" "git 커밋 실패 — awaiting-approval 유지, 변경은 $(parked_ref "$id") 에 그대로 있다"$'\n'"$RECORD_ERROR"
+    undo_bring_back "$id"   # 커밋 없는 운용이면 보관한 패치만 되돌린다 — 트리 전체를 HEAD 로 돌리면 기준선에만 있는 통과 코드까지 지운다
+    die "$EXIT_GATE_FAILED" "$RECORD_FAILURE — awaiting-approval 유지, 변경은 $(parked_ref "$id") 에 그대로 있다"$'\n'"$RECORD_ERROR"
   fi
   drop_parked "$id"
   trace_add approve "$(jq -cn --arg id "$id" --arg ref "$RECORD_REF" '{feature: $id, result: "passing", ref: $ref}')"

@@ -65,6 +65,8 @@ acquire_lock() {
 pending_count() { jq "$JQ_READY"' .features as $all | [.features[] | select(ready($all))] | length' "$(features_file)"; }
 
 readonly USAGE_WAIT=10   # ready_or_exit: 요금제 사용량만 막았고 --wait-for-reset 이다 — 기다렸다가 다시 본다
+readonly USAGE_READ_TRIES=5       # 기다리는 동안 사용량을 이만큼 잇달아 못 읽으면 끝낸다
+readonly USAGE_RETRY_SECONDS=60   # 못 읽었을 때 다시 읽는 간격 (usageWaitSeconds 가 더 짧으면 그것)
 
 ready_or_exit() {  # ready_or_exit [wait-reset 0|1] → 0 준비됨 · USAGE_WAIT · 그 밖에는 끝낸다
   local preflight
@@ -191,13 +193,20 @@ last_loop_end_result() { [[ -f "$(trace_file)" ]] && grep '"event":"loop-end"' "
 #   계정 한도를 넘을 것 같으면 멈추므로(예상 멈춤), 기준만 보면 곧바로 다시 돌다 또 멈추기를 되풀이한다.
 #   below(사전 점검이 사용량으로 막았을 때)는 기준 아래로 내려오면 돈다 — 아직 아무것도 시작하지 않았다.
 wait_for_usage_reset() {  # wait_for_usage_reset <weekly-cap> [after-stop|below]
-  local cap="$1" mode="${2:-after-stop}" usage interval week session stopped_at="" waited
+  local cap="$1" mode="${2:-after-stop}" usage interval week session stopped_at="" waited misses=0 retry
   interval="$(cfg '.loop.usageWaitSeconds')"; [[ "$interval" =~ ^[1-9][0-9]*$ ]] || interval=600
+  retry=$(( interval < USAGE_RETRY_SECONDS ? interval : USAGE_RETRY_SECONDS ))
   while true; do
     usage="$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null)"
     if ! jq -e '.result == "ok"' <<<"$usage" >/dev/null 2>&1; then
-      info "⏹ loop: 사용량을 읽지 못해 기다리지 않고 끝낸다"; return 1
+      # 한 번 못 읽었다고 끝내지 않는다 — claude CLI 가 스스로 업데이트하는 동안 잠깐 못 읽었다(현장 보고 Q P2-1)
+      misses=$((misses + 1))
+      if (( misses >= USAGE_READ_TRIES )); then info "⏹ loop: 사용량을 ${misses}번 읽지 못해 기다리지 않고 끝낸다"; return 1; fi
+      write_lock "" "" "사용량을 읽지 못했다 — ${retry}초 뒤 다시 읽는다(${misses}/${USAGE_READ_TRIES})"
+      wait_or_stop "$retry" || return 1
+      continue
     fi
+    misses=0
     week="$(jq -r '[.limits[] | select(.name | startswith("Current week")) | .percent] | max // 0' <<<"$usage")"
     if [[ -n "$cap" && "$week" -ge "$cap" ]]; then
       trace_add loop-wait "$(jq -cn --arg s "$(jq -r .summary <<<"$usage")" --argjson c "$cap" '{result: "weekly-cap", usage: $s, cap: $c}')"
@@ -210,12 +219,18 @@ wait_for_usage_reset() {  # wait_for_usage_reset <weekly-cap> [after-stop|below]
       info "▶ loop: 사용량이 기준 아래로 내려왔다($(jq -r .summary <<<"$usage")) — 다시 시작한다"; return 0
     fi
     write_lock "" "" "사용량 대기 — $(jq -r .summary <<<"$usage") · 리셋 $(usage_reset_text "$usage")"
-    waited=0
-    while (( waited < interval )); do
-      [[ -f "$STOP_FILE" ]] && { rm -f "$STOP_FILE"; info "⏹ loop: 기다리는 중에 멈춤 요청을 받았다"; return 1; }
-      sleep 5; waited=$((waited + 5))
-    done
+    wait_or_stop "$interval" || return 1
   done
+}
+
+# 정한 시간만큼 기다린다. 그 사이 멈춤 요청이 오면 1
+wait_or_stop() {  # wait_or_stop <초>
+  local waited=0
+  while (( waited < $1 )); do
+    [[ -f "$STOP_FILE" ]] && { rm -f "$STOP_FILE"; info "⏹ loop: 기다리는 중에 멈춤 요청을 받았다"; return 1; }
+    sleep 1; waited=$((waited + 1))
+  done
+  return 0
 }
 
 write_lock() {  # write_lock <기록> <claude pid> <사정> — 1줄은 늘 이 loop run 의 pid
