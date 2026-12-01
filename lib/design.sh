@@ -2,14 +2,27 @@
 #
 # design.sh — 설계 문서. source 전용. lib/criteria.sh · lib/cli.sh 가 필요하다.
 #
-# 설계 문서는 design/templates/design.md 양식을 따른다. 이 파일은 그 양식의
-# 절 제목과 표를 읽는다. HTML 주석(<!-- -->)은 안내문이라 내용으로 치지 않는다.
+# 설계는 묶음 폴더로 쓴다(design new): README.md 에 묶음의 기능 모두가 함께 쓰는 것(요구 원천 · 완성 정의 · 공통 결정 ·
+#   기능 분해 · 요구 추적 …), 기능마다 <기능 id>.md 에 그 기능의 상세 설계(요구와 인수 기준 · 인터페이스 · 데이터 ·
+#   연산 명세와 케이스 · 처리 흐름 · 오류 처리 · 검증 계획 · 구현 순서). 구현자 · 검증자는 자기 기능 파일 하나만 읽는다.
+# 예전 한 파일 문서(design/templates/design.md 양식)도 그대로 검사 · import 한다.
+# 이 파일은 양식의 절 제목과 표를 읽는다. HTML 주석(<!-- -->)은 안내문이라 내용으로 치지 않는다.
 #
 
-readonly DESIGN_TEMPLATE="$HARNESS_HOME/design/templates/design.md"
+readonly DESIGN_TEMPLATE="$HARNESS_HOME/design/templates/design.md"        # 예전 한 파일 문서
+readonly GROUP_TEMPLATE="$HARNESS_HOME/design/templates/design-group.md"   # 묶음 README
+readonly FEATURE_TEMPLATE="$HARNESS_HOME/design/templates/feature.md"      # 기능 파일
+readonly GROUP_INDEX="README.md"
 readonly REQUIRED_SECTIONS="요구 원천|완성 정의|UX·레퍼런스|범위 밖|현재 상태|설계 결정|구성 요소|검증 계획|기능 분해|요구 추적"
 readonly OUT_OF_SCOPE="범위 밖"
 readonly TEXT_SECTIONS="완성 정의|UX·레퍼런스|범위 밖|현재 상태"
+readonly GROUP_SECTIONS="요구 원천|완성 정의|UX·레퍼런스|범위 밖|현재 상태|설계 결정|기능 분해|요구 추적"
+readonly FEATURE_SECTIONS="목표|요구와 인수 기준|현재 코드|구성 요소|인터페이스|데이터|연산 명세|처리 흐름|오류 처리|화면·상태|설계 결정|검증 계획|구현 순서|하지 않는 것"
+readonly FEATURE_TEXT_SECTIONS="목표|현재 코드|구현 순서|하지 않는 것"
+readonly FEATURE_MAYBE_NONE_SECTIONS="인터페이스|데이터|처리 흐름|오류 처리|화면·상태"   # 해당 없으면 "없음 — 이유"
+readonly REQUIREMENTS_SECTION="요구와 인수 기준"
+readonly OPERATIONS_SECTION="연산 명세"
+readonly MIN_CASES=3                         # 연산마다 케이스 수 — 정상 · 경계 · 오류
 readonly DECISION_PENDING="사람 결정 필요"
 readonly BASELINE_SECTION="기본 동작 점검"
 readonly BASELINE_APPLIED="반영"
@@ -42,6 +55,9 @@ has_section() { grep -qx "## $2" "$1"; }
 
 # section_text <doc> <제목> → 빈 줄과 표를 뺀 글
 section_text() { section_body "$1" "$2" | grep -v '^[[:space:]]*$' | grep -v '^[[:space:]]*|' || true; }
+
+# section_content <doc> <제목> → 글과 표의 행 (빈 줄 · 비어 있는 표의 머리줄은 내용이 아니다). 비었으면 빈 출력
+section_content() { { section_text "$1" "$2"; table_rows "$1" "$2"; } | awk 'NF' || true; }
 
 # table_rows <doc> <제목> → 머리줄과 구분줄을 뺀 표의 행, 칸은 탭으로
 #   칸 안의 파이프는 GitHub 마크다운처럼 \| 로 쓴다 (acceptance 명령에 흔하다).
@@ -84,6 +100,12 @@ table_header() {
 #   열이 없는 예전 문서도, 선택 열을 어느 자리에 둔 문서도 그대로 읽는다.
 has_column() { table_header "$1" "$2" | tr '\t' '\n' | grep -qxF -- "$3"; }   # has_column <doc> <절> <열 이름>
 has_workspace_column() { has_column "$1" "기능 분해" "$WORKSPACE_COLUMN"; }
+
+# column_values <doc> <절> <열 이름> → 그 열의 값, 행마다 한 줄 (열이 없으면 빈 출력)
+column_values() {
+  table_rows "$1" "$2" | jq -Rr --arg header "$(table_header "$1" "$2")" --arg col "$3" '
+    (($header | split("\t")) | index($col)) as $i | if $i == null then empty else (split("\t") | .[$i] // "") end'
+}
 
 # 기능 분해 표 → [{id, description, acceptance, screen, dependsOn, workspaces}]. 목록 칸은 쉼표로 나누고 - 와 빈 칸은 뺀다.
 feature_rows_json() {  # feature_rows_json <doc>
@@ -131,20 +153,25 @@ DESIGN_PROBLEMS=()
 DESIGN_UNRESOLVED=()
 DESIGN_WARNINGS=()
 
-problem() { DESIGN_PROBLEMS+=("$1"); }
-warning() { DESIGN_WARNINGS+=("$1"); }
+DESIGN_WHERE=""   # 묶음의 기능 파일을 검사하는 동안 그 파일 이름 — 문제 · 결정 앞에 붙는다
 
-check_required_sections() {
+problem() { DESIGN_PROBLEMS+=("${DESIGN_WHERE:+$DESIGN_WHERE: }$1"); }
+warning() { DESIGN_WARNINGS+=("${DESIGN_WHERE:+$DESIGN_WHERE: }$1"); }
+unresolved() { DESIGN_UNRESOLVED+=("$(printf '%s%s\t%s\t%s' "$1" "${DESIGN_WHERE:+ ($DESIGN_WHERE)}" "$2" "$3")"); }   # <ID> <결정> <선택지>
+
+check_sections() {  # check_sections <doc> <절|절…> <글이 있어야 하는 절|…>
   local doc="$1" section
   local IFS='|'
-  for section in $REQUIRED_SECTIONS; do
+  for section in $2; do
     has_section "$doc" "$section" || problem "절이 없다: ## $section"
   done
-  for section in $TEXT_SECTIONS; do
+  for section in $3; do
     has_section "$doc" "$section" && [[ -z "$(section_text "$doc" "$section")" ]] && problem "절이 비어 있다: ## $section"
   done
   return 0
 }
+
+check_required_sections() { check_sections "$1" "$REQUIRED_SECTIONS" "$TEXT_SECTIONS"; }
 
 undecided_answer() {  # undecided_answer <답> → 아직 답이 아니면 0
   local answer="${1#"${1%%[![:space:]]*}"}"
@@ -152,15 +179,16 @@ undecided_answer() {  # undecided_answer <답> → 아직 답이 아니면 0
   return 1
 }
 
-check_decisions() {
-  local doc="$1" id decision choice basis status _rest
+check_decisions() {  # check_decisions <doc> [건너뛸 ID 들 — 묶음 README 에도 있는 공통 결정은 README 쪽에서 본다]
+  local doc="$1" skip="${2:-}" id decision choice basis status _rest
   while IFS="$CELL" read -r id decision choice basis status _rest; do
     [[ -z "$id" ]] && continue
+    [[ -n "$skip" ]] && grep -qxF -- "$id" <<<"$skip" && continue
     case "$status" in
       "결정됨") ;;
-      "$DECISION_PENDING") DESIGN_UNRESOLVED+=("$(printf '%s\t%s\t%s' "$id" "$decision" "$choice")") ;;
+      "$DECISION_PENDING") unresolved "$id" "$decision" "$choice" ;;
       "사람 결정: "*)   # 답이 비었거나 "미정 · 보류 · TBD" 로 시작하면 아직 답이 아니다(현장 보고 Q P3-1 — 미정 11건이 통과했다)
-        undecided_answer "${status#사람 결정: }" && DESIGN_UNRESOLVED+=("$(printf '%s\t%s\t%s' "$id" "$decision" "$choice")") ;;
+        undecided_answer "${status#사람 결정: }" && unresolved "$id" "$decision" "$choice" ;;
       *) problem "결정 $id 의 상태가 올바르지 않다: '$status' (결정됨 · $DECISION_PENDING · 사람 결정: <답>)" ;;
     esac
     [[ -z "$basis" ]] && problem "결정 $id 에 근거 기준이 없다"
@@ -267,16 +295,30 @@ check_requirement_sources() {
   return 0
 }
 
-# 요구 추적의 기능 칸에 적은 기능 id 를 한 줄에 하나씩 (쉼표로 여럿 — 한 요구를 기능 여럿이 나눠 맡는다, 현장 보고 O1)
-traced_features() { table_rows "$1" "요구 추적" | cut -f4 | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | awk 'NF'; }
+# 요구 추적표 → [{req, source, feature(칸 그대로), features[], components, verify}]. 열은 머리줄의 이름으로 찾는다 —
+#   묶음 README 는 요구 ID · 출처 · 기능 셋이고(구성 요소 · 검증은 기능 파일에 있다), 예전 문서는 구성 요소 · 검증 열도 있다.
+#   없는 열은 null. 기능 칸은 쉼표로 여럿(한 요구를 기능 여럿이 나눠 맡는다, 현장 보고 O1) 또는 "범위 밖".
+trace_rows_json() {  # trace_rows_json <doc>
+  table_rows "$1" "요구 추적" | jq -Rsc --arg header "$(table_header "$1" "요구 추적")" '
+    ($header | split("\t")) as $h
+    | (($h | index("기능")) // 3) as $fi | ($h | index("구성 요소")) as $ci | ($h | index("검증")) as $vi
+    | split("\n") | map(select(length > 0) | split("\t")
+        | {req: (.[0] // ""), source: (.[1] // ""), feature: (.[$fi] // ""),
+           components: (if $ci == null then null else (.[$ci] // "") end),
+           verify: (if $vi == null then null else (.[$vi] // "") end)}
+        | .features = (.feature | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))))'
+}
 
-# 요구 ID 마다 기능(또는 범위 밖)·구성 요소·검증이 이어져야 한다.
+# 요구 추적의 기능 칸에 적은 기능 id 를 한 줄에 하나씩
+traced_features() { trace_rows_json "$1" | jq -r '.[].features[]'; }
+
+# 요구 ID 마다 기능(또는 범위 밖)이 이어져야 한다. 구성 요소 · 검증 열이 있는 문서(예전 한 파일 문서)는 그 둘도 본다.
 #   기능 칸은 기능 분해의 id 하나, 쉼표로 여럿, 또는 "범위 밖"(혼자). 구성 요소 칸도 쉼표로 여럿을 받는다.
 check_requirement_trace() {
-  local doc="$1" features components req source component feature verify owner part count=0 seen=""
+  local doc="$1" features components req feature component verify has_components has_verify owner part count=0 seen=""
   features="$(table_rows "$doc" "기능 분해" | cut -f1)"
   components="$(table_rows "$doc" "구성 요소" | cut -f1)"
-  while IFS="$CELL" read -r req source component feature verify; do
+  while IFS="$CELL" read -r req feature component verify has_components has_verify; do
     [[ -z "$req" ]] && continue
     count=$((count + 1))
     grep -qxF -- "$req" <<<"$seen" && problem "요구 추적에 같은 요구 ID 가 두 번 있다: $req (기능 여럿이 나눠 맡으면 기능 칸에 쉼표로 적는다)"
@@ -287,11 +329,14 @@ check_requirement_trace() {
       [[ "$owner" == "$OUT_OF_SCOPE" ]] && { problem "요구 $req: \"$OUT_OF_SCOPE\" 은 기능 id 와 함께 적지 않는다 — 일부만 범위 밖이면 요구를 나눈다"; continue; }
       grep -qxF -- "$owner" <<<"$features" || problem "요구 $req 의 기능 '$owner' 가 기능 분해에 없다"
     done < <(split_commas "$feature")
-    while IFS= read -r part; do
-      grep -qxF -- "$part" <<<"$components" || problem "요구 $req 의 구성 요소 '$part' 가 구성 요소 표에 없다"
-    done < <(split_commas "$component"; [[ -n "$component" ]] || echo "")
-    [[ -z "$verify" ]] && problem "요구 $req 의 검증 방법이 없다"
-  done < <(table_cells "$doc" "요구 추적")
+    if [[ "$has_components" == true ]]; then
+      while IFS= read -r part; do
+        grep -qxF -- "$part" <<<"$components" || problem "요구 $req 의 구성 요소 '$part' 가 구성 요소 표에 없다"
+      done < <(split_commas "$component"; [[ -n "$component" ]] || echo "")
+    fi
+    [[ "$has_verify" == true && -z "$verify" ]] && problem "요구 $req 의 검증 방법이 없다"
+  done < <(trace_rows_json "$doc" | jq -r --arg c "$CELL" '.[] | [.req, .feature, (.components // ""), (.verify // ""),
+                                                                    (.components != null | tostring), (.verify != null | tostring)] | join($c)')
   [[ "$count" -eq 0 ]] && problem "요구 추적이 비어 있다 — 1차 문서의 요구 ID 마다 한 줄"
   return 0
 }
@@ -350,7 +395,7 @@ check_baseline_item() {  # check_baseline_item <doc> <ID> <항목> <기능 분�
     "$BASELINE_NOT_APPLICABLE")
       [[ -z "$how" ]] && problem "기본 동작 $id 를 해당 없음으로 둔 이유를 적는다" ;;
     "$DECISION_PENDING")
-      DESIGN_UNRESOLVED+=("$(printf '%s\t%s\t%s' "$id" "$title" "$how")") ;;
+      unresolved "$id" "$title" "$how" ;;
     *)
       problem "기본 동작 $id 의 판단이 올바르지 않다: '$judgment' ($BASELINE_APPLIED · $BASELINE_NOT_APPLICABLE · $DECISION_PENDING)" ;;
   esac
@@ -391,11 +436,12 @@ print_baseline_checks() {
   echo
 }
 
-check_design_doc() {  # check_design_doc <doc> → DESIGN_PROBLEMS · DESIGN_UNRESOLVED · DESIGN_WARNINGS
+check_design_doc() {  # check_design_doc <doc> → DESIGN_PROBLEMS · DESIGN_UNRESOLVED · DESIGN_WARNINGS (예전 한 파일 문서)
   local doc="$1"
   DESIGN_PROBLEMS=()
   DESIGN_UNRESOLVED=()
   DESIGN_WARNINGS=()
+  DESIGN_WHERE=""
   check_required_sections "$doc"
   check_requirement_sources "$doc"
   check_decisions "$doc"
@@ -405,4 +451,189 @@ check_design_doc() {  # check_design_doc <doc> → DESIGN_PROBLEMS · DESIGN_UNR
   check_requirement_trace "$doc"
   check_feature_load "$doc"
   check_baseline "$doc"
+}
+
+# ── 설계 묶음 ───────────────────────────────────────────────────────
+# README.md 는 묶음이 함께 쓰는 것만, 기능마다 <기능 id>.md 가 그 기능의 상세 설계다. 구현자 · 검증자는 기능 파일만 읽으므로
+#   기능 파일 하나로 만들 수 있어야 한다: 요구 원문과 인수 기준, 계약(인터페이스 · 데이터), 연산마다 규칙과 케이스,
+#   흐름 · 오류, 검증 계획, 구현 순서. 공통 결정도 기능 파일에 다시 적고, 검사가 README 와 같은지 대조한다.
+
+check_design_unit() {  # check_design_unit <문서> — 묶음 README 면 묶음 검사, 아니면 예전 한 파일 문서 검사
+  if is_design_group_index "$1"; then check_design_group "$1"; else check_design_doc "$1"; fi
+}
+
+feature_design_path() { printf '%s/%s.md\n' "$(dirname "$1")" "$2"; }   # feature_design_path <README> <기능 id>
+
+check_design_group() {  # check_design_group <README> → DESIGN_PROBLEMS · DESIGN_UNRESOLVED · DESIGN_WARNINGS
+  local index="$1"
+  DESIGN_PROBLEMS=()
+  DESIGN_UNRESOLVED=()
+  DESIGN_WARNINGS=()
+  DESIGN_WHERE=""
+  check_sections "$index" "$GROUP_SECTIONS" "$TEXT_SECTIONS"
+  check_requirement_sources "$index"
+  check_decisions "$index"
+  check_feature_breakdown "$index"
+  check_human_tasks "$index"
+  check_requirement_trace "$index"
+  check_feature_load "$index"
+  check_baseline "$index"
+  check_feature_files "$index"
+}
+
+# 기능 분해의 기능마다 파일이 있어야 하고, 기능 분해에 없는 기능 파일은 없어야 한다(지운 기능의 설계가 남지 않게)
+check_feature_files() {  # check_feature_files <README>
+  local index="$1" dir id file features
+  dir="$(dirname "$index")"
+  features="$(table_rows "$index" "기능 분해" | cut -f1 | awk 'NF')"
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    file="$(feature_design_path "$index" "$id")"
+    [[ -f "$file" ]] || { problem "기능 $id 의 설계 파일이 없다: $id.md (harness design new $(basename "$dir") --features 가 기능 분해로 만든다)"; continue; }
+    DESIGN_WHERE="$id.md"
+    check_feature_file "$index" "$id" "$file"
+    DESIGN_WHERE=""
+  done <<<"$features"
+  for file in "$dir"/*.md; do
+    [[ -f "$file" ]] || continue
+    id="$(basename "$file" .md)"
+    [[ "$id.md" == "$GROUP_INDEX" ]] && continue
+    grep -qxF -- "$id" <<<"$features" || problem "기능 분해에 없는 기능 파일이다: $id.md — 기능 분해에 넣거나 파일을 지운다"
+  done
+  return 0
+}
+
+check_feature_file() {  # check_feature_file <README> <기능 id> <기능 파일>
+  local index="$1" id="$2" doc="$3"
+  check_sections "$doc" "$FEATURE_SECTIONS" "$FEATURE_TEXT_SECTIONS"
+  check_maybe_none "$doc" "$FEATURE_MAYBE_NONE_SECTIONS"
+  check_operations "$doc"
+  check_feature_requirements "$index" "$id" "$doc"
+  check_components_are_verifiable "$doc"
+  check_feature_verification "$doc"
+  check_shared_decisions "$index" "$doc"
+  check_decisions "$doc" "$(table_rows "$index" "설계 결정" | cut -f1)"
+  grep -q '<!--' "$doc" && warning "안내 주석(<!-- -->)이 남아 있다 — 구현자가 이 파일을 통째로 읽으니 채운 절의 주석은 지운다"
+  return 0
+}
+
+# 해당 없을 수 있는 절(인터페이스 · 데이터 · 흐름 · 오류 · 화면)은 비워 두지 않고 "없음 — 이유" 를 적는다.
+#   이유 없는 "없음" 은 검토자가 판단할 근거가 없다.
+check_maybe_none() {  # check_maybe_none <doc> <절|절…>
+  local doc="$1" section content
+  local IFS='|'
+  for section in $2; do
+    has_section "$doc" "$section" || continue
+    content="$(section_content "$doc" "$section")"
+    if [[ -z "$content" ]]; then problem "절이 비어 있다: ## $section (해당 없으면 \"없음 — 이유\")"
+    elif bare_none "$content"; then problem "## $section: \"없음\" 이면 왜 없는지 함께 적는다 (예: 없음 — 화면이 없는 서버 기능)"
+    fi
+  done
+  return 0
+}
+
+bare_none() {  # bare_none <글> → 이유 없이 "없음" 뿐이면 0
+  case "$(sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<<"$1")" in 없음|없음.|"없음 -"|"없음 —") return 0 ;; esac
+  return 1
+}
+
+# 연산 명세: 연산마다 "### 이름" 소제목과 | 케이스 | 입력 | 기대 | 표 → "이름<TAB>케이스 수<TAB>기대가 빈 케이스 수<TAB>케이스 표가 있나"
+#   케이스 표는 첫 칸 이름이 "케이스" 인 표다(규칙 표 등 다른 표는 세지 않는다). 기대 열은 이름으로 찾는다.
+operation_cases() {  # operation_cases <doc>
+  section_body "$1" "$OPERATIONS_SECTION" | awk '
+    function same(a, b) { return index(a, b) == 1 && length(a) == length(b) }
+    function cells(line, out,   n, i) {
+      gsub(/\\\|/, "\001", line); sub(/^[[:space:]]*\|/, "", line); sub(/\|[[:space:]]*$/, "", line)
+      n = split(line, out, "|")
+      for (i = 1; i <= n; i++) gsub(/^[[:space:]]+|[[:space:]]+$/, "", out[i])
+      return n
+    }
+    function flush() { if (name != "") printf "%s\t%d\t%d\t%d\n", name, cases, empty, has_table }
+    /^### / { flush(); name = substr($0, 5); cases = 0; empty = 0; has_table = 0; row = 0; is_case = 0; next }
+    /^[[:space:]]*\|/ {
+      if (name == "") next
+      row++
+      if (row == 1) {
+        n = cells($0, c); is_case = same(c[1], "케이스"); expect = 0
+        for (i = 1; i <= n; i++) if (same(c[i], "기대")) expect = i
+        if (is_case) has_table = 1
+        next
+      }
+      if (row == 2 || !is_case) next
+      cells($0, c); cases++
+      if (expect == 0 || c[expect] == "") empty++
+      next
+    }
+    { row = 0 }
+    END { flush() }'
+}
+
+check_operations() {  # check_operations <기능 파일>
+  local doc="$1" name cases empty has_table any=0 content
+  has_section "$doc" "$OPERATIONS_SECTION" || return 0
+  while IFS=$'\t' read -r name cases empty has_table; do
+    [[ -z "$name" ]] && continue
+    any=1
+    [[ "$has_table" -eq 1 ]] || { problem "연산 '$name' 에 케이스 표(| 케이스 | 입력 | 기대 |)가 없다"; continue; }
+    [[ "$cases" -lt "$MIN_CASES" ]] && problem "연산 '$name' 의 케이스가 ${cases}개다 — 정상 · 경계 · 오류를 넣어 ${MIN_CASES}개 이상"
+    [[ "$empty" -gt 0 ]] && problem "연산 '$name' 에 기대가 빈 케이스가 ${empty}개 있다"
+  done < <(operation_cases "$doc")
+  [[ "$any" -eq 1 ]] && return 0
+  # 소제목이 없으면 판단이 없는 기능이다 — "없음 — 이유" 만 받는다
+  content="$(section_content "$doc" "$OPERATIONS_SECTION")"
+  if [[ -z "$content" ]]; then problem "절이 비어 있다: ## $OPERATIONS_SECTION (판단 · 계산이 없는 기능이면 \"없음 — 이유\")"
+  elif bare_none "$content"; then problem "## $OPERATIONS_SECTION: \"없음\" 이면 왜 없는지 함께 적는다"
+  elif [[ "$content" != 없음* ]]; then problem "## $OPERATIONS_SECTION: 연산마다 \"### 연산 이름\" 소제목과 케이스 표를 둔다 (판단이 없는 기능이면 \"없음 — 이유\")"
+  fi
+  return 0
+}
+
+# 요구와 인수 기준 = README 요구 추적에서 이 기능에 이은 요구. 빠지거나 더 있으면 README 와 기능 파일이 어긋난 것이다.
+check_feature_requirements() {  # check_feature_requirements <README> <기능 id> <기능 파일>
+  local index="$1" id="$2" doc="$3" traced listed req content criterion _rest
+  traced="$(trace_rows_json "$index" | jq -r --arg id "$id" '.[] | select(.features | index([$id])) | .req')"
+  listed="$(table_rows "$doc" "$REQUIREMENTS_SECTION" | cut -f1 | awk 'NF')"
+  while IFS= read -r req; do
+    [[ -z "$req" ]] && continue
+    grep -qxF -- "$req" <<<"$listed" || problem "요구 $req 가 README 요구 추적에서 이 기능에 이어졌는데 '$REQUIREMENTS_SECTION' 표에 없다"
+  done <<<"$traced"
+  while IFS="$CELL" read -r req content criterion _rest; do
+    [[ -z "$req$content$criterion" ]] && continue
+    grep -qxF -- "$req" <<<"$traced" || problem "요구 $req 는 README 요구 추적에서 이 기능에 이어지지 않았다 — README 를 고치거나 줄을 뺀다"
+    [[ -z "$content" ]] && problem "요구 $req 의 내용이 비어 있다 — 요구 원문이나 요지를 적는다(구현자는 1차 문서를 다시 찾지 않는다)"
+    [[ -z "$criterion" ]] && problem "요구 $req 의 인수 기준이 비어 있다 — 끝났음을 사용자 쪽에서 확인하는 문장"
+  done < <(table_cells "$doc" "$REQUIREMENTS_SECTION")
+  return 0
+}
+
+# 요구마다 인수 확인이 검증 계획에 있어야 한다(V-모델의 짝): 검증 계획의 요구 ID 칸에 그 요구가 나와야 한다
+check_feature_verification() {  # check_feature_verification <기능 파일>
+  local doc="$1" verified req
+  verified="$(column_values "$doc" "검증 계획" "요구 ID" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | awk 'NF')"
+  while IFS= read -r req; do
+    [[ -z "$req" ]] && continue
+    grep -qxF -- "$req" <<<"$verified" || problem "요구 $req 의 인수 확인이 검증 계획에 없다 — 그 요구를 확인하는 줄의 요구 ID 칸에 적는다"
+  done < <(table_rows "$doc" "$REQUIREMENTS_SECTION" | cut -f1 | awk 'NF')
+  return 0
+}
+
+# 공통 결정을 기능 파일에 다시 적으면, 같은 ID 는 README 와 선택 · 상태가 같아야 한다 — 다르면 구현자가 옛 결정을 따른다
+check_shared_decisions() {  # check_shared_decisions <README> <기능 파일>
+  local index="$1" doc="$2" id _decision choice _basis status _rest row shared_choice shared_status
+  while IFS="$CELL" read -r id _decision choice _basis status _rest; do
+    [[ -z "$id" ]] && continue
+    row="$(table_cells "$index" "설계 결정" | awk -F"$CELL" -v id="$id" 'index($1, id) == 1 && length($1) == length(id) { print; exit }')"
+    [[ -z "$row" ]] && continue
+    IFS="$CELL" read -r _ _ shared_choice _ shared_status _ <<<"$row"
+    [[ "$choice" == "$shared_choice" && "$status" == "$shared_status" ]] \
+      || problem "결정 $id 가 README 와 다르다 — 공통 결정은 같은 선택 · 상태로 적는다 (README: $shared_choice / $shared_status)"
+  done < <(table_cells "$doc" "설계 결정")
+  return 0
+}
+
+# import 가 기능에 붙일 사람 결정: README 의 것 + 기능 파일의 것 (같은 ID 는 README 쪽 하나)
+feature_decisions_json() {  # feature_decisions_json <README> <기능 파일>
+  jq -cn --argjson a "$(human_decisions_json "$1")" --argjson b "$(human_decisions_json "$2")" '
+    def key: .question | split(" ")[0];
+    reduce ($a + $b)[] as $d ([]; if any(.[]; key == ($d | key)) then . else . + [$d] end)'
 }

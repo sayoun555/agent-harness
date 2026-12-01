@@ -1,4 +1,4 @@
 --- stdout
-docs/design/sample.md
+docs/design/sample/README.md
 --- stderr
 --- exit 0

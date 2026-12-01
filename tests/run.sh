@@ -1003,12 +1003,15 @@ DOC
 test_design_new_creates_doc_that_fails_until_filled() {
   local doc
   doc="$(h design new calc)"
-  assert_eq "$doc" "docs/design/calc.md"
-  assert_contains "$(head -1 "$doc")" "# 설계: calc"
+  assert_eq "$doc" "docs/design/calc/README.md" "(설계는 묶음 폴더 — README 와 기능마다 파일)"
+  assert_contains "$(head -1 "$doc")" "# 설계 묶음: calc"
   assert_exit 1 h design check "$doc"
-  assert_contains "$(h design check "$doc")" "절이 비어 있다: ## 완성 정의"
+  assert_contains "$(h design check docs/design/calc)" "절이 비어 있다: ## 완성 정의" "(폴더로도 받는다)"
   assert_contains "$(h design check "$doc")" "절이 비어 있다: ## UX·레퍼런스"
+  assert_not_contains "$(cat "$doc")" "## 구성 요소" "(구성 요소 · 검증 계획은 기능 파일에 있다)"
   assert_exit 2 h design new calc
+  write_design docs/design/old.md "결정됨"
+  assert_exit 2 h design new old "(같은 이름의 예전 문서가 있다)"
 }
 
 test_design_check_passes_complete_doc() {
@@ -1082,6 +1085,240 @@ test_design_check_requires_verification_per_component() {
 test_design_check_rejects_unknown_decision_status() {
   write_design docs/design/calc.md "아마도"
   assert_contains "$(h design check docs/design/calc.md)" "결정 D2 의 상태가 올바르지 않다"
+}
+
+# write_design_group <폴더> — 통과하는 설계 묶음 (README + calc-sub.md + calc-mul.md)
+write_design_group() {
+  local dir="$1"
+  mkdir -p "$dir"
+  cat > "$dir/README.md" <<'DOC'
+# 설계 묶음: calc
+
+## 요구 원천
+
+| 문서 | 판·날짜 | 종류 | 범위 |
+|---|---|---|---|
+| docs/SRS.md | v1.2 · 2026-09-01 | 1차 | §3 연산 |
+
+## 완성 정의
+
+사용자가 두 수의 차와 곱을 얻는다.
+
+## UX·레퍼런스
+
+없음 (화면이 없다)
+
+## 범위 밖
+
+나눗셈.
+
+## 현재 상태
+
+src/math.js 에 add 만 있다. 함수는 named export 로 둔다.
+
+## 설계 결정
+
+| ID | 결정 | 선택 | 근거 기준 | 상태 | 이유 |
+|---|---|---|---|---|---|
+| D1 | 모듈 형식 | ES 모듈 | C5 | 결정됨 | 저장소가 이미 쓴다 |
+| D2 | 정수만 받는가 | 정수만 | C2 | 사람 결정: 정수만 | 소수는 다음 판 |
+
+## 기능 분해
+
+| id | 설명 | acceptance | 화면 | 앞 기능 |
+|---|---|---|---|---|
+| calc-sub | 빼기 함수 | `grep -q "const sub" src/math.js` | - | - |
+| calc-mul | 곱하기 함수 | `grep -q "const mul" src/math.js` | - | calc-sub |
+
+## 요구 추적
+
+| 요구 ID | 출처 | 기능 |
+|---|---|---|
+| SR-301 | SRS §3.1 | calc-sub |
+| SR-302 | SRS §3.2 | calc-mul |
+| SR-303 | SRS §3.3 | 범위 밖 |
+DOC
+  write_feature_file "$dir" calc-sub sub SR-301
+  write_feature_file "$dir" calc-mul mul SR-302
+}
+
+# write_feature_file <폴더> <기능 id> <함수> <요구 ID>
+write_feature_file() {
+  cat > "$1/$2.md" <<DOC
+# 기능 상세 설계: $2
+
+## 목표
+
+두 정수를 받아 $3 결과를 돌려준다.
+
+## 요구와 인수 기준
+
+| 요구 ID | 내용 | 인수 기준 |
+|---|---|---|
+| $4 | 두 정수의 $3 를 돌려준다 | $3(5, 3) 을 부르면 결과가 나온다 |
+
+## 현재 코드
+
+src/math.js:1 — add 가 named export 로 있다. 같은 모양으로 둔다.
+
+## 구성 요소
+
+| 구성 요소 | 파일 | 역할 | 왜 필요한가 | 근거 기준 |
+|---|---|---|---|---|
+| $3 | src/math.js | 계산 | $4 | C1 |
+
+## 인터페이스
+
+\`\`\`js
+export const $3 = (a, b) => number  // a, b 는 정수, 아니면 TypeError
+\`\`\`
+
+## 데이터
+
+없음 — 저장하지 않는다.
+
+## 연산 명세
+
+### $3
+
+입력: 정수 a, b. 출력: 정수.
+
+| 케이스 | 입력 | 기대 |
+|---|---|---|
+| 양수 | 5, 3 | 정해진 값 |
+| 0 | 0, 0 | 0 |
+| 정수 아님 | 1.5, 2 | TypeError |
+
+## 처리 흐름
+
+없음 — 함수 호출 한 번이다.
+
+## 오류 처리
+
+| 상황 | 감지 | 응답 · 코드 | 보이는 것 | 기록 |
+|---|---|---|---|---|
+| 정수가 아님 | Number.isInteger | TypeError | - | - |
+
+## 화면·상태
+
+없음 — 화면이 없다.
+
+## 설계 결정
+
+| ID | 결정 | 선택 | 근거 기준 | 상태 | 이유 |
+|---|---|---|---|---|---|
+| D2 | 정수만 받는가 | 정수만 | C2 | 사람 결정: 정수만 | 소수는 다음 판 |
+
+## 검증 계획
+
+| 구성 요소 | 수준 | 케이스 · 시나리오 | 명령 | 요구 ID |
+|---|---|---|---|---|
+| $3 | 인수 | 함수가 있다 | \`grep -q "const $3" src/math.js\` | $4 |
+
+## 구현 순서
+
+1. 케이스를 테스트로 옮긴다
+2. $3 를 구현한다 — acceptance 가 통과한다
+
+## 하지 않는 것
+
+나눗셈.
+DOC
+}
+
+# 설계 묶음: README(공통) + 기능마다 상세 설계 파일. 구현자 · 검증자는 자기 기능 파일만 읽는다
+test_design_group_passes_and_imports_feature_files() {
+  write_design_group docs/design/calc
+  assert_exit 0 h design check docs/design/calc
+  assert_eq "$(h design check docs/design/calc/calc-sub.md --json | jq -c '{ok, problems, unresolved, warnings}')" '{"ok":true,"problems":[],"unresolved":[],"warnings":[]}' "(기능 파일을 주면 그 묶음을 본다)"
+  assert_contains "$(h design trace docs/design/calc)" "요구 3개 — 기능에 이어짐 2 · 범위 밖 1 · 이어지지 않음 0" "(README 의 요구 추적은 열이 셋)"
+  assert_eq "$(h design features docs/design/calc --json | jq -c 'map(.designDoc)')" '["docs/design/calc/calc-sub.md","docs/design/calc/calc-mul.md"]'
+  # 기능 파일에만 있는 사람 결정은 그 기능에만 붙는다 (README 의 것은 모든 기능에, 같은 ID 는 하나)
+  sed -i.bak 's/^| D2 | 정수만 받는가 | 정수만 | C2 | 사람 결정: 정수만 | 소수는 다음 판 |$/&\
+| D5 | 넘침 | 예외 | C2 | 사람 결정: 예외 | 조용히 틀리지 않게 |/' docs/design/calc/calc-mul.md && rm -f docs/design/calc/calc-mul.md.bak
+  assert_exit 0 h design import docs/design/calc
+  assert_eq "$(field_of calc-sub designDoc)" "docs/design/calc/calc-sub.md"
+  assert_eq "$(field_of calc-mul designDoc)" "docs/design/calc/calc-mul.md"
+  assert_eq "$(jq -c '[.features[] | [.decisions[].question]]' .harness/features.json)" '[["D2 정수만 받는가"],["D2 정수만 받는가","D5 넘침"]]'
+  assert_contains "$(h prompt implement calc-mul)" "상세 설계: docs/design/calc/calc-mul.md — 이 기능만의 설계 파일이다. 이 파일만 읽고 그대로 따른다"
+  assert_contains "$(h prompt implement calc-mul)" "- D5 넘침 → 예외 (이유: 조용히 틀리지 않게)"
+  assert_contains "$(h prompt review calc-mul --mode loop)" "이 기능만의 상세 설계 파일이다. 이 파일만 읽는다."
+  local context
+  context="$(h design review-context docs/design/calc)"
+  assert_contains "$context" "# 기능 설계: docs/design/calc/calc-mul.md" "(독립 설계 검토는 README 와 기능 파일 모두를 본다)"
+  assert_contains "$context" "| D5 | 넘침 | 예외 |"
+}
+
+test_design_group_requires_detailed_feature_files() {
+  write_design_group docs/design/calc
+  local d=docs/design/calc out
+  rm -f "$d/calc-mul.md"; echo "옛 기능" > "$d/old.md"
+  sed -i.bak -e '/^| 0 | 0, 0 | 0 |$/d' \
+             -e 's/^없음 — 저장하지 않는다\.$/없음/' \
+             -e 's/^| D2 | 정수만 받는가 | 정수만 | C2 | 사람 결정: 정수만 | 소수는 다음 판 |$/| D2 | 정수만 받는가 | 소수도 | C2 | 결정됨 | - |\
+| D9 | 반올림 | 버림 · 반올림 | C2 | 사람 결정 필요 | - |/' \
+             -e 's/^\(| sub | 인수 | 함수가 있다 | .*\) SR-301 |$/\1 - |/' "$d/calc-sub.md" && rm -f "$d/calc-sub.md.bak"
+  out="$(h design check "$d" --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "false"
+  assert_contains "$(jq -r '.problems | join("\n")' <<<"$out")" "기능 calc-mul 의 설계 파일이 없다: calc-mul.md (harness design new calc --features"
+  assert_contains "$(jq -r '.problems | join("\n")' <<<"$out")" "기능 분해에 없는 기능 파일이다: old.md"
+  assert_contains "$(jq -r '.problems | join("\n")' <<<"$out")" "calc-sub.md: 연산 'sub' 의 케이스가 2개다 — 정상 · 경계 · 오류를 넣어 3개 이상"
+  assert_contains "$(jq -r '.problems | join("\n")' <<<"$out")" 'calc-sub.md: ## 데이터: "없음" 이면 왜 없는지 함께 적는다'
+  assert_contains "$(jq -r '.problems | join("\n")' <<<"$out")" "calc-sub.md: 결정 D2 가 README 와 다르다 — 공통 결정은 같은 선택 · 상태로 적는다 (README: 정수만 / 사람 결정: 정수만)"
+  assert_contains "$(jq -r '.problems | join("\n")' <<<"$out")" "calc-sub.md: 요구 SR-301 의 인수 확인이 검증 계획에 없다"
+  assert_eq "$(jq -c '.unresolved' <<<"$out")" '[{"id":"D9 (calc-sub.md)","decision":"반올림","options":"버림 · 반올림"}]'
+  # 요구 추적과 기능 파일의 요구가 어긋나면 잡는다 — 구현자는 README 를 읽지 않는다
+  write_design_group "$d"; rm -f "$d/old.md"
+  sed -i.bak 's/^| SR-302 | SRS §3.2 | calc-mul |$/| SR-302 | SRS §3.2 | calc-sub, calc-mul |/' "$d/README.md" && rm -f "$d/README.md.bak"
+  out="$(h design check "$d")"
+  assert_contains "$out" "calc-sub.md: 요구 SR-302 가 README 요구 추적에서 이 기능에 이어졌는데 '요구와 인수 기준' 표에 없다"
+  sed -i.bak 's/^| SR-302 | SRS §3.2 | calc-sub, calc-mul |$/| SR-302 | SRS §3.2 | calc-mul |/' "$d/README.md" && rm -f "$d/README.md.bak"
+  sed -i.bak 's/^| SR-301 | 두 정수의 sub 를 돌려준다 | .*$/| SR-301 | 두 정수의 sub 를 돌려준다 | |\
+| SR-999 | 없는 요구 | 무엇 |/' "$d/calc-sub.md" && rm -f "$d/calc-sub.md.bak"
+  out="$(h design check "$d")"
+  assert_contains "$out" "calc-sub.md: 요구 SR-301 의 인수 기준이 비어 있다"
+  assert_contains "$out" "calc-sub.md: 요구 SR-999 는 README 요구 추적에서 이 기능에 이어지지 않았다"
+  # 판단이 없는 기능은 연산 명세를 "없음 — 이유" 로 둔다. 소제목 없이 표만 두면 막는다
+  write_design_group "$d"
+  awk '/^## 연산 명세/ { print; print ""; print "없음 — 값을 옮기기만 한다."; skip = 1; next } /^## / { skip = 0 } !skip' "$d/calc-mul.md" > d.tmp && mv d.tmp "$d/calc-mul.md"
+  assert_exit 0 h design check "$d"
+  awk '/^## 연산 명세/ { print; print ""; print "| 케이스 | 입력 | 기대 |"; print "|---|---|---|"; print "| a | b | c |"; skip = 1; next } /^## / { skip = 0 } !skip' "$d/calc-mul.md" > d.tmp && mv d.tmp "$d/calc-mul.md"
+  assert_contains "$(h design check "$d")" "calc-mul.md: ## 연산 명세: 연산마다 \"### 연산 이름\" 소제목과 케이스 표를 둔다"
+}
+
+test_design_new_features_scaffolds_missing_files() {
+  h design new calc >/dev/null
+  assert_exit 2 h design new calc --features "(기능 분해가 비었다)"
+  write_design_group docs/design/calc
+  rm -f docs/design/calc/calc-mul.md
+  sed -i.bak 's#^| calc-mul | 곱하기 함수 | `grep -q "const mul" src/math.js` | - |#| calc-mul | 곱하기 함수 | `grep -q "const mul" src/math.js` | https://figma.com/f?node-id=1-2 |#' docs/design/calc/README.md && rm -f docs/design/calc/README.md.bak
+  local before
+  before="$(cat docs/design/calc/calc-sub.md)"
+  assert_eq "$(h design new calc --features)" "docs/design/calc/calc-mul.md" "(없는 파일만 만든다)"
+  assert_eq "$(cat docs/design/calc/calc-sub.md)" "$before" "(있는 파일은 건드리지 않는다)"
+  local made=docs/design/calc/calc-mul.md
+  assert_eq "$(head -1 "$made")" "# 기능 상세 설계: calc-mul"
+  assert_contains "$(cat "$made")" "설명: 곱하기 함수"
+  assert_contains "$(cat "$made")" "화면(Figma): https://figma.com/f?node-id=1-2"
+  assert_contains "$(cat "$made")" "| SR-302 |  |  |" "(요구 추적에서 이 기능에 이은 요구를 미리 넣는다)"
+  assert_contains "$(h design check docs/design/calc)" "calc-mul.md: 요구 SR-302 의 인수 기준이 비어 있다" "(채우기 전에는 막는다)"
+  assert_contains "$(h design check docs/design/calc)" "calc-mul.md: 절이 비어 있다: ## 목표" "(미리 넣은 설명 · Figma 는 머리글에 있어 절을 채운 것으로 치지 않는다 — 트러블슈팅 T6)"
+  assert_contains "$(h design check docs/design/calc)" "calc-mul.md: 절이 비어 있다: ## 화면·상태"
+  assert_contains "$(h design check docs/design/calc)" "calc-mul.md: 안내 주석(<!-- -->)이 남아 있다"
+  assert_eq "$(h design new calc --features)" "기능 분해의 기능마다 파일이 이미 있다"
+}
+
+test_design_check_all_reads_groups_and_old_docs() {
+  write_design docs/design/old.md "사람 결정: 없음"
+  write_design_group docs/design/calc
+  printf '# 설계 폴더 안내\n' > docs/design/notes.md.txt
+  mkdir -p docs/design/adr && printf '# 결정 기록\n' > docs/design/adr/README.md
+  local out
+  out="$(h design check --all --json)"
+  assert_eq "$(jq -r .docs <<<"$out")" "2" "(묶음 README 와 예전 문서 — 묶음 표시가 없는 README 는 묶음이 아니다)"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "기능 id 'calc-sub' 가 문서 여럿에 있다(docs/design/calc/README.md, docs/design/old.md)"
+  assert_eq "$(h design trace --all --json | jq -c '[.docs[].doc]')" '["docs/design/calc/README.md","docs/design/old.md"]'
+  assert_exit 2 h design check docs/design/adr "(묶음이 아닌 폴더)"
 }
 
 test_design_import_refuses_until_decisions_are_made() {
@@ -2970,7 +3207,7 @@ test_init_local_touches_no_tracked_file() {
   assert_eq "$(jq -r '.enabledPlugins["agent-harness@agent-harness"]' .claude/settings.local.json)" "true"
   assert_eq "$(test -e .claude/settings.json && echo exists || echo absent)" "absent"
   assert_eq "$(h config -r .design.docsDir)" ".harness/design"
-  assert_eq "$(h design new calc)" ".harness/design/calc.md"
+  assert_eq "$(h design new calc)" ".harness/design/calc/README.md"
   assert_eq "$(git status --porcelain)" "" "(설계 문서도 git 에 잡히지 않는다)"
 }
 

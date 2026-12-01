@@ -161,6 +161,18 @@ canonical_path() {
 # project_path <relative> → 프로젝트 루트 기준 절대 경로
 project_path() { printf '%s/%s\n' "$PROJECT_ROOT" "$1"; }
 
+# ── 설계 묶음 ───────────────────────────────────────────────────────
+# design new 가 만드는 폴더: README.md(묶음이 함께 쓰는 것) + 기능마다 <기능 id>.md(그 기능의 상세 설계).
+#   README 의 첫 줄로 알아본다 — 설계 폴더에 다른 README 가 있어도 묶음으로 잘못 읽지 않게.
+readonly DESIGN_GROUP_MARK="# 설계 묶음: "
+is_design_group_index() { [[ -f "$1" ]] && [[ "$(head -1 "$1")" == "$DESIGN_GROUP_MARK"* ]]; }   # <경로>
+is_feature_design_file() {  # <설계 문서 경로 — 프로젝트 기준 또는 절대> → 묶음의 기능 파일이면 0
+  local path="$1"
+  [[ -n "$path" && "$(basename "$path")" != README.md ]] || return 1
+  [[ "$path" == /* ]] || path="$(project_path "$path")"
+  is_design_group_index "$(dirname "$path")/README.md"
+}
+
 # ── 경로 매칭 ───────────────────────────────────────────────────────
 # path_matches_any <path> <glob...> — [[ == ]] 의 * 는 / 도 매칭한다.
 # ! 로 시작하는 글롭은 빼는 글롭이다(gitignore 처럼). 어디에 있든 맞으면 그 경로는 맞지 않은 것으로 본다 —
