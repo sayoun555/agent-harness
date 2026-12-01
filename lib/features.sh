@@ -90,6 +90,17 @@ dependency_problem() {
       else empty end' "$(features_file)"
 }
 
+# 진행 중인 시도를 보관한다(park --resume — 다음에 그 기능의 구현을 시작할 때 되살린다) → "보관한 기능들<TAB>보관하지 못한 기능들"
+#   루프가 끊겼을 때(loop run), 커밋 운용에서 루프가 반려된 시도를 트리에 남긴 채 끝났을 때(trace report) 쓴다.
+park_in_flight_for_resume() {
+  local id parked=() kept=()
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    if bash "$HARNESS_HOME/commands/feature.sh" park "$id" --resume >/dev/null 2>&1; then parked+=("$id"); else kept+=("$id"); fi
+  done < <(jq -r "$JQ_IN_FLIGHT"' .features[] | select(in_flight) | .id' "$(features_file)")
+  printf '%s\t%s\n' "${parked[*]:-}" "${kept[*]:-}"
+}
+
 # 경량 모드(loop.mode: light): 구현자가 게이트까지 돌리고, 게이트를 통과하면 검토 전으로 기록한다. 독립 검증은 루프 끝에 한꺼번에.
 light_mode() { [[ "$(cfg '.loop.mode')" == light ]]; }
 unreviewed_ids() { jq -r '.features[] | select(.status == "passing" and .unreviewed == true) | .id' "$(features_file)"; }

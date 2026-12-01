@@ -366,14 +366,11 @@ cmd_status() {
 #   다른 기능을 막고, 커밋 운용에서는 트리가 깨끗하지 않아 사전 점검이 멈춘다(현장 보고 N). 그 시도를 park --resume 으로 보관한다 —
 #   다음에 그 기능의 구현을 시작할 때 되살려 이어서 한다.
 stop_unfinished_loop() {  # stop_unfinished_loop <log> <claude 종료 코드>
-  local log="${1#"$PROJECT_ROOT"/}" code="${2:-0}" id parked=() kept=() why
-  while IFS= read -r id; do
-    [[ -z "$id" ]] && continue
-    if bash "$HARNESS_HOME/commands/feature.sh" park "$id" --resume >/dev/null 2>&1; then parked+=("$id"); else kept+=("$id"); fi
-  done < <(jq -r "$JQ_IN_FLIGHT"' .features[] | select(in_flight) | .id' "$(features_file)")
+  local log="${1#"$PROJECT_ROOT"/}" code="${2:-0}" parked kept why
+  IFS=$'\t' read -r parked kept < <(park_in_flight_for_resume)
   why="워크플로우가 끝나기 전에 끊겼다(claude 종료 코드 $code, 로그 $log)"
-  [[ ${#parked[@]} -gt 0 ]] && why="$why — 이어서 할 시도를 보관: ${parked[*]}"
-  [[ ${#kept[@]} -gt 0 ]] && why="$why — 보관하지 못함(범위를 가를 수 없다): ${kept[*]}"
+  [[ -n "$parked" ]] && why="$why — 이어서 할 시도를 보관: $parked"
+  [[ -n "$kept" ]] && why="$why — 보관하지 못함(범위를 가를 수 없다): $kept"
   bash "$HARNESS_HOME/commands/trace.sh" report --stop-reason interrupted --reason "$why" >/dev/null 2>&1 || true
   die "$EXIT_GATE_FAILED" "loop: $why. 로그 끝을 본다. 계정 한도면 loop.usageStopPercent 를 낮추고, headless 대기 한도면 loop.headless.maxWaitMinutes"
 }

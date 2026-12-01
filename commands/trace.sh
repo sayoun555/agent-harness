@@ -41,6 +41,19 @@ commit_ledger_at_loop_end() {  # commit_ledger_at_loop_end <stop-reason> → 커
   git -C "$PROJECT_ROOT" rev-parse --short HEAD
 }
 
+# 커밋 운용에서 루프가 반려된 시도를 트리에 남긴 채 끝나면(사용량 · 최대 바퀴 · 예산 · 대기) 다음 실행의 사전 점검이
+#   "작업 트리가 깨끗하지 않다" 로 막힌다(--wait-for-reset 으로 다시 돌 때도). 그 시도를 park --resume 으로 보관한다 — 다음에 그 기능의
+#   구현을 시작할 때 되살려 반려 사유만 고친다(현장 보고 O11). 커밋 없는 운용은 남겨 둔다(다음 루프가 진행 중인 기능을 먼저 고른다).
+#   stuck(사람이 대조표를 제출할 수 있다) · ledger-unreadable · interrupted · stopped(이미 보관했다)는 건드리지 않는다.
+park_attempts_left_in_tree() {  # park_attempts_left_in_tree <stop-reason>
+  local parked kept
+  case "$1" in stuck|ledger-unreadable|interrupted|stopped|preflight-failed) return 0 ;; esac
+  auto_commit_enabled && [[ -f "$(features_file)" ]] || return 0
+  IFS=$'\t' read -r parked kept < <(park_in_flight_for_resume)
+  [[ -n "$parked$kept" ]] || return 0
+  trace_add loop-park "$(jq -cn --arg p "$parked" --arg k "$kept" '{parked: $p, kept: $k, reason: "루프가 끝날 때 트리에 남은 시도 — 다음 구현이 되살린다"}')"
+}
+
 cmd_report() {
   local stop_reason="" reason="" agents_fallback="" effort="{}" spent="" mode="" json_mode=0 out ledger committed=""
   while [[ $# -gt 0 ]]; do
@@ -61,6 +74,7 @@ cmd_report() {
   [[ -n "$stop_reason" ]] && trace_add loop-end "$(jq -cn --arg r "$stop_reason" --arg why "$reason" --argjson e "$effort" \
     --arg mode "$mode" '{result: $r, reason: $why} + (if $e == {} then {} else {effort: ($e | {implementer, reviewer})} end)
       + (if $mode == "" then {} else {mode: $mode} end)')"
+  [[ -n "$stop_reason" ]] && park_attempts_left_in_tree "$stop_reason"
   out="$(report_file)"
   mkdir -p "$(dirname "$out")"
   ledger="$(features_file)"

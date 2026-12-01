@@ -4006,6 +4006,36 @@ test_preflight_carries_loop_models() {
   assert_eq "$(jq -c .models <<<"$out")" '{"implementer":"opus","reviewer":"Bad Model"}'
 }
 
+# 커밋 운용에서 반려된 시도가 트리에 남은 채 루프가 끝나면(사용량 등) 보관한다 — 다음 실행의 사전 점검이 막히지 않고,
+#   다음 구현이 되살려 반려 사유만 고친다(현장 보고 O11)
+test_loop_end_parks_rejected_attempt_for_resume_in_commit_mode() {
+  add_feature x "엑스" 'test -f src/x.js'
+  h feature start x >/dev/null
+  echo 'export const x = 1;' > src/x.js
+  h feature verify x >/dev/null 2>&1
+  h feature review x --reject --reason "음수에서 틀린다" >/dev/null 2>&1
+  assert_eq "$(status_of x)" "pending"
+  h trace report --stop-reason usage-limit >/dev/null 2>&1
+  assert_eq "$(git status --porcelain -- src)" "" "(트리가 깨끗하다)"
+  assert_eq "$(jq -r '.features[0].parked.reason' .harness/features.json)" "interrupted"
+  assert_contains "$(field_of x lastFailure)" "음수에서 틀린다" "(반려 사유는 그대로)"
+  assert_eq "$(h feature preflight --json | jq -r .ok)" "true"
+  assert_contains "$(cat .harness/runs/report.md)" "루프가 끝날 때 트리에 남은 시도를 보관했다: x"
+  h feature start x >/dev/null 2>&1
+  assert_eq "$(cat src/x.js)" "export const x = 1;" "(다음 구현을 시작할 때 되살린다)"
+}
+
+# stuck(사람이 대조표를 제출할 수 있다)으로 끝나면 건드리지 않는다
+test_loop_end_keeps_attempt_when_stuck() {
+  add_feature x "엑스" 'test -f src/x.js'
+  h feature start x >/dev/null
+  echo 'export const x = 1;' > src/x.js
+  h feature verify x >/dev/null 2>&1
+  h trace report --stop-reason stuck >/dev/null 2>&1
+  assert_eq "$(status_of x)" "verified"
+  assert_eq "$(cat src/x.js)" "export const x = 1;"
+}
+
 # ── 경량 모드 (loop.mode: light) ──────────────────────────────────
 use_light_mode() { jq '.loop = ((.loop // {}) + {mode: "light"})' .harness/project.json > p && mv p .harness/project.json; }
 

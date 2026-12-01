@@ -80,7 +80,8 @@ cmd_park() {
   has_flag --resume "$@" && { reason=interrupted; why="실행이 끊겨 이 시도의 변경을 보관했다 — 다음 구현이 되살려 이어서 한다"; next="다음 구현을 시작할 때 되살린다"; }
   status="$(feature_field "$id" status)"
   set_aside_changes "$id" "$reason"
-  if [[ "$status" != "$STATUS_PENDING" || "$reason" == interrupted ]]; then
+  # 반려 · 게이트 실패로 남은 시도(pending + 사유)는 사유를 지우지 않는다 — 다음 구현이 되살려 그 사유만 고친다(현장 보고 O11)
+  if [[ "$status" != "$STATUS_PENDING" || ( "$reason" == interrupted && -z "$(feature_field "$id" lastFailure)" ) ]]; then
     set_feature_fields "$id" "$(jq -cn --arg w "$why" '{status: "pending", lastFailure: $w, lastFailureDetail: ""}')"
   fi
   echo "📦 park $id → $(parked_ref "$id" | sed 's/^$/(변경 없음)/') — 반려 사유 · 시도 수는 남는다. $next"
