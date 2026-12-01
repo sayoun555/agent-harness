@@ -221,6 +221,7 @@ cmd_review_context() {
   echo "# 적용되는 설계 기준"
   print_design_criteria
   print_baseline_checks
+  print_design_references
   echo "# 검토할 설계 문서: $doc"
   echo
   cat "$doc"
@@ -283,7 +284,7 @@ import_human_tasks() {  # import_human_tasks <doc> <원장>
 }
 
 case "${1:-}" in
-  criteria)       print_design_criteria; print_baseline_checks ;;   # 워크스페이스 프로젝트면 루트 ∪ 모든 워크스페이스
+  criteria)       print_design_criteria; print_baseline_checks; print_design_references ;;   # 워크스페이스 프로젝트면 루트 ∪ 모든 워크스페이스
   new)            shift; cmd_new "$@" ;;
   check)          shift; if [[ "${1:-}" == "--all" ]]; then shift; cmd_check_all "$@"; else cmd_check "$@"; fi ;;
   review-context) shift; cmd_review_context "$@" ;;

@@ -143,6 +143,7 @@ cat .harness/bin/harness                                           # 경로의 �
    결정론으로 잡을 수 있는 것은 check 게이트가 경고한다: public 메서드 수(Q5), 금지된 import(B2, `severity: block` 이면 차단), 하드코딩 URL(K9).
 2. **문서**: `design/templates/design.md` 양식. 요구 원천, 완성 정의, UX·레퍼런스, 범위 밖, 현재 상태, 설계 결정, 구성 요소, 검증 계획, 기능 분해, 사람 작업, 기본 동작 점검, 요구 추적.
    기능 분해의 "화면" 칸에 그 기능이 만들 화면의 Figma 노드 링크를 적는다(없으면 `-`). 원장에 들어가 구현자와 검증자가 그 노드를 Figma MCP 로 연다.
+   Figma 가 없는 화면의 색 · 레퍼런스는 `design.references` 에 적은 파일(예: 사용자 공용 팔레트 `~/.claude/design-library/palettes.md`)에서 고른다. `design criteria` · `review-context` 가 그 파일을 보여 주고, 설계는 고른 것을 UX·레퍼런스 절에 이름과 이유로 적는다. 구현 지시문 · 검증 문맥은 그 값만 쓰라고(새 색을 짓지 말라고) 가리키고, 없는 파일은 사전 점검이 알린다.
    기능 분해의 "앞 기능" 칸은 원장의 dependsOn 으로 간다 — 표에서 위에 있거나 원장에 이미 있는 기능만 적는다. 설계 결정의 "이유" 칸(왜 · 버린 선택지, 길면 ADR 경로)은 사람 결정과 함께 구현 지시문에 들어간다.
    "사람 작업" 표(id · 내용 · 막는 기능)는 루프가 하지 않는 일이다. 원장의 사람 작업이 되고, 끝날 때까지(`harness human done`) 막는 기능을 고르지 않는다.
    요구 추적의 기능 칸은 쉼표로 여럿을 받는다(한 요구를 기능 여럿이 나눠 맡는다). 선택 열(앞 기능 · 이유 · 워크스페이스)과 사람 작업 절이 없는 예전 문서도 그대로 읽는다.
@@ -399,7 +400,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 302개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 303개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인

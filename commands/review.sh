@@ -94,6 +94,7 @@ print_feature_context() {  # print_feature_context <id>
   print_workspace_note "$id"
   print_design_reference "$id"
   print_figma_reference "$id"
+  print_design_reference_check
   print_baseline_reference "$id"
   print_change_section "$id"
   print_changes_since_recorded "$id"
@@ -229,6 +230,17 @@ print_design_reference() {
   echo "## 합의된 설계: $doc"
   echo "- 이 기능은 위 설계 문서에서 나왔다. 문서의 '설계 결정' 표와 어긋난 구현은 반려한다."
   echo "- 사람이 정한 결정(상태가 '사람 결정: …')은 특히 그대로 따라야 한다."
+  echo
+}
+
+# 디자인 참고 자료(design.references)가 있으면 화면의 색이 설계가 고른 것과 맞는지 본다
+print_design_reference_check() {
+  local paths
+  paths="$(design_reference_paths)"
+  [[ -n "$paths" ]] || return 0
+  echo "## 디자인 참고"
+  echo "- 화면을 바꿨으면 Figma(링크가 있으면) 또는 설계 문서 UX·레퍼런스 절이 고른 것(아래 파일)과 다른 색 · 새로 지은 색이 없는지 본다. 다르면 REQ 위반이다."
+  sed 's/^/- /' <<<"$paths"
   echo
 }
 

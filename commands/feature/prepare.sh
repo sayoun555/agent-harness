@@ -319,6 +319,15 @@ check_sandbox_ready() {
   PREFLIGHT_NOTES+=("샌드박스 루프(loop run): 통신 $(jq -r '.sandbox.network.allowedDomains | join(" · ")' <<<"$settings") · 쓰기 작업 폴더$(jq -r '.sandbox.filesystem.allowWrite | if length > 0 then " · " + join(" · ") else "" end' <<<"$settings")만 연다 — 대화 세션의 루프에는 걸리지 않는다(/sandbox)")
 }
 
+# design.references 의 파일이 없으면 알린다(막지 않는다) — 구현자가 없는 파일을 찾다 추측으로 색을 짓지 않게
+note_missing_design_references() {
+  local path
+  while IFS= read -r path; do
+    [[ -n "$path" && ! -e "$path" ]] && PREFLIGHT_NOTES+=("design.references 의 파일이 없다: $path — 옮겼으면 설정을 고친다")
+  done < <(design_reference_paths)
+  return 0
+}
+
 check_plugin_installed() {
   local problem
   plugin_enabled_for_project || return 0
@@ -351,6 +360,7 @@ cmd_preflight() {
   check_models_config
   check_mode_config
   check_sandbox_ready
+  note_missing_design_references
   check_plugin_installed
   check_ledger_ready
   reopen_drifted_for_loop

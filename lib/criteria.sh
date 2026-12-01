@@ -75,6 +75,39 @@ criteria_language_filter() {
 }
 
 print_design_criteria() { design_criteria_files | print_files | criteria_language_filter; }
+
+# ── 디자인 참고 자료 (design.references) ────────────────────────────
+# 화면의 색 · 레퍼런스를 정할 때 보는 파일. Figma 링크가 있는 화면은 Figma 가 먼저다.
+#   설계는 그중에서 고른 것을 UX·레퍼런스 절에 적고, 구현자 · 검증자는 그 값만 쓴다(새 색을 짓지 않는다).
+design_reference_paths() {  # → 경로 한 줄씩 (~ 는 홈 폴더로 편다 — 에이전트의 파일 도구는 ~ 를 펴지 않는다)
+  local path
+  while IFS= read -r path; do
+    [[ -z "$path" ]] && continue
+    [[ "$path" == "~/"* ]] && path="$HOME/${path#\~/}"
+    printf '%s\n' "$path"
+  done < <(cfg_lines '.design.references')
+  return 0
+}
+
+print_design_references() {  # 설계 단계: design criteria · review-context
+  local paths
+  paths="$(design_reference_paths)"
+  [[ -n "$paths" ]] || return 0
+  echo "# 디자인 참고 자료 (design.references)"
+  echo
+  sed 's/^/- /' <<<"$paths"
+  echo
+  echo "화면이 있는 설계면: Figma 링크가 있는 화면은 Figma 가 먼저다. 없으면 이 자료에서 고른 것(팔레트 등)을 UX·레퍼런스 절에 이름과 고른 이유로 적는다 — 구현자 · 검증자가 그 값만 쓴다."
+  echo
+}
+
+design_reference_brief() {  # 구현 지시문
+  local paths
+  paths="$(design_reference_paths)"
+  [[ -n "$paths" ]] || return 0
+  printf '\n[디자인 참고 — 화면을 만들거나 바꿀 때] Figma 링크가 있으면 Figma 가 먼저다. 없으면 설계 문서 UX·레퍼런스 절이 고른 것(팔레트 등)을 아래 파일에서 찾아 그 값만 쓴다 — 색을 새로 짓지 않고, 값은 디자인 토큰으로 한 번 정의해 쓴다. 고른 것이 없으면 판단 요청으로 어느 것을 쓸지 묻는다.\n'
+  sed 's/^/- /' <<<"$paths"
+}
 print_review_criteria() { review_criteria_files | print_files | criteria_language_filter; }
 
 # 기준 ID 와 제목: "ID<TAB>제목" 한 줄씩 (검증 대조표의 항목)

@@ -152,6 +152,7 @@ implement_prompt() {  # implement_prompt <id> <mode>
   one_shot_notice "$1" "구현"
   printf '너는 기능 하나를 구현하는 코더다. 이 저장소의 CLAUDE.md·AGENTS.md 규칙을 따른다.\n\n'
   feature_brief_block "$1"
+  design_reference_brief
   workspace_brief_block
   printf '\n'
   implement_rules

@@ -4131,6 +4131,23 @@ test_park_does_not_reset_without_ledger_backup() {
   assert_eq "$(jq -c '.features[0] | {status, implementedUnder: (.implementedUnder != null)}' .harness/features.json)" "$before" "(원장도 그대로)"
 }
 
+# 디자인 참고 자료(design.references): 설계는 그중에서 골라 적고, 구현자 · 검증자는 그 값만 쓴다. Figma 가 있으면 Figma 가 먼저
+test_design_references_reach_design_implement_and_review() {
+  add_feature ui "화면" 'true'
+  assert_not_contains "$(h prompt implement ui)" "디자인 참고" "(설정이 없으면 싣지 않는다)"
+  local lib
+  lib="$(mktemp -d)"
+  echo "# 팔레트" > "$lib/palettes.md"
+  jq --arg p "$lib/palettes.md" '.design.references = [$p, "~/no-such-harness-ref.md"]' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  assert_contains "$(h design criteria)" "# 디자인 참고 자료 (design.references)"
+  assert_contains "$(h design criteria)" "- $lib/palettes.md"
+  assert_contains "$(h prompt implement ui)" "[디자인 참고 — 화면을 만들거나 바꿀 때] Figma 링크가 있으면 Figma 가 먼저다"
+  assert_contains "$(h prompt implement ui)" "- $HOME/no-such-harness-ref.md" "(~ 는 홈 폴더로 편다)"
+  assert_contains "$(h review --context ui)" "## 디자인 참고"
+  assert_contains "$(h feature preflight --json | jq -r '.notes | join(" ")')" "design.references 의 파일이 없다: $HOME/no-such-harness-ref.md"
+  rm -rf "$lib"
+}
+
 # ── 샌드박스 루프 (loop.headless.sandbox) ────────────────────────────
 # fake_platform <uname -s 출력> [with-tools] → PATH 앞에 둘 폴더. with-tools 면 bwrap · socat 도 둔다(리눅스 샌드박스 도구)
 fake_platform() {
