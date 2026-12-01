@@ -191,5 +191,27 @@
         "ask": "하위 화면에 같은 모양의 머리줄이 있는가? 하단 탭을 다시 누르면 맨 위로 가고, 긴 목록에서 돌아오면 스크롤 위치가 남는가? 설정 · 로그아웃으로 가는 길이 있는가? 앱 이름 · 아이콘(적응형)이 정해져 있는가"
       }
     ]
+  },
+  "loop": {
+    "headless": {
+      "sandbox": {
+        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다)",
+        "allowedDomains": [
+          "repo.maven.apache.org",
+          "repo1.maven.org",
+          "plugins.gradle.org",
+          "services.gradle.org",
+          "downloads.gradle.org",
+          "downloads.gradle-dn.com",
+          "dl.google.com",
+          "maven.google.com"
+        ],
+        "allowWrite": [
+          "~/.gradle",
+          "~/.m2",
+          "~/.android"
+        ]
+      }
+    }
   }
 }

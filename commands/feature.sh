@@ -55,6 +55,7 @@ source "$HARNESS_HOME/lib/drift.sh"
 source "$HARNESS_HOME/lib/runtime.sh"
 source "$HARNESS_HOME/lib/usage.sh"
 source "$HARNESS_HOME/lib/detect.sh"
+source "$HARNESS_HOME/lib/sandbox.sh"
 for part in query prepare manage gate record human; do
   source "$HARNESS_HOME/commands/feature/$part.sh"
 done

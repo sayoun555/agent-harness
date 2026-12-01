@@ -23,7 +23,7 @@ has_head_commit() { git rev-parse --verify --quiet HEAD >/dev/null; }
 # 진짜 인덱스를 복사해 시작하면 바뀌지 않은 파일은 다시 해시하지 않는다(stat 캐시).
 with_temp_index() {  # with_temp_index <명령...> — GIT_INDEX_FILE 을 임시 인덱스로 두고 실행
   local index real code=0
-  index="$(mktemp)"
+  index="$(temp_file)" || return 1   # 못 만들면 멈춘다 — 빈 GIT_INDEX_FILE 이면 git 이 진짜 인덱스를 쓴다
   real="$(git rev-parse --git-path index)"
   if [[ -f "$real" ]]; then cp "$real" "$index"; else rm -f "$index"; fi
   GIT_INDEX_FILE="$index" "$@" || code=$?

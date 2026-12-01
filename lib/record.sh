@@ -112,7 +112,7 @@ RECORD_REF=""
 commit_passing() {  # commit_passing <id> <suffix>
   local id="$1" suffix="$2" log
   git add -A
-  log="$(mktemp)"
+  log="$(temp_file)"
   if git commit -q -m "feat($id): $(feature_field "$id" description)" \
        -m "harness: acceptance 통과 — $(feature_field "$id" acceptance)$suffix" > "$log" 2>&1; then
     rm -f "$log"
@@ -166,27 +166,30 @@ park_as_patch() {  # park_as_patch <id> [paths...] → 패치 경로 (변경이 
   local id="$1" patch; shift
   patch="$(parked_patch_path "$id")"
   mkdir -p "$(dirname "$patch")"
-  patch_against_base "$@" > "$patch"
+  patch_against_base "$@" > "$patch" || { rm -f "$patch"; return 1; }   # 패치를 못 만들면 되돌리지 않는다
   [[ -s "$patch" ]] || { rm -f "$patch"; return 0; }
-  restore_from_base "$@"
+  restore_from_base "$@" || return 1
   printf '%s\n' "${patch#"$PROJECT_ROOT"/}"
 }
 
 # set_aside_changes <id> <kind> — 변경을 치우고 원장에 위치를 적는다
 #   변경이 트리를 떠나므로 진행 중 표시와 범위를 함께 푼다. 범위를 쥔 채로 두면 그 파일을 고쳐야 하는
 #   다른 기능의 claim 이 계속 거부된다. 승인으로 되가져오면 보관본의 경로로 범위를 다시 잡는다(adopt_patch_scope).
+#   진행 중 표시 · 범위는 보관한 뒤에 푼다 — 보관이 실패하면(멈춤) 트리에 남은 변경의 주인 표시를 잃지 않게(docs/troubleshooting.md T4).
 set_aside_changes() {
   local id="$1" kind="$2" ref parked
   scope_of "$id"   # 풀기 전에 읽는다 — 보관할 경로다
-  set_feature_fields "$id" '{"implementedUnder": null, "scope": null}'
   if auto_commit_enabled; then
-    ref="$(park_changes "$id" "wip($id): $kind — $(feature_field "$id" description)")"
+    ref="$(park_changes "$id" "wip($id): $kind — $(feature_field "$id" description)")" \
+      || die "$EXIT_CONFIG" "$id 의 변경을 보관하지 못했다 — 트리 · 원장을 그대로 두었다"
     parked='{"kind":"branch"}'
   else
     absorb_accepted_into_baseline >/dev/null   # 받아들인 내용(커밋 · 통과 기능이 검증한 것)을 보관하고 되돌리지 않게
-    ref="$(park_as_patch "$id" ${SCOPE[@]+"${SCOPE[@]}"})"
+    ref="$(park_as_patch "$id" ${SCOPE[@]+"${SCOPE[@]}"})" \
+      || die "$EXIT_CONFIG" "$id 의 변경을 보관하지 못했다 — 트리 · 원장을 그대로 두었다"
     parked='{"kind":"patch"}'
   fi
+  set_feature_fields "$id" '{"implementedUnder": null, "scope": null}'
   [[ -z "$ref" ]] && return 0
   set_feature_fields "$id" "$(jq -cn --argjson p "$parked" --arg ref "$ref" --arg why "$kind" '{parked: ($p + {ref: $ref, reason: $why})}')"
   trace_add park "$(jq -cn --arg id "$id" --arg kind "$kind" --arg ref "$ref" '{feature: $id, kind: $kind, ref: $ref}')"
@@ -213,7 +216,7 @@ bring_back_changes() {
       unpark_changes "$ref" && return 0
       BRING_BACK_ERROR="$UNPARK_ERROR"; return 1 ;;
     patch)
-      log="$(mktemp)"
+      log="$(temp_file)"
       if git apply --binary "$PROJECT_ROOT/$ref" > "$log" 2>&1; then
         rm -f "$log"
         SCOPE_FROM_PATCH="$(git apply --numstat "$PROJECT_ROOT/$ref" | cut -f3)"

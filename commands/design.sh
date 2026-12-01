@@ -74,7 +74,7 @@ add_workspace_column() {
 # 양식의 점검 표 구분줄 뒤에 프리셋 항목 행을 넣는다 (항목이 없으면 그대로)
 fill_baseline_table() {
   local rows_file
-  rows_file="$(mktemp)"
+  rows_file="$(temp_file)"
   baseline_template_rows > "$rows_file"
   awk -v want="## $BASELINE_SECTION" -v rows="$rows_file" '
     /^## / { inside = (index($0, want) == 1 && length($0) == length(want)) }

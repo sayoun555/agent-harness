@@ -146,7 +146,7 @@ config_broken_notice() {  # config_broken_notice <오류> → 에이전트에게
 
 guard_with_fallback() {  # guard_with_fallback <핸들러>
   local out err rc=0
-  err="$(mktemp)"
+  err="$(temp_file)"
   out="$("$1" 2>"$err")" || rc=$?
   if [[ "$rc" -ne "$EXIT_CONFIG" ]]; then
     cat "$err" >&2; rm -f "$err"

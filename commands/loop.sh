@@ -9,6 +9,8 @@
 #       워크플로우가 끝날 때까지 기다린다(loop.headless.maxWaitMinutes, 0 = 끝까지). 끝나지 못하고 끊기면
 #       (루프 종료 기록이 생기지 않으면) 보고서 · 원장 커밋을 대신 하고 1 로 끝난다.
 #       --detach 면 터미널 · 세션과 떼어 띄우고 바로 돌아온다(출력은 .harness/runs/detached-*.out).
+#       loop.headless.sandbox.enabled 면 Claude Code 샌드박스 안에서 띄운다 — 셸 명령이 작업 폴더 밖에 쓰지 못하고
+#       허용 목록 밖과 통신하지 못한다(lib/sandbox.sh). --dry-run 이 넘길 설정을 보여 준다.
 #       --wait-for-reset 이면 요금제 사용량 한도로 멈췄을 때 기준 아래로 내려올 때까지 기다렸다가 다시 돈다
 #       (loop.usageWaitSeconds 마다 다시 읽는다, 기본 600). --weekly-cap N 이면 주간 사용량이 N% 에 닿을 때 끝낸다.
 #   status [--json]
@@ -30,6 +32,7 @@ source "$HARNESS_HOME/lib/shim.sh"
 source "$HARNESS_HOME/lib/mcp.sh"
 source "$HARNESS_HOME/lib/agents.sh"
 source "$HARNESS_HOME/lib/usage.sh"
+source "$HARNESS_HOME/lib/sandbox.sh"
 require_commands git jq
 project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 없다 (harness init)"
 cd "$PROJECT_ROOT"
@@ -122,6 +125,7 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
   local extra
   while IFS= read -r extra; do [[ -n "$extra" ]] && CLAUDE_ARGS+=("$extra"); done < <(cfg_lines '.loop.headless.claudeArgs')
   [[ -n "$1" ]] && CLAUDE_ARGS+=(--plugin-dir "$1")
+  sandbox_enabled && CLAUDE_ARGS+=(--settings "$(sandbox_settings_json)")   # 샌드박스 안에서 (lib/sandbox.sh)
   return 0
 }
 

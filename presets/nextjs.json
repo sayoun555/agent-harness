@@ -190,5 +190,18 @@
     ],
     "log": "",
     "teardown": []
+  },
+  "loop": {
+    "headless": {
+      "sandbox": {
+        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다)",
+        "allowedDomains": [
+          "registry.npmjs.org"
+        ],
+        "allowWrite": [
+          "~/.npm"
+        ]
+      }
+    }
   }
 }

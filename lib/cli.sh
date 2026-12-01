@@ -38,7 +38,7 @@ split_commas() { tr ',' '\n' <<<"$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//
 STEP_OUTPUT=""
 run_step() {
   local command="$1" log code=0
-  log="$(mktemp)"
+  log="$(temp_file)" || { STEP_OUTPUT="명령 출력을 받을 임시 파일을 만들지 못했다(TMPDIR=${TMPDIR:-}) — 실행하지 않았다"; return 1; }
   bash -c "$command" > "$log" 2>&1 || code=$?
   STEP_OUTPUT="$(tail -n "$(cfg '.loop.failureTailLines')" "$log")"
   rm -f "$log"

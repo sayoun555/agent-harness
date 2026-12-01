@@ -100,5 +100,19 @@
         "ask": "실패를 추적할 로그와 지표가 있는가? 비밀·개인정보가 로그에 남지 않는가"
       }
     ]
+  },
+  "loop": {
+    "headless": {
+      "sandbox": {
+        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다)",
+        "allowedDomains": [
+          "pypi.org",
+          "files.pythonhosted.org"
+        ],
+        "allowWrite": [
+          "~/.cache/uv"
+        ]
+      }
+    }
   }
 }

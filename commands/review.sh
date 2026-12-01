@@ -146,7 +146,7 @@ print_recorded_change() {  # print_recorded_change <id>
   diff_trees "$from" "$to" "--name-status" | sed 's/^/- /'
   echo
   echo "## diff (기록한 변경)"
-  diff_file="$(mktemp)"
+  diff_file="$(temp_file)"
   diff_trees "$from" "$to" "--no-color" > "$diff_file"
   total="$(wc -l < "$diff_file" | tr -d ' ')"
   echo '```diff'; head -n "$limit" "$diff_file"; echo '```'
@@ -162,11 +162,11 @@ print_recorded_change() {  # print_recorded_change <id>
 print_changes_since_recorded() {  # print_changes_since_recorded <id>
   was_recorded "$1" || return 0
   local path hash old new out shown=()
-  out="$(mktemp)"
+  out="$(temp_file)"
   while IFS=$'\t' read -r path hash; do
     [[ -z "$path" || "$(file_hash "$path")" == "$hash" ]] && continue
     shown+=("$path")
-    old="$(mktemp)"
+    old="$(temp_file)"
     if [[ "$hash" != "$DELETED_MARK" ]] && ! git cat-file -p "$hash" > "$old" 2>/dev/null; then
       echo "(기록할 때 내용이 저장소에 없다 — 지금 파일을 직접 Read 한다: $path)" >> "$out"; rm -f "$old"; continue
     fi
@@ -187,7 +187,7 @@ print_changes_since_recorded() {  # print_changes_since_recorded <id>
 
 print_limited_diff() {  # print_limited_diff <최대 줄> [paths...]
   local limit="$1" diff_file total; shift
-  diff_file="$(mktemp)"
+  diff_file="$(temp_file)"
   print_change_diff "$@" > "$diff_file"
   total="$(wc -l < "$diff_file" | tr -d ' ')"
   echo '```diff'
@@ -282,7 +282,7 @@ run_llm_review() {
   if has_workspaces; then set_criteria_scope $(for f in "${files[@]}"; do workspace_for_path "$f"; done | awk '!seen[$0]++'); fi
 
   local prompt output
-  prompt="$(mktemp)"
+  prompt="$(temp_file)"
   build_file_prompt "${files[@]}" > "$prompt"
   info "🔎 review: $llm 로 ${#files[@]}개 파일 검토"
   case "$llm" in

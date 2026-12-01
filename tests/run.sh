@@ -4105,6 +4105,87 @@ test_standard_mode_still_records_only_after_review() {
   assert_eq "$(status_of sub)" "verified"
 }
 
+# 임시 파일은 늘 $TMPDIR 아래 — macOS 의 mktemp 는 템플릿이 없으면 TMPDIR 을 보지 않아 샌드박스 안에서 실패했다(트러블슈팅 T3)
+test_temp_files_follow_tmpdir() {
+  local dir
+  dir="$(mktemp -d)"
+  assert_contains "$(TMPDIR="$dir" bash -c 'source "$1/lib/common.sh"; temp_file' _ "$ROOT")" "$dir/harness."
+  rm -rf "$dir"
+  assert_eq "$(grep -rn 'mktemp' "$ROOT/bin" "$ROOT/commands" "$ROOT/lib" | grep -v 'XXXXXX' | grep -v '^[^:]*:[0-9]*: *#' | wc -l | tr -d ' ')" "0" \
+    "(코어는 템플릿 없는 mktemp 를 쓰지 않는다 — temp_file)"
+}
+
+# 임시 파일을 못 만들면 작업 트리를 되돌리지 않는다 — 원장 백업 없이 reset 하면 실패 기록 · 상태가 HEAD 의 옛 원장으로 덮였다(트러블슈팅 T4)
+test_park_does_not_reset_without_ledger_backup() {
+  add_feature x "엑스" 'test -f src/x.js'
+  h feature start x >/dev/null
+  echo 'export const x = 1;' > src/x.js
+  h feature review x --reject --reason "앞 시도" >/dev/null 2>&1 || true
+  h feature ask x --question "q" >/dev/null 2>&1 || true
+  git checkout -q -- .harness/features.json 2>/dev/null; h feature start x >/dev/null 2>&1
+  echo 'export const x = 2;' > src/x.js
+  local before
+  before="$(jq -c '.features[0] | {status, implementedUnder: (.implementedUnder != null)}' .harness/features.json)"
+  assert_exit 3 env TMPDIR=/nonexistent-harness-tmp bash "$HARNESS" feature park x
+  assert_eq "$(cat src/x.js)" "export const x = 2;" "(변경은 트리에 그대로)"
+  assert_eq "$(jq -c '.features[0] | {status, implementedUnder: (.implementedUnder != null)}' .harness/features.json)" "$before" "(원장도 그대로)"
+}
+
+# ── 샌드박스 루프 (loop.headless.sandbox) ────────────────────────────
+# fake_platform <uname -s 출력> [with-tools] → PATH 앞에 둘 폴더. with-tools 면 bwrap · socat 도 둔다(리눅스 샌드박스 도구)
+fake_platform() {
+  local dir
+  dir="$(mktemp -d)"
+  printf '#!/bin/sh\necho %s\n' "$1" > "$dir/uname"
+  if [[ "${2:-}" == with-tools ]]; then printf '#!/bin/sh\nexit 0\n' > "$dir/bwrap"; cp "$dir/bwrap" "$dir/socat"; fi
+  chmod +x "$dir"/*
+  printf '%s\n' "$dir"
+}
+
+# 켜면 loop run 이 Claude Code 샌드박스 설정을 넘긴다: 빠져나갈 길은 닫고, 하네스가 쓰는 api.anthropic.com 은 늘 열고, 비밀 폴더는 막는다
+test_loop_run_passes_sandbox_settings() {
+  add_feature a "첫째" 'true'
+  assert_not_contains "$(h loop run --dry-run)" "--settings" "(끄면 넘기지 않는다)"
+  jq '.loop.headless.sandbox = {enabled: true, allowedDomains: ["example.org"], allowWrite: ["~/.cache/tool"]}' .harness/project.json > p.tmp \
+    && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
+  local bin platform settings
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  platform="$(fake_platform Linux with-tools)"
+  assert_exit 0 env PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run
+  settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
+  assert_eq "$(jq -c '.sandbox | {enabled, failIfUnavailable, allowUnsandboxedCommands, autoAllowBashIfSandboxed}' <<<"$settings")" \
+    '{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}'
+  assert_eq "$(jq -c '.sandbox.network.allowedDomains' <<<"$settings")" '["api.anthropic.com","example.org"]'
+  assert_eq "$(jq -c '.sandbox.filesystem.allowWrite' <<<"$settings")" '["~/.cache/tool"]'
+  assert_contains "$(jq -r '.sandbox.filesystem.denyRead | join(" ")' <<<"$settings")" "~/.ssh"
+}
+
+# 워크스페이스가 있으면 스택마다의 캐시 · 저장소를 합친다 — 한 루프가 서버 · 웹 빌드를 다 돌린다
+test_sandbox_joins_workspace_stacks() {
+  make_workspace_project
+  ws_patch '.loop.headless.sandbox.enabled = true'
+  local platform notes
+  platform="$(fake_platform Linux with-tools)"
+  notes="$(PATH="$platform:$PATH" h feature preflight --json | jq -r '.notes | join(" ")')"
+  assert_contains "$notes" "샌드박스 루프(loop run): 통신 api.anthropic.com"
+  assert_contains "$notes" "registry.npmjs.org"
+  assert_contains "$notes" "repo.maven.apache.org"
+  assert_contains "$notes" "~/.gradle"
+  assert_contains "$notes" "~/.npm"
+}
+
+# 샌드박스를 켤 수 없는 곳이면 모델을 부르기 전에 멈춘다(claude 도 failIfUnavailable 로 멈추지만 먼저 알린다)
+test_preflight_stops_sandbox_loop_where_it_cannot_run() {
+  add_feature a "첫째" 'true'
+  jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
+  local out
+  out="$(PATH="$(fake_platform MINGW64_NT-10.0):$PATH" h feature preflight --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "false"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "이 OS(MINGW64_NT-10.0)에서는 샌드박스를 켤 수 없다"
+  out="$(PATH="$(fake_platform Linux with-tools):$PATH" h feature preflight --json)"
+  assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "샌드박스"
+}
+
 # ── 실행 ────────────────────────────────────────────────────────────
 echo "harness tests"
 for name in $(declare -F | awk '{print $3}' | grep '^test_'); do

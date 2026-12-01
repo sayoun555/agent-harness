@@ -36,6 +36,7 @@
 | `loop` | 사람 없이 루프 실행(할 일이 없으면 토큰 0) — 떼어 띄우기(`--detach`), 사용량 한도 뒤 다시 돌기(`--wait-for-reset`), 상태(`status`) · 멈춤(`stop [--now]`), cron 줄 출력, GitHub 트리거 템플릿 | — |
 | `human` | 사람 작업(사람이 줘야 하는 산출물 · 검수 · 실측 · 라벨): `list` · `add ID --task 내용 --blocks 기능` · `done ID`. 막는 기능은 그 작업이 끝날 때까지 루프가 고르지 않는다. 설계 문서의 "사람 작업" 표는 `design import` 가 넣는다. 보고서 · 세션 요약의 "사람이 할 일" 에 나온다 | 대기 |
 | `ci` | CI 백스톱: 전체 check → compile → format → test(워크스페이스마다). 설정이 없거나 빌드 파일이 아직 없어 건너뛴 단계가 있으면 마지막 줄이 "통과" 가 아니다(`HARNESS_STRICT=1` 이면 실패) | 실패 |
+| 샌드박스 루프 | `loop.headless.sandbox.enabled` — `loop run` 이 headless claude 를 Claude Code 샌드박스(macOS Seatbelt · Linux/WSL2 bubblewrap) 안에서 띄운다. 셸 명령(구현자 · 검증자 · 실행기의 Bash, 빌드, 테스트)이 작업 폴더 밖에 쓰지 못하고, 허용 목록 밖과 통신하지 못하고, 비밀 폴더를 읽지 못한다. 규칙이 아니라 운영체제가 막는다(아래 "샌드박스 루프") | 막음 |
 | 경량 모드 | `loop.mode: "light"` — 기능마다 구현자 하나가 게이트까지 스스로 돌리며 고치고, 게이트를 통과하면 검토 전으로 기록한다. 독립 검증자는 루프 끝에 하나가 검토 전 기능을 한꺼번에 본다(아래 "경량 모드") | 반려면 다시 엶 |
 | 모델 | `loop.models.{runner, implementer, reviewer}` — 루프가 띄우는 하위 에이전트의 모델. 기본은 실행기만 haiku(하네스 명령 하나를 실행하고 원문을 돌려줄 뿐이고 가장 자주 뜬다), 구현자 · 검증자는 세션 모델. 비우면 세션 모델 | — |
 | `rm` | 파일 · 폴더를 지운다 — `.harness/runs/removed/<시각>/` 로 옮겨 되살릴 수 있다. 사용자 설정이 `rm` 을 사람에게 묻게 해 두어도 루프의 구현자가 쓸 수 있다. 프로젝트 밖 · `.git` · `.harness` 는 거부 | — |
@@ -218,6 +219,17 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 **추론 노력.** 구현자 · 검증자는 기본으로 루프를 띄운 세션의 effort 를 따른다. 그래서 세션을 어떻게 열었느냐에 따라 품질과 비용이 바뀐다. `loop.effort.implementer` · `loop.effort.reviewer` 에 `low` · `medium` · `high` · `xhigh` · `max` 를 적으면 그 값으로 고정된다. 틀린 값이면 preflight 가 멈춘다. 쓴 값은 보고서의 루프 종료 줄에 남는다. 값을 바꾸기 전후의 반려 · 실패 수와 시간을 그 보고서로 비교해 정한다. 결정론 명령을 실행하는 에이전트는 늘 `low` 다.
 
+**샌드박스 루프.** 사람 없이 도는 루프는 확인 창을 누를 사람이 없다. 그래서 위험을 규칙(프롬프트 · 훅의 문자열 검사)이 아니라 운영체제로 막는다. `.harness/project.json` 에 `"loop": {"headless": {"sandbox": {"enabled": true}}}` 를 두면 `loop run` 이 Claude Code 샌드박스 설정을 넘긴다(`--dry-run` 으로 넘길 설정을 본다).
+
+| | 하네스가 넘기는 것 |
+|---|---|
+| 쓰기 | 작업 폴더와 샌드박스의 임시 폴더만. 빌드 도구의 캐시(`~/.gradle` · `~/.npm` · `~/.cache/uv` …)는 프리셋이 `allowWrite` 로 연다 |
+| 통신 | `api.anthropic.com`(하네스가 바퀴마다 요금제 사용량을 읽는다 — 늘 연다) + 프리셋의 의존성 저장소(Maven · Gradle · npm · PyPI …) + 프로젝트가 더한 `allowedDomains` |
+| 읽기 막기 | `~/.ssh` · `~/.aws` · `~/.gnupg` · `~/.config/gcloud` · `~/.azure` · `~/.kube` · `~/.docker` · `~/.netrc`(`denyRead`) |
+| 빠져나가기 | 막힌 명령을 샌드박스 밖에서 다시 실행하는 길을 닫는다(`allowUnsandboxedCommands: false`). 샌드박스를 켜지 못하면 돌지 않는다(`failIfUnavailable`). 사전 점검도 이 기계에서 켤 수 없으면(Windows · 패키지 없는 Linux) 모델을 부르기 전에 멈춘다 |
+
+워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(프리셋 것도 함께 적는다). 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기)와 고친 까닭은 [트러블슈팅](docs/troubleshooting.md)에 있다.
+
 **경량 모드.** `loop.mode: "light"` 로 켠다(비우면 표준). 구현자가 강한 모델 · 높은 추론 노력(예: Opus xhigh)이라 기능마다 에이전트를 여럿 띄울 필요가 적을 때 쓴다.
 
 | | 표준 | 경량 |
@@ -382,12 +394,12 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 왜 이렇게 만들었는지는 [docs/research/](docs/research/README.md) 에 있다. 논문과 신뢰도 티어, 업계 자료, 이전 하네스의 파일럿 측정, 베이스 평가, 결정마다의 근거 강도.
 구조는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-현장 보고와 그에 따른 변경은 [docs/field-reports.md](docs/field-reports.md).
+현장 보고와 그에 따른 변경은 [docs/field-reports.md](docs/field-reports.md). 하네스를 만들며 부딪힌 문제와 고친 까닭은 [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 297개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 302개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인
@@ -415,6 +427,7 @@ node tests/fuzz-ledger.mjs            # 원장 퍼즈: 명령을 무작위 순�
 | Supabase · Terraform 애드온 | 패턴과 병합의 단위 테스트 |
 | Unreal 프리셋 | 가짜 `.uproject` · 가짜 엔진 스크립트로 감지 · 명령 작성 · 테스트 감시만. 실제 엔진으로는 아직 |
 | 경량 모드(`loop.mode: light`) | 단위 테스트 · 시뮬레이션까지. 실제 루프는 아직 |
+| 샌드박스 루프 | macOS 에서 실제 루프(작은 프로젝트, haiku)로 끝까지 확인했다. Linux · WSL2 와 프리셋의 빌드 도구 목록(Gradle · npm · uv 의 저장소 · 캐시)은 아직 — 빌드가 막히면 사전 점검이 보여 주는 목록에 더한다 |
 | 실행기 모델(`loop.models.runner` = haiku) | 시뮬레이션이 모델 인자만 본다. 실제 루프에서 haiku 실행기가 명령 원문을 그대로 돌려주는지는 아직 — 응답을 잃으면 루프가 원장을 다시 읽고, 되풀이되면 `stuck` 으로 멈춘다 |
 | 원장 퍼즈 | 한 작업 트리의 원장 명령 조합만. 워크트리 병렬(adopt) · 루프 분기 · 실행 렌즈는 대상 밖(분기는 시뮬레이션이 본다) |
 

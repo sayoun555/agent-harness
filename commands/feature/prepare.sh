@@ -308,6 +308,17 @@ models_json() {   # 정한 값만 (없으면 null — 루프는 세션 모델을
   jq -c '(.loop.models // {}) | {runner, implementer, reviewer} | with_entries(select((.value // "") != "")) | if . == {} then null else . end' <<<"$RESOLVED_CONFIG"
 }
 
+# 샌드박스 루프(loop.headless.sandbox.enabled): 이 기계에서 켤 수 없으면 시작하지 않는다 — claude 도 failIfUnavailable 로 멈추지만
+#   모델을 부르기 전에 알린다. 허용한 통신 · 쓰기 자리를 보여 준다(빌드가 막히면 여기에 더한다).
+check_sandbox_ready() {
+  sandbox_enabled || return 0
+  local problem settings
+  problem="$(sandbox_platform_problem)"
+  [[ -n "$problem" ]] && { PREFLIGHT_PROBLEMS+=("loop.headless.sandbox: $problem"); return 0; }
+  settings="$(sandbox_settings_json)"
+  PREFLIGHT_NOTES+=("샌드박스 루프(loop run): 통신 $(jq -r '.sandbox.network.allowedDomains | join(" · ")' <<<"$settings") · 쓰기 작업 폴더$(jq -r '.sandbox.filesystem.allowWrite | if length > 0 then " · " + join(" · ") else "" end' <<<"$settings")만 연다 — 대화 세션의 루프에는 걸리지 않는다(/sandbox)")
+}
+
 check_plugin_installed() {
   local problem
   plugin_enabled_for_project || return 0
@@ -339,6 +350,7 @@ cmd_preflight() {
   check_effort_config
   check_models_config
   check_mode_config
+  check_sandbox_ready
   check_plugin_installed
   check_ledger_ready
   reopen_drifted_for_loop
