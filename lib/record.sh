@@ -19,8 +19,7 @@ readonly PARKED_DIR_NAME="parked"
 
 parked_patch_path() { printf '%s\n' "$PROJECT_HARNESS_DIR/$PARKED_DIR_NAME/$1.patch"; }
 
-# feature_scope <id> → 기능이 맡은 경로 (같은 트리 병렬일 때만 있다). 없으면 빈 출력 = 전체
-feature_scope() { jq -r --arg id "$1" --arg root "$PROJECT_ROOT/" "$JQ_SCOPE"' .features[] | select(.id == $id) | scope_paths($root)[]' "$(features_file)"; }
+# feature_scope 는 lib/features.sh 에 있다 (prompt · review 처럼 이 파일을 싣지 않는 명령도 쓴다)
 
 scope_of() {  # scope_of <id> → SCOPE 배열을 채운다
   SCOPE=()

@@ -146,6 +146,10 @@ set_feature_fields() {  # set_feature_fields <id> <json-object>
 # 변경을 drift 로 보고 앞서 통과한 기능을 다시 연다(현장 보고 J18). 남길 때 상대로 바꾸고, 예전에 절대로 남은 것도 상대로 읽는다.
 readonly JQ_SCOPE='def scope_paths($root): (.scope // []) | map(if startswith($root) then .[($root | length):] else . end);'
 
+# feature_scope <id> → 기능이 맡은 경로 (같은 트리 병렬일 때만 있다). 없으면 빈 출력 = 전체
+#   워크스페이스 프로젝트의 touched_workspaces 가 쓴다 — 여기 없으면 prompt implement 가 범위를 못 읽고 트리 전체를 범위로 봤다
+feature_scope() { jq -r --arg id "$1" --arg root "$PROJECT_ROOT/" "$JQ_SCOPE"' .features[] | select(.id == $id) | scope_paths($root)[]' "$(features_file)"; }
+
 project_relative_path() {  # project_relative_path <경로> → 프로젝트 기준 상대 경로 (프로젝트 밖이면 1)
   local path="${1#./}" root
   [[ "$path" == /* || "$path" =~ ^[A-Za-z]:[\\/] ]] || { printf '%s\n' "$path"; return 0; }
