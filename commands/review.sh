@@ -3,6 +3,7 @@
 # harness review — 의미 적대자.
 #   harness review --context 기능ID   적대자에게 줄 컨텍스트만 출력 (루프 워크플로우가 쓴다, LLM 호출 없음)
 #   harness review --criteria         검증자가 판정에 쓰는 기준(공통 + 스택)만 출력 (구현자가 볼 수 있게)
+#   harness review --batch-context    경량 모드: 검토 전으로 기록된 기능 전부의 컨텍스트 (프로토콜 한 번, 기준은 범위가 같으면 한 번)
 #   harness review [파일...]          LLM CLI(codex·claude 자동 감지)로 검토 (git 훅·Codex 용)
 #                                     파일을 안 주면 staged 파일
 #   HARNESS_REVIEW_BLOCK=1           위반 보고 시 exit 1 (기본은 보고만)
@@ -121,6 +122,9 @@ print_gate_warnings() {  # print_gate_warnings <id>
 # 같은 트리 병렬이면 기능이 맡은 범위(scope)만 보여 준다.
 print_change_section() {  # print_change_section <id>
   local label
+  if [[ -n "$(jq -r --arg id "$1" '.features[] | select(.id == $id) | .recordedChange.to // empty' "$(features_file)")" ]]; then
+    print_recorded_change "$1"; return
+  fi
   label="$(base_label)"
   scope_of "$1"
   [[ ${#SCOPE[@]} -gt 0 ]] && label="$label, 범위 ${#SCOPE[@]}개 파일"
@@ -130,6 +134,25 @@ print_change_section() {  # print_change_section <id>
   echo
   echo "## diff ($label 대비)"
   print_limited_diff "$(cfg '.review.maxDiffLines')" ${SCOPE[@]+"${SCOPE[@]}"}
+}
+
+# 경량 모드에서 검토 전으로 기록된 기능: 기록 전후의 기준 트리 diff (코드는 이미 기준에 있어 위의 "기준 대비" 가 비어 있다)
+print_recorded_change() {  # print_recorded_change <id>
+  local from to diff_file total limit
+  from="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | .recordedChange.from' "$(features_file)")"
+  to="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | .recordedChange.to' "$(features_file)")"
+  limit="$(cfg '.review.maxDiffLines')"
+  echo "## 바뀐 파일 (기록한 변경 — 게이트만 통과하고 검토 전으로 기록됐다)"
+  diff_trees "$from" "$to" "--name-status" | sed 's/^/- /'
+  echo
+  echo "## diff (기록한 변경)"
+  diff_file="$(mktemp)"
+  diff_trees "$from" "$to" "--no-color" > "$diff_file"
+  total="$(wc -l < "$diff_file" | tr -d ' ')"
+  echo '```diff'; head -n "$limit" "$diff_file"; echo '```'
+  rm -f "$diff_file"
+  (( total > limit )) && echo "(diff ${total}줄 중 ${limit}줄만 보였다. 나머지는 바뀐 파일을 직접 Read 한다)"
+  return 0
 }
 
 # diff 를 파일에 먼저 쓰고 자른다. 파이프로 head 에 물리면 head 가 먼저 끝날 때 git 이 SIGPIPE 로 죽고,
@@ -278,8 +301,31 @@ run_llm_review() {
   exit 0
 }
 
+# 경량 모드의 묶음 검증 컨텍스트. 기능마다 대조표 항목과 기능 컨텍스트, 기준은 앞 기능과 범위가 같으면 다시 싣지 않는다.
+print_batch_context() {
+  local id ids=() criteria seen=() index i found
+  require_features_file
+  while IFS= read -r id; do [[ -n "$id" ]] && ids+=("$id"); done < <(unreviewed_ids)
+  [[ ${#ids[@]} -gt 0 ]] || { echo "검토 전으로 기록된 기능이 없다."; return 0; }
+  cat "$HARNESS_HOME/review/protocol.md"
+  echo
+  for id in "${ids[@]}"; do
+    echo "# 기능 $id"
+    echo
+    criteria="$( { has_workspaces && set_feature_criteria_scope "$id"; print_stack_criteria; } )"
+    found=""
+    for i in ${seen[@]+"${!seen[@]}"}; do [[ "${seen[$i]}" == "$criteria" ]] && found="$((i + 1))"; done
+    if [[ -n "$found" ]]; then echo "(기준: 위 '기준 묶음 $found' 과 같다)"; echo
+    else seen+=("$criteria"); index="${#seen[@]}"; echo "## 기준 묶음 $index"; echo; printf '%s\n' "$criteria"; fi
+    ( has_workspaces && set_feature_criteria_scope "$id"; print_checklist; print_feature_context "$id" )
+    echo
+  done
+}
+
 if [[ "${1:-}" == "--criteria" ]]; then
   print_review_criteria
+elif [[ "${1:-}" == "--batch-context" ]]; then
+  print_batch_context
 elif [[ "${1:-}" == "--context" ]]; then
   [[ -n "${2:-}" ]] || die "$EXIT_USAGE" "사용: harness review --context 기능ID"
   # 워크스페이스 프로젝트면 기준 · footgun · 대조표가 이 기능의 워크스페이스(선언 ∪ 건드린 곳) 것이다

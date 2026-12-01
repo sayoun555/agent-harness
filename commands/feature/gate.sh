@@ -152,8 +152,9 @@ forget_submitted_verdict() {  # forget_submitted_verdict <id> <args...>
   return 0
 }
 
-review_by_checklist() {  # review_by_checklist <id> <json-mode> <대조표>
-  local id="$1" json_mode="$2" verdict="$3"
+# 대조표를 판정하고(VERDICT_DECISION · VERDICT_REASON) 기록할 칸(REVIEW_CHECKS)과 lastReview 를 남긴다
+judge_checklist() {  # judge_checklist <id> <대조표>
+  local id="$1" verdict="$2"
   set_feature_criteria_scope "$id"   # 검증 프롬프트의 대조표 항목과 같은 범위 (lib/workspaces.sh)
   evaluate_verdict "$verdict"
   # 후속 과제(followUps)는 판정에 들어가지 않는다. 기록에 남겨 보고서의 "후속 과제" 에 모은다 — 요약 글에 묻히지 않게(현장 보고 M)
@@ -163,8 +164,57 @@ review_by_checklist() {  # review_by_checklist <id> <json-mode> <대조표>
        | if length == 0 then {} else {followUps: .} end)' <<<"$verdict")"
   hand_over_follow_ups "$id"
   set_feature_fields "$id" "$(jq -cn --arg v "$verdict" '{lastReview: (try ($v | fromjson) catch $v)}')"
-  if [[ "$VERDICT_DECISION" == approve ]]; then approve_review "$id" "$json_mode" "$VERDICT_REASON"
-  else reject_review "$id" "$json_mode" "$VERDICT_REASON"; fi
+}
+
+review_by_checklist() {  # review_by_checklist <id> <json-mode> <대조표>
+  judge_checklist "$1" "$3"
+  if [[ "$VERDICT_DECISION" == approve ]]; then approve_review "$1" "$2" "$VERDICT_REASON"
+  else reject_review "$1" "$2" "$VERDICT_REASON"; fi
+}
+
+# 경량 모드의 묶음 검증: 검토 전(unreviewed)으로 기록된 기능. 코드는 이미 기준에 있다.
+#   승인 — 검토 전 표시를 지운다. 반려 — 시도로 세고 다시 연다(pending, 반려 사유가 다음 구현 지시문에 들어간다).
+#   보관할 변경은 없다(기록됐다). 다시 연 기능을 다음 구현자가 고쳐 다시 기록하면 다음 루프 끝에 다시 본다.
+review_recorded() {  # review_recorded <id> <json-mode> <args...>
+  local id="$1" json_mode="$2" verdict reason status; shift 2
+  verdict="$(verdict_from_args "$@")"
+  if [[ -n "$verdict" ]]; then
+    judge_checklist "$id" "$verdict"
+    forget_submitted_verdict "$id" "$@"
+  elif has_flag --approve "$@"; then VERDICT_DECISION=approve; VERDICT_REASON="$(flag_value --reason "$@")"
+  elif has_flag --reject "$@"; then
+    VERDICT_DECISION=reject; VERDICT_REASON="$(flag_value --reason "$@")"
+    [[ -n "$VERDICT_REASON" ]] || die "$EXIT_USAGE" "반려에는 --reason 이 필요하다"
+  else die "$EXIT_USAGE" "--verdict-json · --verdict-file · --approve · --reject 중 하나가 필요하다"; fi
+  reason="${VERDICT_REASON:-승인}"
+  if [[ "$VERDICT_DECISION" == approve ]]; then
+    clear_feature_field "$id" unreviewed; clear_feature_field "$id" recordedChange
+    trace_add review "$(jq -cn --arg id "$id" --arg r "$reason" --argjson c "$REVIEW_CHECKS" '{feature: $id, result: "approve", reason: $r, recorded: true} + $c')"
+    emit "$json_mode" "$(result_json "$id" approve "$reason")" "✅ review $id: 승인 — 검토 전 기록을 확인했다"
+    return 0
+  fi
+  status="$(record_failure "$id" "리뷰 반려(기록 뒤 검증): $reason" "")"
+  clear_feature_field "$id" unreviewed; clear_feature_field "$id" recordedChange
+  trace_add review "$(jq -cn --arg id "$id" --arg status "$status" --arg reason "$reason" --argjson c "$REVIEW_CHECKS" \
+    '{feature: $id, result: "reject", status: $status, reason: $reason, recorded: true} + $c')"
+  emit "$json_mode" "$(result_json "$id" reject "리뷰 반려: $reason")" "↩️ review $id: 반려 — 기록한 기능을 다시 연다 → $status"
+}
+
+# 검토 전으로 기록된 기능을 대조표 파일(.harness/verdicts/<id>.json)로 한꺼번에 판정한다 — 루프 끝 묶음 검증의 제출
+cmd_review_batch() {
+  local id results='[]' reply
+  require_features_file
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    if [[ ! -f "$(verdict_file_for "$id")" ]]; then
+      results="$(jq -c --arg id "$id" '. + [{id: $id, result: "missing"}]' <<<"$results")"; continue
+    fi
+    reply="$( ( review_recorded "$id" 1 --verdict-file "$(verdict_file_for "$id")" ) 2>/dev/null | tail -n 1)"
+    jq -e 'type == "object"' <<<"$reply" >/dev/null 2>&1 || reply='{"result":"error","reason":"대조표를 판정하지 못했다"}'
+    results="$(jq -c --arg id "$id" --argjson r "$reply" '. + [{id: $id, result: ($r.result // "error"), reason: ($r.reason // "")}]' <<<"$results")"
+  done < <(unreviewed_ids)
+  emit "$(json_mode_of "$@")" "$(jq -c '{result: "ok", reviews: .}' <<<"$results")" \
+    "$(jq -r 'if length == 0 then "검토 전 기능이 없다" else .[] | "\(.id): \(.result)" + (if .reason != "" then " — \(.reason)" else "" end) end' <<<"$results")"
 }
 
 # 후속 과제의 area 에 원장의 다른 기능 id 가 있으면 그 기능에 붙인다 — 구현 지시문에 들어가 다음 구현자가 모르고 지나가지 않게(현장 보고 O9).
@@ -191,6 +241,9 @@ cmd_review() {
   json_mode="$(json_mode_of "$@")"
   [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature review ID (--verdict-json JSON | --verdict-file 파일 | --approve [--reason 근거] | --reject --reason 이유)"
   require_features_file; require_feature "$id"
+  if [[ "$(feature_field "$id" status)" == "$STATUS_PASSING" && "$(feature_field "$id" unreviewed)" == true ]]; then
+    review_recorded "$id" "$json_mode" "$@"; return
+  fi
   require_status "$id" "$STATUS_VERIFIED"
   require_sole_owner "$id"
   problem="$(changed_since "$id" verifiedChange "게이트")"

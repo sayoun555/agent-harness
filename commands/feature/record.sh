@@ -4,16 +4,28 @@
 # 커밋할지 원장만 쓸지는 lib/record.sh 가 정한다. 여기서는 묻지 않는다.
 #
 
+# 경량 모드(loop.mode: light)에서는 독립 검증 없이 기록한다 — 게이트를 통과했으면(구현자가 verify 를 돌리지 않았으면 여기서 돌린다)
+#   검토 전(unreviewed)으로 기록하고, 기록 전후의 기준 트리(recordedChange)를 남긴다. 루프 끝의 묶음 검증이 그 diff 를 본다.
 cmd_record() {
   local id="${1:-}"; shift || true
   [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature record ID"
   require_features_file; require_feature "$id"
-  require_status "$id" "$STATUS_REVIEWED"
-  require_sole_owner "$id"
-  local json_mode risky problem
+  local json_mode risky problem unreviewed=false before claimed
   json_mode="$(json_mode_of "$@")"
+  if light_mode && [[ "$(feature_field "$id" status)" != "$STATUS_REVIEWED" ]]; then
+    require_status "$id" "$STATUS_PENDING" "$STATUS_VERIFIED"
+    # 커밋 없이 운용하면 루프가 구현자가 바꾼 파일을 함께 넘긴다 — 범위를 적고 기록까지 실행기 한 번에
+    if has_flag --files "$@"; then
+      claimed="$(cmd_claim "$id" --files "$(flag_value --files "$@")" "$@")" || { printf '%s\n' "$claimed"; return "$EXIT_GATE_FAILED"; }
+    fi
+    if [[ "$(feature_field "$id" status)" == "$STATUS_PENDING" ]]; then cmd_verify "$id" "$@" || return; fi
+    unreviewed=true
+  else
+    require_status "$id" "$STATUS_REVIEWED"
+  fi
+  require_sole_owner "$id"
 
-  problem="$(unrecordable_reason "$id")"
+  if [[ "$unreviewed" == true ]]; then problem="$(unrecordable_reason "$id" verifiedChange 게이트)"; else problem="$(unrecordable_reason "$id")"; fi
   if [[ -n "$problem" ]]; then reopen_feature "$id" record "$json_mode" "$problem"; return; fi
 
   scope_of "$id"
@@ -28,6 +40,7 @@ cmd_record() {
     return 0
   fi
 
+  before="$(base_tree)"
   if ! record_passing "$id" "" "$STATUS_BLOCKED"; then
     set_feature_fields "$id" "$(jq -cn --arg f "$RECORD_FAILURE" --arg d "$RECORD_ERROR" '{lastFailure: $f, lastFailureDetail: $d}')"
     set_aside_changes "$id" "commit-failed"
@@ -36,7 +49,11 @@ cmd_record() {
       "⛔ record $id: $RECORD_FAILURE → blocked (변경은 $(parked_ref "$id") 에 보관)"$'\n'"$RECORD_ERROR"
     return "$EXIT_GATE_FAILED"
   fi
-  trace_add record "$(jq -cn --arg id "$id" --arg ref "$RECORD_REF" '{feature: $id, result: "passing", ref: $ref}')"
+  if [[ "$unreviewed" == true ]]; then
+    set_feature_fields "$id" "$(jq -cn --arg from "$before" --arg to "$(base_tree)" '{unreviewed: true, recordedChange: {from: $from, to: $to}}')"
+    RECORD_REF="$RECORD_REF · 검토 전"
+  fi
+  trace_add record "$(jq -cn --arg id "$id" --arg ref "$RECORD_REF" --argjson u "$unreviewed" '{feature: $id, result: "passing", ref: $ref} + (if $u then {unreviewed: true} else {} end)')"
   emit "$json_mode" "$(result_json "$id" passing "기록됨 ($RECORD_REF)")" "✅ record $id → passing ($RECORD_REF)"
 }
 

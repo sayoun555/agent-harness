@@ -423,6 +423,62 @@ async function runUsageBudgetStop() {
   }
 }
 
+// ── 실행 11 ────────────────────────────────────────────────────────
+// 경량 모드(loop.mode: light): 기능마다 구현자 하나(게이트는 기록이 돌린다), 검증자는 루프 끝에 하나가 한꺼번에. 반려는 다시 연다.
+async function runLightMode() {
+  const project = makeProject({ loop: { ...LEDGER.loop, mode: 'light' } })
+  for (const id of ['a', 'b']) addFeature(project, id, id, `test -f src/${id}.js`)
+  const implemented = []
+  const kinds = { implement: 0, review: 0, batch: 0, runner: 0 }
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) { kinds.runner++; return runCommandNode(project, prompt) }
+    if (keys.includes('filesChanged')) {
+      kinds.implement++
+      const text = followBootstrap(project, prompt)
+      assert.match(text, /게이트는 네가 돌린다/, '경량 구현 지시문')
+      assert.match(text, /테스트 코드는 acceptance 가 요구하는 것과, 핵심 규칙/)
+      const id = featureIdOf(prompt)
+      implemented.push(id)
+      writeFileSync(join(project, `src/${id}.js`), `export const ${id} = 1;\n`)
+      return { needsDecision: false, question: '', summary: id, filesChanged: [`src/${id}.js`] }
+    }
+    if (keys.includes('saved')) {
+      kinds.batch++
+      const text = followBootstrap(project, prompt)
+      const saved = []
+      for (const part of text.split(/^# 기능 /m).slice(1)) {
+        const id = part.split('\n')[0].trim()
+        submitVerdict(project, id, checklistVerdict(part, id === 'b' ? { REQ: { where: 'src/b.js:1', note: '요구와 다르다' } } : {}))
+        saved.push(id)
+      }
+      return { saved, summary: `${saved.length}개` }
+    }
+    if (keys.includes('verdictWritten')) { kinds.review++; throw new Error('경량 모드에서 기능마다 검증자를 띄우면 안 된다') }
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const logs = []
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: (m) => logs.push(m), args: { parallel: 3 }, budget: noBudget })
+    const result = await run()
+    assert.equal(result.mode, 'light')
+    assert.deepEqual(implemented, ['a', 'b'], '기능마다 구현자 하나, 순차(parallel 무시)')
+    assert.deepEqual(kinds, { implement: 2, review: 0, batch: 1, runner: kinds.runner })
+    assert.deepEqual(result.batchReview.map((r) => [r.id, r.result]), [['a', 'approve'], ['b', 'reject']])
+    const ledger = ledgerOf(project)
+    assert.equal(ledger.find((f) => f.id === 'a').status, 'passing')
+    assert.equal(ledger.find((f) => f.id === 'a').unreviewed, undefined, '승인하면 검토 전 표시를 지운다')
+    assert.equal(ledger.find((f) => f.id === 'b').status, 'pending', '반려하면 다시 연다')
+    assert.match(ledger.find((f) => f.id === 'b').lastFailure, /리뷰 반려\(기록 뒤 검증\): REQ/)
+    assert.ok(logs.some((m) => m.includes('묶음 검증: 승인 1 · 반려 1')), logs.join(' | '))
+    const report = readFileSync(join(project, result.report), 'utf8')
+    assert.match(report, /all-done \(경량\)/)
+    console.log(`✓ 실행 11: 경량 모드 — 기능마다 구현자 하나, 검증자는 루프 끝에 하나(에이전트 ${kinds.implement + kinds.batch + kinds.runner}개, 그중 실행기 ${kinds.runner})`)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -434,6 +490,7 @@ try {
   await runStopRequested()
   await runProjectedUsageStop()
   await runUsageBudgetStop()
+  await runLightMode()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

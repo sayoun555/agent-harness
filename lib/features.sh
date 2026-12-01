@@ -90,6 +90,10 @@ dependency_problem() {
       else empty end' "$(features_file)"
 }
 
+# 경량 모드(loop.mode: light): 구현자가 게이트까지 돌리고, 게이트를 통과하면 검토 전으로 기록한다. 독립 검증은 루프 끝에 한꺼번에.
+light_mode() { [[ "$(cfg '.loop.mode')" == light ]]; }
+unreviewed_ids() { jq -r '.features[] | select(.status == "passing" and .unreviewed == true) | .id' "$(features_file)"; }
+
 # ── 사람 작업 ──────────────────────────────────────────────────────
 # 루프가 하지 않는 일(사람이 줘야 하는 산출물 · 검수 · 실측). 원장의 humanTasks 에 있고, 막는 기능의 waitsFor 에
 #   그 id 가 있는 동안 루프는 그 기능을 고르지 않는다. 사람이 끝내면(harness human done) 풀린다(현장 보고 O8).
@@ -231,6 +235,7 @@ features_summary() {
     + ([.features[] | select(.status == "needs-decision") | "\n  판단 필요: \(.id) — \(.question)\(question_age($stale))"] | join(""))
     + ([.features[] | select(.status == "pending" and (ready($all) | not)) | "\n  대기: \(.id) ← \(waiting_for($all) | join(", "))"] | join(""))
     + ([(.humanTasks // [])[] | select(.status == "open") | "\n  사람 작업: \(.id) — \(.task) (끝나면 harness human done \(.id))"] | join(""))
+    + ([.features[] | select(.status == "passing" and .unreviewed == true) | .id] | if length == 0 then "" else "\n  검토 전(경량 모드 — 루프 끝 묶음 검증): " + join(", ") end)
     + (([.features[] | select(ready($all))][0]) as $n
        | if $n then "\n  다음: \($n.id) — \($n.description)" else "" end)
   ' "$file"

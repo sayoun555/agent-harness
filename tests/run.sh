@@ -4006,6 +4006,75 @@ test_preflight_carries_loop_models() {
   assert_eq "$(jq -c .models <<<"$out")" '{"implementer":"opus","reviewer":"Bad Model"}'
 }
 
+# ── 경량 모드 (loop.mode: light) ──────────────────────────────────
+use_light_mode() { jq '.loop = ((.loop // {}) + {mode: "light"})' .harness/project.json > p && mv p .harness/project.json; }
+
+# 게이트만 통과하면 검토 전으로 기록하고, 루프 끝 묶음 검증이 승인하면 표시를 지우고 반려하면 다시 연다
+test_light_mode_records_gated_feature_and_batch_review_settles_it() {
+  use_light_mode && git commit -qam "경량"
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  add_feature mul "곱하기" 'grep -q "const mul" src/math.js'
+  assert_exit 1 h feature record sub "(게이트를 통과하지 못하면 기록하지 않는다 — 기록이 게이트를 돌린다)"
+  assert_eq "$(status_of sub),$(field_of sub attempts)" "pending,1"
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  assert_exit 0 h feature record sub
+  assert_eq "$(status_of sub),$(field_of sub unreviewed)" "passing,true"
+  assert_contains "$(git log -1 --format=%s)" "feat(sub)"
+  echo 'export const mul = (a, b) => a * b;' >> src/math.js
+  h feature record mul >/dev/null 2>&1
+  local prompt
+  prompt="$(h prompt review --batch --mode loop)"
+  assert_contains "$prompt" "# 기능 sub"
+  assert_contains "$prompt" "# 기능 mul"
+  assert_contains "$prompt" "(기준: 위 '기준 묶음 1' 과 같다)" "(같은 기준은 한 번만 싣는다)"
+  assert_contains "$prompt" "+export const mul = (a, b) => a * b;" "(기록한 변경의 diff)"
+  assert_contains "$prompt" "제출은 루프가 그 파일들로 한다"
+  assert_contains "$(CLAUDE_PROJECT_DIR="$PWD" h hook session < /dev/null 2>/dev/null)" "검토 전(경량 모드 — 루프 끝 묶음 검증): sub, mul"
+  mkdir -p .harness/verdicts
+  full_checklist sub > .harness/verdicts/sub.json
+  full_checklist mul REQ > .harness/verdicts/mul.json
+  assert_eq "$(h feature review-batch --json | jq -c '[.reviews[] | [.id, .result]]')" '[["sub","approve"],["mul","reject"]]'
+  assert_eq "$(field_of sub unreviewed)" "null"
+  assert_eq "$(status_of mul),$(field_of mul attempts)" "pending,1"
+  assert_contains "$(h feature brief mul)" "리뷰 반려(기록 뒤 검증): REQ"
+  assert_eq "$(h feature review-batch --json | jq -c .reviews)" "[]"
+}
+
+# 커밋 없이 운용하면 기록이 범위 적기를 함께 한다(--files). 구현 지시문에 게이트 · 범위 · 테스트 규칙이 들어간다
+test_light_mode_ledger_records_with_files_and_prompt_rules() {
+  use_ledger_mode; use_light_mode
+  add_feature x "엑스" 'test -f src/x.js'
+  h feature preflight >/dev/null 2>&1
+  local brief
+  brief="$(h feature start x --mode light)"
+  assert_contains "$brief" "게이트는 네가 돌린다. 다 만들면 \`.harness/bin/harness feature verify x\`"
+  assert_contains "$brief" "verify 전에 바꾼 파일을 범위로 적는다"
+  assert_contains "$brief" "테스트 코드는 acceptance 가 요구하는 것과, 핵심 규칙"
+  echo 'export const x = 1;' > src/x.js
+  assert_exit 0 h feature record x --files src/x.js
+  assert_eq "$(status_of x),$(field_of x unreviewed)" "passing,true"
+  assert_eq "$(git show "$(jq -r .tree .harness/baseline.json):src/x.js")" "export const x = 1;"
+}
+
+test_preflight_checks_loop_mode() {
+  jq '.loop = ((.loop // {}) + {mode: "light", parallel: 2})' .harness/project.json > p && mv p .harness/project.json
+  local out
+  out="$(h feature preflight --json)"
+  assert_eq "$(jq -r .mode <<<"$out")" "light"
+  assert_contains "$(jq -r '.notes | join(" ")' <<<"$out")" "경량 모드(loop.mode: light)는 순차로 돈다"
+  jq '.loop.mode = "fast"' .harness/project.json > p && mv p .harness/project.json
+  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.mode 는 비우거나(표준) light(경량) 다: fast"
+}
+
+# 표준 모드는 그대로 — 검토를 받아야 기록한다
+test_standard_mode_still_records_only_after_review() {
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  h feature verify sub >/dev/null 2>&1
+  assert_exit 2 h feature record sub
+  assert_eq "$(status_of sub)" "verified"
+}
+
 # ── 실행 ────────────────────────────────────────────────────────────
 echo "harness tests"
 for name in $(declare -F | awk '{print $3}' | grep '^test_'); do

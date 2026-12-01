@@ -16,9 +16,12 @@
 #            review ID --verdict-json JSON | --verdict-file 파일     독립 검증자의 대조표. 승인·반려는 하네스가 정한다
 #            review ID --approve [--reason 근거] | --reject --reason 이유   사람이 직접 판정할 때
 #            reject ID --reason 이유                               review --reject 와 같다
+#            review-batch [--json]                                 경량 모드: 검토 전으로 기록된 기능을 대조표 파일(.harness/verdicts/<id>.json)로 한꺼번에 판정
+#                                                                  (승인이면 검토 전 표시를 지우고, 반려면 다시 연다)
 #            audit [--json]                                        passing 기능의 acceptance 재실행 + 검증 후 변경 다시 열기
 #            drift [--json] [--reopen]                             검증을 통과한 뒤 바뀐 파일이 있는 기능
-#   기록     record ID [--json]                                    reviewed → passing (commit 은 같은 명령)
+#   기록     record ID [--json]                                    reviewed → passing (commit 은 같은 명령). 경량 모드면 게이트만 통과해도 기록한다
+#                                                                  (검토 전 · 게이트를 안 돌렸으면 돌린다 · --files a,b 면 범위를 먼저 적는다)
 #            approve ID                                            위험 파일 승인 → passing
 #            adopt ID 브랜치 [--json]                              커밋 운용 병렬: 워크트리 결과 가져오기
 #   사람     ask ID --question 질문 · decide ID --answer 답
@@ -65,8 +68,9 @@ main() {
   case "$sub" in
     list|next|status|show) require_features_file; "cmd_$sub" "$@" ;;
     brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|decide|reset|park|reopen) "cmd_$sub" "$@" ;;
+    review-batch)     cmd_review_batch "$@" ;;
     commit)           cmd_record "$@" ;;
-    *) die "$EXIT_USAGE" "사용: harness feature <list|next|status|show|brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|decide|reset|park|reopen>" ;;
+    *) die "$EXIT_USAGE" "사용: harness feature <list|next|status|show|brief|start|edit|remove|move|add|claim|preflight|verify|review|review-batch|reject|audit|drift|record|approve|adopt|ask|decide|reset|park|reopen>" ;;
   esac
 }
 

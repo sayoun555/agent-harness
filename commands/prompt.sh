@@ -3,6 +3,7 @@
 # harness prompt — 구현자·검증자 표준 프롬프트.
 #   implement ID [--mode sequential|isolated|shared] [--json]   읽기만 한다. 구현을 시작할 때는 feature start (진행 중 표시)
 #   review ID [--mode standalone|loop] [--json]   loop 면 검증자가 직접 제출하지 않는다(루프가 제출)
+#   review --batch [--mode standalone|loop] [--json]   경량 모드: 검토 전으로 기록된 기능 전부를 검증자 하나가 본다
 #
 #   루프·스킬·사람이 모두 이 명령에서 같은 프롬프트를 받는다. 에이전트가 직접 실행해 받아 간다.
 #   기능 · 설계 문서 · 사람 결정 · 직전 실패 사유 · 품질 기준(공통 + 스택 + .harness/criteria/)이 자동으로 들어간다.
@@ -21,7 +22,8 @@ cd "$PROJECT_ROOT"
 load_config
 
 role="${1:-}"; id="${2:-}"
-[[ "$role" =~ ^(implement|review)$ && -n "$id" ]] || die "$EXIT_USAGE" "사용: harness prompt <implement|review> ID [--mode M] [--json]"
+if [[ "$role" == review && "$id" == --batch ]]; then shift 2; require_features_file; emit_batch_review_prompt "$@"; exit 0; fi
+[[ "$role" =~ ^(implement|review)$ && -n "$id" ]] || die "$EXIT_USAGE" "사용: harness prompt <implement|review> ID [--mode M] [--json]  ·  harness prompt review --batch [--mode M]"
 shift 2
 require_features_file; require_feature "$id"
 case "$role" in

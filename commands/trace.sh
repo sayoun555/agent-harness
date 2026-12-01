@@ -7,7 +7,7 @@
 #   harness trace note 글 [--feature ID]
 #                             루프 밖에서 한 일(조사 · 수집 · 손으로 돌린 시험 · 버린 시도)을 한 줄 남긴다(현장 보고 P4).
 #                             보고서의 "메모" 에 모이고, --feature 면 그 기능의 기록에도 나온다.
-#   harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--json]
+#   harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--mode light] [--json]
 #                             사람이 읽는 보고서(state.reportFile)를 다시 만든다 — 기능별 문제와 해결, 시간 · 시도,
 #                             반복된 반려 기준, 하네스 이상 신호, 사람이 할 일. 모델을 부르지 않는다.
 #                             --stop-reason 은 루프가 끝날 때 그 이유를 trace 에 먼저 남기고,
@@ -42,7 +42,7 @@ commit_ledger_at_loop_end() {  # commit_ledger_at_loop_end <stop-reason> → 커
 }
 
 cmd_report() {
-  local stop_reason="" reason="" agents_fallback="" effort="{}" spent="" json_mode=0 out ledger committed=""
+  local stop_reason="" reason="" agents_fallback="" effort="{}" spent="" mode="" json_mode=0 out ledger committed=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --stop-reason) stop_reason="${2:?--stop-reason 에 값}"; shift 2 ;;
@@ -50,15 +50,17 @@ cmd_report() {
       --agents-fallback) agents_fallback="${2:-}"; shift 2 ;;
       --effort)      effort="${2:?--effort 에 값}"; shift 2 ;;
       --spent)       spent="${2:-}"; shift 2 ;;
+      --mode)        mode="${2:-}"; shift 2 ;;
       --json)        json_mode=1; shift ;;
-      *) die "$EXIT_USAGE" "사용: harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--json]" ;;
+      *) die "$EXIT_USAGE" "사용: harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--mode light] [--json]" ;;
     esac
   done
   jq -e 'type == "object"' <<<"$effort" >/dev/null 2>&1 || die "$EXIT_USAGE" "--effort 는 JSON 객체: $effort"
   [[ "$spent" =~ ^[0-9]+$ ]] && trace_usage_tick "$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null || echo '{}')" "$spent"
   [[ -n "$agents_fallback" ]] && trace_add agents-fallback "$(jq -cn --arg why "$agents_fallback" '{reason: $why}')"
   [[ -n "$stop_reason" ]] && trace_add loop-end "$(jq -cn --arg r "$stop_reason" --arg why "$reason" --argjson e "$effort" \
-    '{result: $r, reason: $why} + (if $e == {} then {} else {effort: ($e | {implementer, reviewer})} end)')"
+    --arg mode "$mode" '{result: $r, reason: $why} + (if $e == {} then {} else {effort: ($e | {implementer, reviewer})} end)
+      + (if $mode == "" then {} else {mode: $mode} end)')"
   out="$(report_file)"
   mkdir -p "$(dirname "$out")"
   ledger="$(features_file)"

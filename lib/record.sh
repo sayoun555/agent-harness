@@ -90,12 +90,12 @@ previously_verified_paths() {  # previously_verified_paths <id> → 앞서 기�
   jq -r --arg id "$1" '.features[] | select(.id == $id) | (.verifiedFiles // {}) | keys[]' "$(features_file)"
 }
 
-unrecordable_reason() {  # unrecordable_reason <id> → 기록하면 안 되는 이유 (없으면 빈 출력)
+unrecordable_reason() {  # unrecordable_reason <id> [지문 필드 단계] → 기록하면 안 되는 이유 (없으면 빈 출력)
   if [[ "$(change_fingerprint "$1")" == "$NO_CHANGE_FINGERPRINT" ]] && ! was_recorded "$1"; then
     echo "기록할 변경이 없다 — 변경이 다른 기능에 보관됐거나 되돌려졌다"
     return 0
   fi
-  changed_since "$1" reviewedChange "검토"
+  changed_since "$1" "${2:-reviewedChange}" "${3:-검토}"
 }
 
 # 다음 단계로 넘기지 않고 대기열로 되돌린다 (다시 게이트부터)

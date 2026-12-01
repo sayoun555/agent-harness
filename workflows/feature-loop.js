@@ -4,7 +4,8 @@ export const meta = {
   whenToUse: '.harness/features.json 에 acceptance 가 있는 pending 기능이 있을 때. args: { maxIterations, parallel, agents, projectRoot }',
   phases: [
     { title: 'Preflight', detail: '원장 · acceptance · 작업 트리(또는 기준선) 점검' },
-    { title: 'Loop', detail: '선택 → 구현 → 게이트 → 검증 → 기록, 기능마다 반복' },
+    { title: 'Loop', detail: '선택 → 구현 → 게이트 → 검증 → 기록, 기능마다 반복 (경량: 구현자가 게이트까지 → 검토 전 기록)' },
+    { title: 'Review', detail: '경량 모드: 검토 전으로 기록된 기능을 독립 검증자 하나가 한꺼번에' },
     { title: 'Audit', detail: '통과한 기능의 acceptance 재실행 + 최종 상태' },
   ],
 }
@@ -28,6 +29,10 @@ export const meta = {
 //
 //   원장이 세지 않는 반복(명령 거부 · 응답 없음 · 범위 겹침 · 다시 열림)은 원장의 시도 한도에 걸리지 않는다.
 //   같은 기능이 같은 노드에서 같은 결과로, 시도 횟수도 그대로인 채 두 번 연속이면 루프를 멈추고 사람에게 넘긴다.
+//
+//   경량(loop.mode: light) — 구현자 하나가 게이트(verify)까지 스스로 돌리며 고친다. 루프는 기록 한 번(게이트를 안 돌렸으면 기록이 돌린다)으로
+//     검토 전(unreviewed)으로 남기고, 루프 끝에 독립 검증자 하나가 검토 전 기능을 한꺼번에 본다(연결된 MCP 로 화면도). 반려는 다시 연다.
+//     순차로만 돈다. 기능당 에이전트가 구현자 1 + 실행기 2~3 이 되고, 검증자는 루프에 하나다.
 //
 // 상태 전이와 지시문은 전부 harness CLI 가 만든다. 이 스크립트는 흐름만 제어한다.
 
@@ -295,6 +300,44 @@ function recheckOnly(feature) {
   return Boolean(feature.recheck)
 }
 
+// ── 한 바퀴: 경량 ──────────────────────────────────────────────────
+// 구현자가 게이트까지 돌렸다. 기록 명령이 게이트를 통과한 기능을 검토 전으로 기록한다(구현자가 게이트를 돌리지 않았으면 기록이 돌린다).
+//   커밋 없이 운용하면 구현자가 바꾼 파일을 기록 명령에 함께 넘겨 범위 적기와 기록을 실행기 한 번에 한다(판단 요청이면 따로 적고 묻는다).
+async function runLight(feature, iteration, autoCommit) {
+  let files = ''
+  if (!recheckOnly(feature)) {
+    const work = await implement(feature, 'light', IMPLEMENTATION)
+    if (work && work.needsDecision) return claimThenAsk(feature, work, iteration, autoCommit)
+    const changed = (work && work.filesChanged) || []
+    if (!autoCommit && changed.length) files = ` --files ${shellQuote(changed.join(','))}`
+  }
+  const step = stepOf(feature, iteration)
+  const recorded = await runHarness(`feature record ${feature.id}${files} --json`, `기록:${tagOf(feature)}`)
+  if (recorded && recorded.result === 'passing') return { ...step, node: 'record', result: 'passing' }
+  if (await reached(feature, recorded, 'passing')) return { ...step, node: 'record', result: 'passing', reason: '응답을 잃었지만 원장에 기록됨' }
+  if (recorded && recorded.result === 'fail') return stopped(step, 'gate', recorded)
+  return stopped(step, 'record', recorded, 'result')
+}
+
+const BATCH_REVIEW_RESULT = {
+  type: 'object',
+  properties: {
+    saved: { type: 'array', items: { type: 'string' }, description: '대조표를 .harness/verdicts/<id>.json 에 저장한 기능 id' },
+    summary: { type: 'string', description: '한 줄 요약' },
+  },
+  required: ['saved', 'summary'],
+}
+
+function batchReviewPrompt() {
+  const hints = runtimeHints.map((m) => m.reviewHint)
+  return [
+    '너는 이 루프에서 기록된 기능들을 구현하지 않은 독립 검증자다.',
+    WHERE,
+    `먼저 \`${HARNESS} prompt review --batch --mode loop\` 를 실행하고, 출력된 프로토콜대로 기능마다 대조표를 낸다.`,
+    hints.length ? ['', '[런타임 확인 — 연결된 MCP]', ...hints.map((h) => `- ${h}`)].join('\n') : '',
+  ].filter(Boolean).join('\n')
+}
+
 async function runSequential(feature, iteration, autoCommit) {
   if (recheckOnly(feature)) return gateReviewRecord(feature, iteration)
   const work = await implement(feature, 'sequential', IMPLEMENTATION)
@@ -366,7 +409,9 @@ const mcpSuggestions = mcp.filter((m) => m.state !== 'connected')
   .map((m) => ({ name: m.name, state: m.state, purpose: m.purpose, install: m.install }))
 if (runtimeHints.length) log(`런타임 검증 MCP 연결됨: ${mcp.filter((m) => m.state === 'connected').map((m) => m.name).join(', ')}`)
 
-const PARALLEL = Math.max(1, Number((args && args.parallel) || preflight.parallel || 1))
+const LIGHT = preflight.mode === 'light'
+const PARALLEL = LIGHT ? 1 : Math.max(1, Number((args && args.parallel) || preflight.parallel || 1))
+if (LIGHT) log('경량 모드: 구현자가 게이트까지 돌리고 검토 전으로 기록한다 — 독립 검증은 루프 끝에 한꺼번에')
 if (PARALLEL > 1) log(`병렬 모드: 한 바퀴에 최대 ${PARALLEL}개 기능 동시 구현 (${AUTO_COMMIT ? '워크트리' : '같은 트리 + 범위'})`)
 if (!AUTO_COMMIT) log('커밋 없이 운용: 기록은 원장과 기준선에만 남는다')
 
@@ -429,7 +474,7 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
     const feature = await runHarness(`feature next --json --fields ${selectFields}`, `선택#${iteration}`)
     if (lostReply(feature)) { stopReason = 'ledger-unreadable'; break }
     if (!feature.id) { stopReason = 'all-done'; break }
-    outcomes = [await runSequential(feature, iteration, AUTO_COMMIT)]
+    outcomes = [await (LIGHT ? runLight : runSequential)(feature, iteration, AUTO_COMMIT)]
   }
   for (const outcome of outcomes) {
     outcome.outputTokensSoFar = budget.spent()
@@ -452,6 +497,30 @@ if (stopReason === 'usage-limit') log(budgetStop ? `${budgetWhy(budgetStop)} —
   : `요금제 사용량이 ${usage.stopPercent}% 를 넘었다(${usage.summary}) — 다음 기능을 시작하지 않는다. 한도가 풀린 뒤 다시 돌린다.`)
 if (stopReason === 'max-iterations') log(`최대 ${MAX_ITERATIONS}바퀴에 도달 — 남은 기능은 다음 실행에서 이어간다.`)
 if (stopReason === 'stopped') log('사람이 멈춤을 요청했다(loop stop) — 다음 기능을 시작하지 않는다. 남은 기능은 다음 실행에서 이어간다.')
+
+// 경량: 검토 전으로 기록된 기능을 독립 검증자 하나가 한꺼번에 본다. 사용량 · 예산 · 사람의 멈춤으로 끝났으면 건너뛴다 — 다음 실행 끝에 본다.
+let batchReview = null
+if (LIGHT) {
+  const listed = await runHarness('feature list --json --fields id,unreviewed', '검토 전')
+  const unreviewed = (Array.isArray(listed) ? listed : []).filter((f) => f.unreviewed).map((f) => f.id)
+  const skip = ['usage-limit', 'budget', 'stopped'].includes(stopReason)
+  if (unreviewed.length && skip) log(`검토 전 ${unreviewed.length}개(${unreviewed.join(', ')}) — ${stopReason} 로 끝나 묶음 검증은 다음 실행 끝에 한다.`)
+  if (unreviewed.length && !skip) {
+    currentPhase = 'Review'
+    phase('Review')
+    // 화면을 실제로 봐야 하면(연결된 MCP) MCP 를 가진 기본 에이전트로 띄운다 — 전용 검증자에게는 MCP 도구가 없다
+    await spawn(batchReviewPrompt(), { label: `묶음 검증(${unreviewed.length})`, phase: 'Review', schema: BATCH_REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') },
+      runtimeHints.length ? null : 'reviewer')
+    const submitted = await runHarness('feature review-batch --json', '묶음 제출')
+    batchReview = submitted && Array.isArray(submitted.reviews) ? submitted.reviews : null
+    if (batchReview) {
+      const rejected = batchReview.filter((r) => r.result === 'reject')
+      log(`묶음 검증: 승인 ${batchReview.filter((r) => r.result === 'approve').length} · 반려 ${rejected.length}`
+        + (rejected.length ? ` (${rejected.map((r) => r.id).join(', ')} — 다시 열었다. 다음 루프가 사유를 들고 고친다)` : '')
+        + (batchReview.some((r) => r.result === 'missing') ? ` · 대조표 없음 ${batchReview.filter((r) => r.result === 'missing').map((r) => r.id).join(', ')}(검토 전으로 남는다)` : ''))
+    }
+  }
+}
 
 currentPhase = 'Audit'
 phase('Audit')
@@ -479,6 +548,7 @@ const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${s
     : `${usage.summary} (기준 ${usage.stopPercent}%)`) : ''
 const stopNote = (stopWhy ? ` --reason ${shellQuote(stopWhy)}` : '') + (agentsFallback ? ` --agents-fallback ${shellQuote(agentsFallback)}` : '')
   + (preflight.effort ? ` --effort ${shellQuote(JSON.stringify(EFFORT))}` : '')
+  + (LIGHT ? ' --mode light' : '')
 const report = await runHarness(`trace report --stop-reason ${stopReason}${stopNote} --spent ${budget.spent()} --json`, '보고서')
 const byStatus = (status) => features
   .filter((f) => f.status === status)
@@ -490,6 +560,8 @@ return {
   usageUsedPercent: lastSession === null ? null : usedPercent,   // 이 루프를 도는 동안 오른 세션 사용량(%p, 다른 세션 몫 포함)
   stuck: stuck ? { feature: stuck.feature, node: stuck.node, result: stuck.result, reason: stuck.reason } : null,  // 사람: 이유를 보고 claim · reset 등으로 푼다
   autoCommit: AUTO_COMMIT,
+  mode: LIGHT ? 'light' : 'standard',
+  batchReview,                                        // 경량: 묶음 검증 결과 [{id, result: approve|reject|missing|error, reason}]
   agentsFallback: agentsFallback || null,             // 사람: 전용 에이전트 없이 돌았다 — 플러그인을 업데이트 · 재설치한다
   iterations: steps.length,
   passing: byStatus('passing').map((f) => f.id),

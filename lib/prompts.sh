@@ -14,7 +14,7 @@
 # 앞 지시가 흐려지며, 검증자는 독립성을 잃는다. 그래서 프롬프트 맨 위에 이 원칙과 시도 번호를 찍는다.
 #
 
-readonly IMPLEMENT_MODES="sequential|isolated|shared"
+readonly IMPLEMENT_MODES="sequential|isolated|shared|light"
 # 검증자: standalone 은 대조표를 스스로 제출한다(스킬 · 사람). loop 는 대조표를 반환만 하고 루프가 제출한다.
 #   검증자는 자기가 루프 안에 있는지 알 수 없다. 부르는 쪽이 정해 준다 — 두 번 제출되지 않게.
 readonly REVIEW_MODES="standalone|loop"
@@ -23,6 +23,7 @@ readonly REVIEW_MODES="standalone|loop"
 #   sequential  기본. 작업 트리에서 혼자 구현한다
 #   isolated    커밋 운용 병렬. 자기 워크트리에서 구현하고 harness/wip-<id> 에 커밋한다
 #   shared      커밋 없는 병렬. 같은 작업 트리에서 다른 기능과 동시에 구현한다
+#   light       경량 모드(loop.mode: light). 혼자 구현하고 게이트까지 스스로 돌린다. 독립 검증은 루프 끝에 한꺼번에
 
 feature_brief_block() {  # feature_brief_block <id>
   jq -r --arg id "$1" --arg parked_for "$(parked_reason "$1")" '.features[] | select(.id == $id) |
@@ -87,6 +88,13 @@ implement_mode_rules() {  # implement_mode_rules <id> <mode>
   case "$2" in
     sequential)
       echo "- git commit 하지 않는다." ;;
+    light)
+      echo "- git commit 하지 않는다."
+      echo "- 게이트는 네가 돌린다. 다 만들면 \`.harness/bin/harness feature verify $1\` 를 실행한다. 실패하면 출력의 사유를 원인부터 고쳐 다시 실행하고, 통과하면 끝낸다."
+      echo "  같은 실패가 되풀이되거나 시도 한도에 닿으면 하네스가 이 기능을 막힘으로 바꾼다 — 그때는 멈추고 사유를 돌려준다."
+      auto_commit_enabled || echo "- 커밋 없이 운용한다. verify 전에 바꾼 파일을 범위로 적는다: \`.harness/bin/harness feature claim $1 --files 경로,경로\`"
+      echo "- 독립 검증자는 루프 끝에 이 루프의 기능들을 한꺼번에 본다(화면은 실제로 띄워서)."
+      echo "- 테스트 코드는 acceptance 가 요구하는 것과, 핵심 규칙(돈 · 권한 · 데이터 변환 · 상태 전이) · 회귀 위험이 큰 곳에만 쓴다. 화면 동작을 확인하려고 테스트를 늘리지 않는다." ;;
     isolated)
       cat <<RULES
 - 너는 따로 떨어진 git 워크트리에 있다. 다른 기능이 동시에 다른 워크트리에서 구현되고 있다.
@@ -208,7 +216,7 @@ emit_implement_prompt() {
   local id="$1" mode prompt; shift
   mode="$(flag_value --mode "$@")"
   mode="${mode:-sequential}"
-  [[ "$mode" =~ ^($IMPLEMENT_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 sequential · isolated · shared"
+  [[ "$mode" =~ ^($IMPLEMENT_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 sequential · isolated · shared · light"
   set_feature_criteria_scope "$id"   # 워크스페이스 · 기준 범위 (검증 프롬프트 · 대조표 판정과 같은 함수)
   local resumed=""
   has_flag --start "$@" && resumed="$(resume_after_decision "$id" "$mode")"
@@ -247,6 +255,29 @@ review_prompt_header() {  # review_prompt_header <id> <mode>
 review_prompt() {  # review_prompt <id> <mode>
   review_prompt_header "$1" "$2"
   bash "$HARNESS_HOME/commands/review.sh" --context "$1"
+}
+
+# 경량 모드의 묶음 검증: 검토 전으로 기록된 기능 전부를 검증자 하나가 본다(루프 끝). 기능마다 대조표 파일 하나.
+batch_review_header() {  # batch_review_header <mode>
+  printf '너는 아래 기능들을 구현하지 않은 독립 검증자다. 파일을 고치거나 커밋하지 않는다.\n'
+  printf '기능들은 게이트(빌드 · 포맷 · 테스트 약화 · acceptance)만 통과하고 검토 전으로 기록됐다. 기능마다 아래 프로토콜대로 대조표를 만들어\n'
+  printf '.harness/verdicts/<기능 id>.json 에 저장한다(기능 하나에 파일 하나, 작업 트리의 다른 곳에 파일을 만들지 않는다).\n'
+  printf '화면을 바꾼 기능은 런타임 확인 MCP 가 연결돼 있으면 앱을 띄워 실제 화면으로 확인한다. 테스트 코드가 없는 동작은 이렇게 확인한 결과로 판정한다.\n'
+  if [[ "$1" == loop ]]; then
+    printf '제출은 루프가 그 파일들로 한다 — feature review 를 직접 실행하지 않는다. 결과로는 저장한 기능 id 와 한 줄 요약만 돌려준다.\n\n'
+  else
+    printf '다 저장했으면 한꺼번에 제출한다: .harness/bin/harness feature review-batch\n\n'
+  fi
+}
+
+emit_batch_review_prompt() {  # emit_batch_review_prompt [--mode standalone|loop] [--json]
+  local mode prompt ids
+  mode="$(flag_value --mode "$@")"
+  mode="${mode:-standalone}"
+  [[ "$mode" =~ ^($REVIEW_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 standalone · loop"
+  ids="$(unreviewed_ids | lines_to_json)"
+  prompt="$(batch_review_header "$mode"; bash "$HARNESS_HOME/commands/review.sh" --batch-context)"
+  emit "$(json_mode_of "$@")" "$(jq -cn --argjson ids "$ids" --arg p "$prompt" '{ids: $ids, prompt: $p}')" "$prompt"
 }
 
 emit_review_prompt() {  # emit_review_prompt <id> [--mode standalone|loop] [--json]
