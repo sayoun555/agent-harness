@@ -4513,9 +4513,9 @@ test_options_on_off_writes_project_config() {
 
 test_options_warn_when_enabled_feature_cannot_run() {
   local bin
-  bin="$(fake_platform Linux)"
-  assert_contains "$(PATH="$bin:$PATH" h options on sandbox)" "⚠️ 켰지만 지금은 쓰이지 않는다: 샌드박스에 필요한 패키지가 없다: bubblewrap socat"
-  assert_contains "$(PATH="$bin:$PATH" h options)" "⚠️ 이 기계 · 설정: 샌드박스에 필요한 패키지가 없다"
+  bin="$(fake_platform MINGW64_NT-10.0)"   # 지원하지 않는 OS — 리눅스로 흉내 내면 CI 기계에 깔린 bubblewrap 을 찾아 버린다
+  assert_contains "$(PATH="$bin:$PATH" h options on sandbox)" "⚠️ 켰지만 지금은 쓰이지 않는다: 이 OS(MINGW64_NT-10.0)에서는 샌드박스를 켤 수 없다"
+  assert_contains "$(PATH="$bin:$PATH" h options)" "⚠️ 이 기계 · 설정: 이 OS(MINGW64_NT-10.0)에서는 샌드박스를 켤 수 없다"
   assert_contains "$(h options)" "찍을 화면 명령(runtime.screens)이 없다" "(이 프리셋에는 실행 렌즈가 찍을 화면이 없다)"
   rm -rf "$bin"
 }
