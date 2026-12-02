@@ -15,6 +15,9 @@ readonly HARNESS_AGENT_NAMESPACE="${HARNESS_PLUGIN_ID%%@*}"
 # Figma 전용 정의(agents/harness-figma-*.md)가 도구로 가진 Figma MCP 서버 이름.
 # 정의의 tools 에 적힌 mcp__figma · mcp__plugin_figma_figma 와 짝이다. 한쪽을 바꾸면 다른 쪽도 바꾼다.
 readonly FIGMA_MCP_SERVERS="figma|plugin:figma:figma"
+# 화면 확인 전용 검증자(agents/harness-browser-reviewer.md)가 도구로 가진 MCP — 정의의 mcp__playwright · mcp__plugin_playwright_playwright 와 짝이다.
+#   프리셋이 권하는 이름(mcp.recommended[].name)으로 맞춘다. 한쪽을 바꾸면 다른 쪽도 바꾼다.
+readonly BROWSER_MCP_NAMES="playwright"
 
 plugin_enabled_for_project() {
   local settings
@@ -76,14 +79,21 @@ figma_mcp_connected() {
 
 # Figma 전용 정의를 쓸 조건: 플러그인이 켜져 있고, Figma 링크가 있는 pending 기능이 있고, 아는 이름의 Figma MCP 가 연결됨.
 # 하나라도 빠지면 이름을 주지 않는다. 루프는 Figma 기능을 기본 에이전트로 띄운다(다른 이름으로 연결된 MCP 도 쓸 수 있게).
-plugin_agents_json() {  # → {runner, implementer, reviewer[, figmaImplementer, figmaReviewer]} 또는 {}
+#
+# 화면 확인 전용 검증자(browserReviewer): 검증 지시에 붙는 연결된 MCP(reviewHint 가 있는 것)가 모두 그 정의가 가진 MCP 일 때만 준다.
+#   없으면 루프는 화면 확인 검증을 기본 에이전트로 띄운다 — 기본 에이전트는 켜진 MCP 를 모두 물려받아 시작 문맥이 크다
+#   (잰 값: 도구 지정 없음 24,204 토큰 · Bash + Figma + Playwright 13,020 · Bash 만 4,513, README "전용 에이전트").
+plugin_agents_json() {  # plugin_agents_json [mcp 상태 JSON] → {runner, implementer, reviewer[, figma…][, browserReviewer]} 또는 {}
   plugin_enabled_for_project || { echo '{}'; return 0; }
   [[ "$(plugin_install_state)" == missing ]] && { echo '{}'; return 0; }
-  local figma=false
+  local figma=false browser=false
   [[ -n "$(pending_figma_features)" ]] && figma_mcp_connected && figma=true
-  jq -cn --arg ns "$HARNESS_AGENT_NAMESPACE" --argjson figma "$figma" \
+  jq -e --arg names "^($BROWSER_MCP_NAMES)\$" '[.[] | select(.state == "connected" and (.reviewHint // "") != "")]
+       | length > 0 and all(.name | test($names))' <<<"${1:-[]}" >/dev/null 2>&1 && browser=true
+  jq -cn --arg ns "$HARNESS_AGENT_NAMESPACE" --argjson figma "$figma" --argjson browser "$browser" \
     '{runner: ($ns + ":harness-runner"), implementer: ($ns + ":harness-implementer"), reviewer: ($ns + ":harness-reviewer")}
-     + (if $figma then {figmaImplementer: ($ns + ":harness-figma-implementer"), figmaReviewer: ($ns + ":harness-figma-reviewer")} else {} end)'
+     + (if $figma then {figmaImplementer: ($ns + ":harness-figma-implementer"), figmaReviewer: ($ns + ":harness-figma-reviewer")} else {} end)
+     + (if $browser then {browserReviewer: ($ns + ":harness-browser-reviewer")} else {} end)'
 }
 
 # Figma 기능이 있는데 아는 이름의 Figma MCP 가 연결돼 있지 않으면 한 줄 (아니면 빈 출력)

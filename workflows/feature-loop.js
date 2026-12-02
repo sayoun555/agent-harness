@@ -120,10 +120,12 @@ async function spawn(prompt, opts, role) {
 }
 
 // Figma 화면이 붙은 기능은 Figma MCP 를 가진 정의로 띄운다. 그 정의가 없으면(조건 미달) 기본 에이전트.
-// 실제 화면을 MCP 로 확인하라는 지시(runtimeHints)가 붙은 검증은 그 MCP 를 가진 기본 에이전트로.
+// 실제 화면을 MCP 로 확인하라는 지시(runtimeHints)가 붙은 검증은 그 MCP 만 가진 화면 확인 검증자(browserReviewer)로.
+//   사전 점검이 그 이름을 주지 않았으면(지시의 MCP 를 그 정의가 갖지 않음 · 플러그인 없음) spawn 이 기본 에이전트로 띄운다.
+//   Figma 화면이면서 화면 확인 지시도 붙은 기능은 두 MCP 를 다 가진 정의가 없어 기본 에이전트로.
 function implementerOf(feature) { return feature.figma ? 'figmaImplementer' : 'implementer' }
 function reviewerOf(feature) {
-  if (hintsFor(feature).length) return null
+  if (hintsFor(feature).length) return feature.figma ? null : 'browserReviewer'
   return feature.figma ? 'figmaReviewer' : 'reviewer'
 }
 
@@ -508,9 +510,9 @@ if (LIGHT) {
   if (unreviewed.length && !skip) {
     currentPhase = 'Review'
     phase('Review')
-    // 화면을 실제로 봐야 하면(연결된 MCP) MCP 를 가진 기본 에이전트로 띄운다 — 전용 검증자에게는 MCP 도구가 없다
+    // 화면을 실제로 봐야 하면(연결된 MCP) 그 MCP 만 가진 화면 확인 검증자로 — 없으면 spawn 이 기본 에이전트로 띄운다
     await spawn(batchReviewPrompt(), { label: `묶음 검증(${unreviewed.length})`, phase: 'Review', schema: BATCH_REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') },
-      runtimeHints.length ? null : 'reviewer')
+      runtimeHints.length ? 'browserReviewer' : 'reviewer')
     const submitted = await runHarness('feature review-batch --json', '묶음 제출')
     batchReview = submitted && Array.isArray(submitted.reviews) ? submitted.reviews : null
     if (batchReview) {

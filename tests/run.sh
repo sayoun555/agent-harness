@@ -1376,6 +1376,23 @@ test_figma_feature_carries_node_to_both_prompts() {
   [[ "$(h prompt implement plain)" != *"화면 기준"* ]] || fail "화면 없는 기능에 Figma 지시가 붙었다"
 }
 
+# 화면을 MCP 로 확인하는 검증은 그 MCP 만 가진 정의로 — 기본 에이전트는 켜진 MCP 를 모두 물려받아 시작 문맥이 다섯 배쯤 컸다
+test_preflight_offers_browser_reviewer_only_for_its_mcp() {
+  recommend_playwright
+  add_feature a "첫째" 'true'
+  git add -A && git commit -qm "add a"
+  local bin
+  bin="$(fake_claude_bin 'plugin:playwright:playwright: npx @playwright/mcp - ✔ Connected')"
+  assert_eq "$(PATH="$bin:$PATH" h feature preflight --json | jq -r '.agents.browserReviewer')" "agent-harness:harness-browser-reviewer"
+  bin="$(fake_claude_bin 'playwright: npx @playwright/mcp - ✗ Failed')"
+  assert_eq "$(PATH="$bin:$PATH" h feature preflight --json | jq -r '.agents | has("browserReviewer")')" "false" "(연결되지 않았으면 주지 않는다)"
+  jq '.mcp.recommended += [{name: "mobile", detect: "^mobile$", purpose: "앱 화면", install: "x", reviewHint: "앱 화면을 연다"}]' .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "다른 MCP 도 권함"
+  bin="$(fake_claude_bin "$(printf '%s\n%s' 'playwright: npx @playwright/mcp - ✔ Connected' 'mobile: npx m - ✔ Connected')")"
+  assert_eq "$(PATH="$bin:$PATH" h feature preflight --json | jq -r '.agents | has("browserReviewer")')" "false" "(그 정의가 갖지 않은 MCP 의 지시도 붙으면 기본 에이전트로)"
+  assert_contains "$(cat "$ROOT/agents/harness-browser-reviewer.md")" "tools: Bash, Read, Grep, Glob, mcp__playwright, mcp__plugin_playwright_playwright"
+}
+
 test_preflight_offers_figma_agents_only_with_figma_mcp() {
   h feature add --id home --desc "홈 화면" --acceptance true --figma "https://www.figma.com/design/abc?node-id=3-4" >/dev/null
   git add -A && git commit -qm "add home"

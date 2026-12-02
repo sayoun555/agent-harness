@@ -185,13 +185,14 @@ try {
   assert.deepEqual(result.mcpSuggestions, [])
 
   // 플러그인이 이 프로젝트에서 켜져 있으면 하네스 전용 에이전트를 쓴다.
-  // 검증자는 MCP 로 화면을 봐야 해서(위 지시) MCP 도구가 있는 기본 에이전트로 띄운다.
+  // 검증자는 MCP 로 화면을 봐야 해서(위 지시) 그 MCP(Playwright)만 가진 화면 확인 검증자로 띄운다 — 켜진 MCP 를 모두 물려받는 기본 에이전트가 아니다
   const types = fakeAgent.calls.agentTypes
   assert.deepEqual([...types.runner], ['agent-harness:harness-runner'])
   // Figma 화면이 붙은 tail 은 Figma MCP 를 가진 정의로, 나머지는 가벼운 정의로 구현한다
   assert.deepEqual([...types.implement], ['agent-harness:harness-implementer', 'agent-harness:harness-figma-implementer'])
   assert.match(fakeAgent.calls.implementPrompts.tail, /\[화면 기준 — Figma\] https:\/\/www\.figma\.com\/design\/abc\?node-id=7-8/)
-  assert.deepEqual([...types.review], [undefined])
+  // Figma 화면이면서 화면 확인 지시도 붙은 tail 은 두 MCP 를 다 가진 정의가 없어 기본 에이전트(undefined)로
+  assert.deepEqual([...types.review].sort(), ['agent-harness:harness-browser-reviewer', undefined])
 
   // loop.effort 에 정한 역할만 그 값으로 띄우고, 정하지 않은 검증자는 세션 값(옵션 없음)을 따른다
   const efforts = fakeAgent.calls.efforts
@@ -275,7 +276,7 @@ try {
   assert.match(reviewPrompts.ui, /\[런타임 확인 — 연결된 MCP\]/)
   assert.match(reviewPrompts.ui, /먼저 백그라운드로 띄운다: cd web && npm run dev/)
   assert.doesNotMatch(reviewPrompts.api, /런타임 확인/, 'server 기능에는 Playwright 지시를 붙이지 않는다')
-  assert.equal(reviewerTypes.ui, undefined, 'MCP 로 화면을 볼 검증자는 기본 에이전트')
+  assert.equal(reviewerTypes.ui, 'agent-harness:harness-browser-reviewer', 'MCP 로 화면을 볼 검증자는 그 MCP 만 가진 정의')
   assert.equal(reviewerTypes.api, 'agent-harness:harness-reviewer', '지시가 없는 검증자는 가벼운 전용 정의')
   assert.match(reviewPrompts.tweak, /cd web && npm run dev/, '선언하지 않고 web 을 바꾼 기능도 web 의 MCP 지시를 받는다')
   console.log('✓ 워크스페이스: MCP 지시는 그 워크스페이스의 기능에만')

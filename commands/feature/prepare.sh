@@ -384,7 +384,7 @@ cmd_preflight() {
   emit "$(json_mode_of "$@")" \
     "$(jq -cn --argjson ok "$ok" --argjson problems "$problems_json" --argjson notes "$notes_json" --argjson mcp "$mcp_json" \
        --argjson parallel "$(cfg '.loop.parallel')" --argjson autoCommit "$(auto_commit_enabled && echo true || echo false)" \
-       --argjson agents "$(plugin_agents_json)" --argjson workspaces "$workspaces_json" --argjson effort "$(effort_json)" --argjson models "$(models_json)" --arg mode "$(cfg '.loop.mode')" \
+       --argjson agents "$(plugin_agents_json "$mcp_json")" --argjson workspaces "$workspaces_json" --argjson effort "$(effort_json)" --argjson models "$(models_json)" --arg mode "$(cfg '.loop.mode')" \
        --argjson usage "$PREFLIGHT_USAGE" \
        '{ok: $ok, problems: $problems, notes: $notes, mcp: $mcp, parallel: $parallel, autoCommit: $autoCommit, agents: $agents}
         + (if $usage.result == "ok" then {usage: ($usage | {summary, stop})} else {} end)

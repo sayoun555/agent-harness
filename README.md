@@ -288,8 +288,9 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
   | `agent-harness:harness-figma-reviewer` | 5,178 |
 
   실제 루프(같은 환경, 작은 기능 하나, 한 바퀴에 통과)에서 서브에이전트 토큰 합계는 기본 에이전트 약 44만~47만, 전용 정의 약 21만이었다.
+  화면 확인 검증자(`agent-harness:harness-browser-reviewer`, Playwright MCP 만)를 더할 때 같은 방식으로 다시 쟀다(2026-12-02, MCP 9개 환경, 같은 도구 목록을 `--agents` 로): 검증자 도구만 5,141 · 그 위에 Playwright 12,138 · 도구 지정 없음(켜진 MCP 를 모두 물려받음) 24,120. Playwright 도구 목록이 약 7천 토큰이라, 화면 확인이 필요한 검증에만 그 MCP 를 준다.
   Figma 링크가 있는 기능은 Figma MCP 를 가진 정의로 띄운다. 조건은 셋이다: 플러그인이 켜져 있다 · 그 기능에 Figma 링크가 있다 · 정의가 아는 이름(`figma`, `plugin:figma:figma`)의 Figma MCP 가 연결돼 있다. 하나라도 빠지면 그 기능만 기본 에이전트로 띄운다.
-  프로젝트 CLAUDE.md 는 그대로 실린다. 검증자가 MCP 로 화면을 봐야 할 때만 기본 에이전트로 띄운다.
+  프로젝트 CLAUDE.md 는 그대로 실린다. 검증자가 MCP 로 화면을 봐야 하면(검증 지시에 Playwright 안내가 붙으면) 그 MCP 만 가진 화면 확인 검증자로 띄운다 — 경량 모드의 묶음 검증도 같다. 조건: 지시가 붙는 연결된 MCP 가 모두 그 정의가 가진 것(`playwright`, `plugin:playwright:playwright`)일 때. 다른 MCP 의 지시도 붙거나, Figma 화면이면서 화면 확인도 필요한 기능은 두 MCP 를 다 가진 정의가 없어 기본 에이전트로 띄운다.
 - **대상 저장소에서 연 세션으로 작업한다.** 다른 저장소에서 연 세션이면 그 저장소의 CLAUDE.md·메모리가 모든 서브에이전트에 실린다. 플러그인이 대상 프로젝트에만 켜져 있으면 그 세션에는 전용 에이전트가 없고(루프가 기본 에이전트로 바꾼다), Workflow 도구가 프로젝트 안의 워크플로우 사본을 거부한다(그때는 루프 없이 스킬 2B 로).
 - **하네스를 고치는 저장소를 현장에서 그대로 쓰지 않는다.** 프로젝트의 `.harness/bin/harness` 는 그것을 마지막으로 쓴 하네스를 실행한다 — 플러그인이 켜진 세션이면 플러그인 캐시(버전 폴더), init · 설치 스크립트로 썼으면 그 폴더다. git 훅은 init 한 폴더의 것이다. 하네스를 고치는 클론을 가리키면 돌고 있는 루프 · 훅이 수정 중인 코드로 돈다. 현장은 설치 스크립트가 받는 `~/.agent-harness` 와 플러그인을 쓰고, 하네스 개발은 별도 클론 · 워크트리에서 한다.
 - **이 프로젝트에서 쓰지 않는 플러그인·MCP 는 끈다.** 전역으로 켠 것은 `/plugin` 에서 프로젝트 범위로 옮긴다. `claude mcp list` 로 확인한다.
@@ -406,7 +407,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 316개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 317개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인
