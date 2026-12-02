@@ -1,7 +1,14 @@
 name: test
+# main 에 올릴 때 · PR · 손으로 돌릴 때만. test/* 브랜치마다 돌면 한 번 올릴 때 실행이 여러 개 생기고(브랜치 스택),
+#   Windows 가 실행마다 2시간을 넘겨 실패 메일이 몰렸다. 같은 곳에 다시 올리면 앞 실행은 취소한다.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
