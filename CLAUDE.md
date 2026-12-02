@@ -16,6 +16,7 @@ node tests/workflow-sim-ledger.mjs     # 커밋 없는 운용
 node tests/workflow-sim-recovery.mjs   # 복구(전용 에이전트 없음 · 잃은 응답 · 헛도는 반복)
 node tests/fuzz-ledger.mjs             # 원장 퍼즈 (--seeds N --steps N --jobs N, 시드로 재현)
 claude plugin validate .               # 플러그인 매니페스트 · 훅 · 에이전트 검사
+claude plugin test .                   # mod(hooks/harness-band.tsx) 시험 — tests/mods/*.test.tsx
 bash tests/golden/no-workspaces.sh bin/harness tests/golden/no-workspaces   # 골든 다시 만들기 (아래 참고)
 ```
 

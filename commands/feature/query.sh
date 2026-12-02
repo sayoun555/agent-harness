@@ -51,8 +51,31 @@ cmd_next() {
 
 # 상태별 개수와 진행 중인 기능(기록 전 — 변경이 트리에 있을 수 있다). 범위 없는 진행 중 기능은
 # 커밋 없는 운용에서 기록할 때 트리의 기록 전 변경을 모두 가져간다 — 미리 보이게 한다(현장 보고 K).
+# 한 줄 — 입력창 위 band(hooks/harness-band.tsx)가 턴마다 그린다. 사람이 손댈 것(판단 · 막힘 · 승인 · 사람 작업)이 있으면 attention.
+#   선택 기능은 켜진 것만 적는다(꺼진 목록까지 매 턴 그리면 길다 — 전체는 harness options).
+status_line_json() {
+  local enabled
+  enabled="$(options_state_json | jq -c '[.[] | select(.enabled) | .title]')"
+  jq -c --argjson on "$enabled" '
+    def n(s): [.features[] | select(.status == s)] | length;
+    ([(.humanTasks // [])[] | select(.status == "open")] | length) as $human
+    | {total: (.features | length), passing: n("passing"), decision: n("needs-decision"), blocked: n("blocked"),
+       approval: n("awaiting-approval"), human: $human}
+    | .attention = (.decision + .blocked + .approval + .human > 0)
+    | .line = ("🧭 하네스 통과 \(.passing)/\(.total)"
+        + ([(if .decision > 0 then "판단 필요 \(.decision)" else empty end),
+            (if .blocked > 0 then "막힘 \(.blocked)" else empty end),
+            (if .approval > 0 then "승인 대기 \(.approval)" else empty end),
+            (if .human > 0 then "사람 작업 \(.human)" else empty end)] | map(" · " + .) | join(""))
+        + (if ($on | length) > 0 then " · 켜짐: " + ($on | join(" · ")) else " · 선택 기능 꺼짐" end))' "$(features_file)"
+}
+
 cmd_status() {
   local counts in_flight unscoped
+  if has_flag --line "$@"; then
+    if has_flag --json "$@"; then status_line_json; else status_line_json | jq -r .line; fi
+    return
+  fi
   counts="$(jq -c '.features | group_by(.status) | map({(.[0].status): length}) | add // {}' "$(features_file)")"
   in_flight="$(jq -c --arg root "$PROJECT_ROOT/" "$JQ_IN_FLIGHT$JQ_SCOPE"'
     [.features[] | select(in_flight) | {id, status, scope: (scope_paths($root) | if length == 0 then null else . end)}]' "$(features_file)")"

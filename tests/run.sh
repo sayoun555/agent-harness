@@ -4441,6 +4441,20 @@ test_options_state_reaches_session_preflight_and_init() {
   assert_contains "$(h init --no-git-hooks 2>&1)" "선택 기능 — 기본은 꺼져 있다: 샌드박스 루프 · 경량 모드"
 }
 
+# 입력창 위 band(hooks/harness-band.tsx)가 그리는 한 줄 — 통과/전체, 사람이 손댈 것, 켜진 선택 기능
+test_feature_status_line_for_band() {
+  add_feature a "첫째" 'true'
+  add_feature b "둘째" 'false'
+  assert_eq "$(h feature status --line)" "🧭 하네스 통과 0/2 · 선택 기능 꺼짐"
+  assert_eq "$(h feature status --line --json | jq -c '{attention, total, passing}')" '{"attention":false,"total":2,"passing":0}'
+  h feature ask b --question "캐시는 어디에?" >/dev/null
+  h options on light >/dev/null
+  local line
+  line="$(h feature status --line --json)"
+  assert_eq "$(jq -r .line <<<"$line")" "🧭 하네스 통과 0/2 · 판단 필요 1 · 켜짐: 경량 모드"
+  assert_eq "$(jq -r .attention <<<"$line")" "true" "(사람이 손댈 것이 있으면 band 가 노란색)"
+}
+
 # ── 샌드박스 루프 (loop.headless.sandbox) ────────────────────────────
 # fake_platform <uname -s 출력> [with-tools] → PATH 앞에 둘 폴더. with-tools 면 bwrap · socat 도 둔다(리눅스 샌드박스 도구)
 fake_platform() {

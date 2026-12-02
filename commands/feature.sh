@@ -3,6 +3,7 @@
 # harness feature — 기능 원장. 루프의 상태와 종료 조건이 여기 있다.
 #
 #   조회     list [--json] · next [--json] [--limit N] · status [--json]   (--json 에 --fields a,b 면 그 필드만)
+#            status --line [--json]                                 한 줄 요약(통과/전체 · 사람이 볼 것 · 켜진 선택 기능) — 입력창 위 band 가 쓴다
 #            show ID [--fields a,b]                                 기능 하나 (JSON 한 줄)
 #            brief ID [--mode M] [--json]                           harness prompt implement 와 같다 (읽기만)
 #   준비     add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--depends-on a,b] [--workspaces a,b]
