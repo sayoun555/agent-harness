@@ -116,6 +116,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    ```
    출력에 "MCP … 없음" 이나 "인증 필요" 가 있으면 한 줄로 알리고 루프는 그대로 진행한다.
    MCP 는 **절대 스스로 설치하지 않는다.** 사용자가 설치하겠다고 하면 그때 출력에 적힌 설치 명령을 실행한다.
+   출력의 "선택 기능 — 켜짐 … / 꺼짐 …" 줄은 사용자에게 그대로 보여 준다. 이번 루프가 어떤 방식(경량 · 병렬 · 샌드박스)으로 도는지 알고 시작하게 한다.
 2. 워크플로우 경로를 얻어 Workflow 도구로 실행한다.
    ```bash
    .harness/bin/harness path workflow
@@ -264,3 +265,19 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 ```bash
 .harness/bin/harness feature audit
 ```
+
+## 8. 선택 기능 ("뭘 켤 수 있어?", "샌드박스 켜져 있어?", "경량 모드로 해 줘")
+
+하네스는 환경을 타거나 검증을 줄이는 기능을 기본으로 꺼 둔다(샌드박스 루프 · 경량 모드 · 병렬 구현 · 루프 사용량 몫 · 디자인 참고 자료 · 실행 렌즈). 세션 시작 문맥의 "선택 기능" 줄이 지금 상태다.
+
+```bash
+.harness/bin/harness options
+```
+
+- 사용자가 무엇이 켜져 있는지 · 무엇을 할 수 있는지 물으면 이 출력을 쉬운 말로 옮긴다. 기능마다 무엇 · 언제 켜나 · 왜 기본은 꺼져 있나를 한두 문장으로, 설정 이름 대신 하는 일로 말한다.
+- 켜고 끄는 것은 **사용자가 그렇게 말할 때만** 한다. 루프 안의 구현자 · 검증자는 바꾸지 않는다.
+  ```bash
+  .harness/bin/harness options on 이름 [값]
+  .harness/bin/harness options off 이름
+  ```
+  출력에 ⚠️(이 기계에서 돌지 않음 · 다른 기능 때문에 쓰이지 않음)가 있으면 그대로 알린다. "커밋한다" 줄이 있으면 사용자에게 알리고, 커밋은 사용자가 원할 때 한다.

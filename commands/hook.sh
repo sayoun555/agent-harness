@@ -19,6 +19,8 @@ source "$HARNESS_HOME/lib/shim.sh"
 source "$HARNESS_HOME/lib/governing.sh"
 source "$HARNESS_HOME/lib/drift.sh"
 source "$HARNESS_HOME/lib/remote.sh"
+source "$HARNESS_HOME/lib/sandbox.sh"
+source "$HARNESS_HOME/lib/options.sh"
 
 EVENT="${1:-}"
 HOOK_INPUT="$(cat 2>/dev/null || true)"
@@ -50,7 +52,8 @@ on_session() {
   local context
   ensure_shim || true   # 새로 clone 한 저장소에도 스킬이 쓸 shim 을 둔다 (토큰 0, 셸에서 처리)
   ensure_workflow_copy  # 스킬이 Workflow 도구에 넘길 사본 (작업 디렉터리 안이어야 한다)
-  context="$(printf '🧭 하네스\n%s\n%s\n' "$(features_summary)" "$(progress_block)")"
+  # 선택 기능 한 줄 — 무엇이 켜져 있는지 에이전트가 알아야 "샌드박스 켜져 있어?" 에 맞게 답하고 안내한다
+  context="$(printf '🧭 하네스\n%s\n%s\n%s\n' "$(features_summary)" "$(options_summary_line 2>/dev/null || true)" "$(progress_block)")"
   context="$context
 기능 원장은 직접 편집하지 않는다. 추가는 .harness/bin/harness feature add, 통과 판정은 harness 가 한다."
   jq -cn --arg ctx "$context" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}}'

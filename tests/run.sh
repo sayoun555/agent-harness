@@ -4385,6 +4385,62 @@ test_design_references_reach_design_implement_and_review() {
   rm -rf "$lib"
 }
 
+# ── 선택 기능 안내 (harness options) ─────────────────────────────────
+# 기본으로 꺼 둔 기능은 있는 줄도 모르게 된다 — 무엇 · 왜 꺼짐 · 켜는 법을 하네스가 알려 준다
+test_options_lists_off_features_with_reasons() {
+  local out
+  out="$(h options)"
+  assert_contains "$out" "[꺼짐] 샌드박스 루프 (sandbox)"
+  assert_contains "$out" "왜 기본은 꺼짐: Windows · WSL1"
+  assert_contains "$out" "켜기: harness options on light"
+  assert_contains "$out" "켜기: harness options on usage-budget 30" "(값이 필요한 기능은 예를 보여 준다)"
+  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,parallel,usage-budget,design-references,runtime"
+  assert_eq "$(h options --json | jq '[.[] | select(.enabled)] | length')" "0" "(기본은 모두 꺼짐)"
+}
+
+test_options_on_off_writes_project_config() {
+  local before
+  before="$(jq -S . .harness/project.json)"
+  h options on sandbox >/dev/null
+  h options on light >/dev/null
+  h options on parallel 3 >/dev/null
+  h options on usage-budget 30 >/dev/null
+  h options on design-references "~/a.md, docs/b.md" >/dev/null
+  assert_eq "$(jq -c '{s: .loop.headless.sandbox.enabled, m: .loop.mode, p: .loop.parallel, u: .loop.usageBudgetPercent, r: .design.references}' .harness/project.json)" \
+    '{"s":true,"m":"light","p":3,"u":30,"r":["~/a.md","docs/b.md"]}'
+  assert_contains "$(h options)" "[켜짐] 병렬 구현 (parallel) — 지금: 3"
+  assert_contains "$(h options)" "경량 모드가 켜져 있어 순차로 돈다" "(경량 모드가 켜져 있으면 병렬은 쓰이지 않는다고 알린다)"
+  assert_exit 2 h options on parallel 1
+  assert_exit 2 h options on usage-budget
+  assert_contains "$(h options on usage-budget 2>&1)" "예: harness options on usage-budget 30"
+  assert_exit 2 h options on light extra
+  assert_exit 2 h options on nope
+  local id
+  for id in sandbox light parallel usage-budget design-references; do h options off "$id" >/dev/null; done
+  assert_eq "$(jq -S . .harness/project.json)" "$before" "(끄면 지운다 — 빈 껍데기를 남기지 않는다)"
+  printf '%s\n' "$$" > .harness/loop.lock
+  assert_exit 2 h options on light "(loop run 이 도는 중에는 바꾸지 않는다)"
+  rm -f .harness/loop.lock
+}
+
+test_options_warn_when_enabled_feature_cannot_run() {
+  local bin
+  bin="$(fake_platform Linux)"
+  assert_contains "$(PATH="$bin:$PATH" h options on sandbox)" "⚠️ 켰지만 지금은 쓰이지 않는다: 샌드박스에 필요한 패키지가 없다: bubblewrap socat"
+  assert_contains "$(PATH="$bin:$PATH" h options)" "⚠️ 이 기계 · 설정: 샌드박스에 필요한 패키지가 없다"
+  assert_contains "$(h options)" "찍을 화면 명령(runtime.screens)이 없다" "(이 프리셋에는 실행 렌즈가 찍을 화면이 없다)"
+  rm -rf "$bin"
+}
+
+test_options_state_reaches_session_preflight_and_init() {
+  h options on light >/dev/null
+  assert_contains "$(CLAUDE_PROJECT_DIR="$PWD" h hook session < /dev/null | jq -r .hookSpecificOutput.additionalContext)" \
+    "선택 기능 — 켜짐: 경량 모드 / 꺼짐: 샌드박스 루프 · 병렬 구현"
+  assert_contains "$(h feature preflight --json | jq -r '.notes[0]')" "선택 기능 — 켜짐: 경량 모드" "(루프는 어떤 방식으로 도는지 첫 줄에 알린다)"
+  rm -rf .harness .claude .gitignore
+  assert_contains "$(h init --no-git-hooks 2>&1)" "선택 기능 — 기본은 꺼져 있다: 샌드박스 루프 · 경량 모드"
+}
+
 # ── 샌드박스 루프 (loop.headless.sandbox) ────────────────────────────
 # fake_platform <uname -s 출력> [with-tools] → PATH 앞에 둘 폴더. with-tools 면 bwrap · socat 도 둔다(리눅스 샌드박스 도구)
 fake_platform() {

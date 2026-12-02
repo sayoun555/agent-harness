@@ -26,6 +26,8 @@ source "$HARNESS_HOME/lib/common.sh"
 source "$HARNESS_HOME/lib/shim.sh"
 source "$HARNESS_HOME/lib/mcp.sh"
 source "$HARNESS_HOME/lib/agents.sh"
+source "$HARNESS_HOME/lib/sandbox.sh"
+source "$HARNESS_HOME/lib/options.sh"
 source "$HARNESS_HOME/lib/permissions.sh"
 source "$HARNESS_HOME/lib/detect.sh"
 require_commands git jq
@@ -297,6 +299,9 @@ print_next_steps() {
     print_commit_step
     echo "  4) Claude Code 를 이 프로젝트에서 열고 말로 시킨다: \"PLAN.md 보고 기능 목록 만들어 줘\", \"루프 돌려 줘\""
     [[ "$NO_COMMIT" -eq 1 ]] && echo "  ※ 커밋 없이 운용한다: 기록은 원장과 기준선에만 남는다"
+    echo
+    echo "선택 기능 — 기본은 꺼져 있다: $(jq -r '[.options[].title] | join(" · ")' "$OPTIONS_CATALOG")"
+    echo "  무엇인지 · 왜 꺼져 있는지 · 켜는 법:  .harness/bin/harness options"
     echo
     echo "비용 줄이기 (서브에이전트는 시작할 때 세션의 CLAUDE.md·메모리·플러그인·MCP 목록을 모두 싣는다)"
     echo "  - 하네스 작업은 이 저장소에서 연 Claude Code 세션으로 한다"

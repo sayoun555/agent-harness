@@ -355,6 +355,8 @@ check_usage_ready() {
 cmd_preflight() {
   PREFLIGHT_PROBLEMS=()
   PREFLIGHT_NOTES=()
+  # 이번 루프가 어떤 선택 기능으로 도는지 첫 줄에 — 켜져 있는 줄 · 꺼져 있는 줄 모르고 돌리지 않게(harness options)
+  PREFLIGHT_NOTES+=("$(options_summary_line)")
   check_usage_ready
   check_effort_config
   check_models_config
