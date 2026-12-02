@@ -232,10 +232,13 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 |---|---|
 | 쓰기 | 작업 폴더와 샌드박스의 임시 폴더만. 빌드 도구의 캐시(`~/.gradle` · `~/.npm` · `~/.cache/uv` …)는 프리셋이 `allowWrite` 로 연다 |
 | 통신 | `api.anthropic.com`(하네스가 바퀴마다 요금제 사용량을 읽는다 — 늘 연다) + 프리셋의 의존성 저장소(Maven · Gradle · npm · PyPI …) + 프로젝트가 더한 `allowedDomains` |
-| 읽기 막기 | `~/.ssh` · `~/.aws` · `~/.gnupg` · `~/.config/gcloud` · `~/.azure` · `~/.kube` · `~/.docker` · `~/.netrc`(`denyRead`) |
+| 읽기 막기 | `~/.ssh` · `~/.aws` · `~/.gnupg` · `~/.config/gcloud` · `~/.azure` · `~/.kube` · `~/.docker/config.json`(레지스트리 자격 증명 — 폴더째 막으면 Docker 소켓 `~/.docker/run` 에 닿지 못했다) · `~/.netrc`(`denyRead`) |
+| 빌드 · 테스트 도구 | 로컬 포트(`allowLocalBinding`, macOS — Gradle 은 시작할 때 로컬 소켓을 열어 이것 없이는 빌드가 서지 않는다 · e2e 개발 서버도 같다): spring · android · nextjs 프리셋이 켠다. `JAVA_HOME`(`envFromCommands` — macOS 의 `java` 는 샌드박스 안에서 JDK 를 찾지 못한다): spring · android 프리셋이 `/usr/libexec/java_home` 으로 넘긴다. 유닉스 소켓(`allowUnixSockets`, macOS · Linux 는 `allowAllUnixSockets`) · 샌드박스 밖 명령(`excludedCommands`)은 프로젝트가 적는다 — 아래 |
 | 빠져나가기 | 막힌 명령을 샌드박스 밖에서 다시 실행하는 길을 닫는다(`allowUnsandboxedCommands: false`). 샌드박스를 켜지 못하면 돌지 않는다(`failIfUnavailable`). 사전 점검도 이 기계에서 켤 수 없으면(Windows · 패키지 없는 Linux) 모델을 부르기 전에 멈춘다 |
 
-워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(프리셋 것도 함께 적는다). 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기)와 고친 까닭은 [트러블슈팅](docs/troubleshooting.md)에 있다.
+**Docker 를 쓰는 테스트(Testcontainers 등).** 프리셋은 Docker 소켓을 열지 않는다. Docker 데몬은 샌드박스 밖에서 돌아, 소켓에 붙으면 컨테이너로 샌드박스가 막은 폴더에도 닿는다 — 격리가 사실상 풀린다. 그래도 루프에서 돌려야 하면 프로젝트가 스스로 적는다: `"allowUnixSockets": ["/var/run/docker.sock", "~/.docker/run/docker.sock"]`(macOS Docker Desktop). 또는 Docker 를 부르는 명령만 샌드박스 밖으로 뺀다: `"excludedCommands": ["docker compose *"]` — 그 명령은 격리되지 않는다. 사전 점검이 더 연 것과 샌드박스 밖 명령을 보여 준다.
+
+워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(프리셋 것도 함께 적는다). 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기 · Java · Gradle · Docker · 로컬 포트)와 고친 까닭은 [트러블슈팅](docs/troubleshooting.md)에 있다.
 
 **경량 모드.** `harness options on light`(= `loop.mode: "light"`)로 켠다(비우면 표준). 구현자가 강한 모델 · 높은 추론 노력(예: Opus xhigh)이라 기능마다 에이전트를 여럿 띄울 필요가 적을 때 쓴다.
 
@@ -407,7 +410,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 ## 테스트
 
 ```bash
-bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 317개, 모델 호출 없음
+bash tests/run.sh                     # 결정론 부품(LLM 없이 같은 입력에 같은 결과) 테스트 318개, 모델 호출 없음
 node tests/workflow-sim.mjs           # 루프 그래프: LLM 만 가짜, 하네스 명령은 실제 실행. 워크스페이스별 MCP 지시 포함
 node tests/workflow-sim-parallel.mjs  # 병렬 분기: 실제 git 워크트리, 충돌 포함
 node tests/workflow-sim-ledger.mjs    # 커밋 없는 운용: 커밋 0개 저장소, 같은 트리 병렬, 커밋·ref 0개 확인

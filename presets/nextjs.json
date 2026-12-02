@@ -194,13 +194,14 @@
   "loop": {
     "headless": {
       "sandbox": {
-        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다)",
+        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다) e2e 테스트의 개발 서버가 포트를 연다(allowLocalBinding).",
         "allowedDomains": [
           "registry.npmjs.org"
         ],
         "allowWrite": [
           "~/.npm"
-        ]
+        ],
+        "allowLocalBinding": true
       }
     }
   }

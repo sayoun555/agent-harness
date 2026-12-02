@@ -4590,6 +4590,37 @@ test_loop_run_passes_sandbox_settings() {
   assert_eq "$(jq -c '.sandbox.network.allowedDomains' <<<"$settings")" '["api.anthropic.com","example.org"]'
   assert_eq "$(jq -c '.sandbox.filesystem.allowWrite' <<<"$settings")" '["~/.cache/tool"]'
   assert_contains "$(jq -r '.sandbox.filesystem.denyRead | join(" ")' <<<"$settings")" "~/.ssh"
+  assert_contains "$(jq -r '.sandbox.filesystem.denyRead | join(" ")' <<<"$settings")" "~/.docker/config.json" "(~/.docker 는 자격 증명만 — 폴더째 막으면 Docker 소켓에 닿지 못했다, 현장 보고 W1)"
+  assert_eq "$(jq -c '.sandbox.network | has("allowLocalBinding")' <<<"$settings")" "false" "(generic 은 로컬 포트를 열지 않는다)"
+}
+
+# 빌드 · 테스트 도구가 샌드박스 안에서 돌게 더 여는 것(현장 보고 W1): 로컬 포트 · 소켓 · 샌드박스 밖 명령 · 시작 때 계산한 환경 변수
+test_sandbox_passes_toolchain_allowances() {
+  add_feature a "첫째" 'true'
+  jq '.loop.headless.sandbox = {enabled: true, allowLocalBinding: true, allowUnixSockets: ["/var/run/docker.sock"],
+        excludedCommands: ["docker compose *"], envFromCommands: {HARNESS_PROBE_HOME: "printf /fake/jdk", HARNESS_PROBE_EMPTY: "true"}}' \
+    .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
+  local platform bin settings out
+  platform="$(fake_platform Darwin)"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  env PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
+  settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
+  assert_eq "$(jq -c '.sandbox.network | {allowLocalBinding, allowUnixSockets}' <<<"$settings")" '{"allowLocalBinding":true,"allowUnixSockets":["/var/run/docker.sock"]}'
+  assert_eq "$(jq -c '.sandbox.excludedCommands' <<<"$settings")" '["docker compose *"]'
+  assert_eq "$(jq -c '.env' <<<"$settings")" '{"HARNESS_PROBE_HOME":"/fake/jdk"}' "(빈 출력은 넘기지 않는다)"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  env HARNESS_PROBE_HOME=/mine PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
+  settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
+  assert_eq "$(jq -c '.env // {}' <<<"$settings")" '{}' "(이미 값이 있으면 그대로 둔다 — claude 가 물려받는다)"
+  out="$(PATH="$platform:$PATH" h feature preflight --json | jq -r '.notes | join("\n")')"
+  assert_contains "$out" "더 연 것: 로컬 포트 · 소켓 /var/run/docker.sock"
+  assert_contains "$out" "넘기는 환경 변수: HARNESS_PROBE_HOME"
+  assert_contains "$out" "샌드박스 밖에서 도는 명령(loop.headless.sandbox.excludedCommands — 격리되지 않는다): docker compose *"
+  out="$(PATH="$(fake_platform Linux with-tools):$PATH" h feature preflight --json | jq -r '.notes | join("\n")')"
+  assert_contains "$out" "allowLocalBinding 은 Linux · WSL2 에서 효과가 없다"
+  assert_contains "$out" "allowUnixSockets 는 Linux · WSL2 에서 쓰이지 않는다"
+  assert_eq "$(jq -c '.loop.headless.sandbox | {allowLocalBinding, envFromCommands}' "$ROOT/presets/spring.json")" \
+    '{"allowLocalBinding":true,"envFromCommands":{"JAVA_HOME":"/usr/libexec/java_home"}}' "(Gradle 은 로컬 소켓 · macOS java 는 JAVA_HOME 이 있어야 샌드박스 안에서 돈다)"
 }
 
 # 워크스페이스가 있으면 스택마다의 캐시 · 저장소를 합친다 — 한 루프가 서버 · 웹 빌드를 다 돌린다
