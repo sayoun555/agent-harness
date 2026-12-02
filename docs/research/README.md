@@ -8,6 +8,7 @@ agent-harness 가 왜 이렇게 생겼는지의 근거.
 | [industry.md](industry.md) | 하네스·루프·그래프 엔지니어링 업계 자료, 구글, GitHub 생태계 |
 | [pilot-evidence.md](pilot-evidence.md) | 이전 프로젝트 하네스의 16개 파일럿 실험과 한계 |
 | [base-assessment.md](base-assessment.md) | 이전 하네스가 좋은 베이스였는지, 무엇을 물려받았는지, 어떻게 확정할지 |
+| [explorer-accuracy.md](explorer-accuracy.md) | 찾기 전용 에이전트(Haiku)가 긴 코드에서 정확한가 — 질문 12개 · 함정 3개 · 지어냄 대조, 시작 고정 비용 |
 | [autonomous-coding.md](autonomous-coding.md) | Anthropic 참고 구현(claude-quickstarts/autonomous-coding)과 나란히 — 같은 뼈대, 하네스가 더한 것과 이유, 가져온 것 · 가져오지 않은 것 |
 
 ## 설계 결정과 근거
