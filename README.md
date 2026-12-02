@@ -53,7 +53,7 @@
 ## 설치
 
 필요한 것: `bash`, `git`, `jq`, Claude Code. macOS 기본 bash 3.2 에서도 돈다.
-Windows 는 Git for Windows 의 Git Bash 에서 돈다. CI 가 macOS · Ubuntu · Windows 세 곳에서 같은 테스트를 돌리게 되어 있지만, 0.3.0 이후 변경은 CI 가 돌지 못해 Windows 에서 확인하지 않았다(아래 알려진 한계). WSL 안에서는 리눅스와 같다.
+Windows 는 Git for Windows 의 Git Bash 에서 돈다. CI 는 손으로 고른 OS 에서 돈다(`gh workflow run test -f os=windows-latest`). 0.3.16 에서 세 OS 로 돌렸을 때 Ubuntu · macOS 는 통과, Windows 는 시험 3개가 실패했다(아래 알려진 한계). WSL 안에서는 리눅스와 같다.
 
 쓰려는 프로젝트 폴더에서 한 줄. 다시 실행하면 업데이트다.
 
@@ -428,7 +428,7 @@ node tests/fuzz-ledger.mjs            # 원장 퍼즈: 명령을 무작위 순�
 | 부분 | 어디까지 |
 |---|---|
 | 병렬 모드, 커밋으로 운용하는 루프의 규모 있는 실행 | 시뮬레이션 |
-| Windows(Git Bash) | 0.3.0 까지 CI 의 테스트 · 시뮬레이션 · 퍼즈. 그 뒤 변경은 GitHub Actions 결제 문제로 CI 가 돌지 못해 Windows 에서 확인하지 않았다. 실제 Claude Code 설치 · 훅 · 루프는 아직. 명령 하나가 macOS 보다 열 배쯤 느리다(같은 테스트가 5분 대 50분) |
+| Windows(Git Bash) | 0.3.16 을 CI 로 돌렸을 때(2026-12-02) 시험 309개 통과 · 3개 실패. 둘은 시험 환경 문제였다 — 줄인 PATH 에서 git 이 빠짐, Git Bash 가 jq 에 넘기는 /tmp 경로를 C:/ 로 바꿈 — 고쳤지만 Windows 에서 다시 돌려 보지는 않았다(Actions 분을 다 썼다). 남은 하나는 골든 `nextjs-check-all` 이 Windows 에서 경고 줄을 내지 않는 것으로, 원인을 아직 모른다. 실제 Claude Code 설치 · 훅 · 루프는 아직. 명령 하나가 macOS 보다 열 배쯤 느리다(같은 테스트가 5분 대 50분) |
 | GitHub 트리거 · CI 게이트 템플릿 · Codex 어댑터 | 문법 검사 · 단위 테스트 |
 | Figma 렌즈 | 가짜 엔진으로 인자와 판정만 |
 | Supabase · Terraform 애드온 | 패턴과 병합의 단위 테스트 |

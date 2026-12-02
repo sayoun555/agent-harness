@@ -49,7 +49,9 @@ path_without_extras() {
   local dir
   dir="$(mktemp -d)"
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P jq)" > "$dir/jq"
-  chmod +x "$dir/jq"
+  # Windows Git Bash 의 git 은 /usr/bin 이 아니라 /mingw64/bin 에 있다 — 빼면 "필요한 명령이 없다: git" 으로 멈췄다(Windows CI)
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P git)" > "$dir/git"
+  chmod +x "$dir/jq" "$dir/git"
   printf '/usr/bin:/bin:%s\n' "$dir"
 }
 
@@ -4465,7 +4467,8 @@ test_design_references_reach_design_implement_and_review() {
   echo "# 팔레트" > "$lib/palettes.md"
   jq --arg p "$lib/palettes.md" '.design.references = [$p, "~/no-such-harness-ref.md"]' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
   assert_contains "$(h design criteria)" "# 디자인 참고 자료 (design.references)"
-  assert_contains "$(h design criteria)" "- $lib/palettes.md"
+  # 원장에 적힌 그대로와 비교한다 — Windows Git Bash 는 jq.exe 에 넘기는 /tmp/… 인자를 C:/… 로 바꿔 적는다(Windows CI)
+  assert_contains "$(h design criteria)" "- $(jq -r '.design.references[0]' .harness/project.json)"
   assert_contains "$(h prompt implement ui)" "[디자인 참고 — 화면을 만들거나 바꿀 때] Figma 링크가 있으면 Figma 가 먼저다"
   assert_contains "$(h prompt implement ui)" "- $HOME/no-such-harness-ref.md" "(~ 는 홈 폴더로 편다)"
   assert_contains "$(h review --context ui)" "## 디자인 참고"

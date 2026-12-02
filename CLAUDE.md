@@ -20,7 +20,7 @@ claude plugin test .                   # mod(hooks/harness-band.tsx) 시험 — 
 bash tests/golden/no-workspaces.sh bin/harness tests/golden/no-workspaces   # 골든 다시 만들기 (아래 참고)
 ```
 
-빌드 단계는 없다. 런타임은 bash · git · jq(필수), node(워크플로우 · 시뮬레이션), claude CLI(선택)다. CI(`.github/workflows/test.yml`)는 Ubuntu · macOS · Windows(Git Bash)에서 위 테스트를 모두 돈다.
+빌드 단계는 없다. 런타임은 bash · git · jq(필수), node(워크플로우 · 시뮬레이션), claude CLI(선택)다. CI(`.github/workflows/test.yml`)는 손으로만 돈다(`gh workflow run test -f os=ubuntu-latest`, `all` 이면 Ubuntu · macOS · Windows(Git Bash)). 비공개 저장소라 Actions 분을 쓰고 Windows 는 2배 · macOS 는 10배로 세서, 올릴 때마다 돌리면 한 달 몫이 하루에 끝난다. 푸시 전 검사는 위 명령을 로컬에서 돌린다.
 
 ## 구조 — 여러 파일을 읽어야 보이는 것
 
