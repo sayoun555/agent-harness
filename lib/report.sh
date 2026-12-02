@@ -58,7 +58,7 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
         ($f | group_by(.status) | map("| \(.[0].status) | \(length) |") | .[]),
         "",
         (if any($t[]; .event == "loop-end") then
-          "루프 종료: " + ([$t[] | select(.event == "loop-end")] | .[-3:] | map("\(.ts) \(.result)" + (if .mode == "light" then " (경량)" else "" end) + (if .effort then " (추론 노력: 구현 \(.effort.implementer // "세션 값") · 검증 \(.effort.reviewer // "세션 값"))" else "" end)) | join(" · "))
+          "루프 종료: " + ([$t[] | select(.event == "loop-end")] | .[-3:] | map("\(.ts) \(.result)" + (if .result == "stopped" and (.reason // "") != "" then " — \(.reason | cell)" else "" end) + (if .mode == "light" then " (경량)" else "" end) + (if .effort then " (추론 노력: 구현 \(.effort.implementer // "세션 값") · 검증 \(.effort.reviewer // "세션 값"))" else "" end)) | join(" · "))
          else empty end),
         ([$f[] | select(.status == "passing" and .unreviewed == true) | .id] | if length == 0 then empty
          else "검토 전으로 기록된 기능(경량 모드 — 다음 루프 끝에 묶음 검증): " + join(", ") end),
@@ -175,6 +175,7 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
             ($t[] | select(.event == "agents-fallback") | "- \(.ts) 전용 에이전트를 띄우지 못해 기본 에이전트로 돌았다(도구 제한이 빠진다): \(.reason | cell) → 플러그인 업데이트 · 재설치 `claude plugin update agent-harness@agent-harness`"),
             ($t[] | select(.event == "audit" and .result == "tests-failed") | "- \(.ts) 루프 끝 전체 테스트 실패(\(.step)) — 어느 기능이 깨뜨렸는지는 모른다. 고친 뒤, 자주 깨지면 build.testCommandWhen 을 verify 로 둔다: \(.detail // "" | cell)"),
             ($t[] | select(.event == "preflight" and .result == "released-stale") | "- \(.ts) 끊긴 실행이 남긴 진행 중 표시를 풀었다: \(.features)"),
+            ($t[] | select(.event == "review-side-effects") | "- \(.ts) \(.feature) 검증 중 바뀐 파일을 게이트 때로 되돌렸다(검증하며 띄운 서버 · 도구의 부작용): \(.files | cell) — 바뀐 내용은 \(.backup)"),
             ($t[] | select(.event == "loop-park") | "- \(.ts) 루프가 끝날 때 트리에 남은 시도를 보관했다" + (if .parked != "" then ": \(.parked) — 다음 구현이 되살려 이어서 한다" else "" end) + (if .kept != "" then " · 보관하지 못함: \(.kept)" else "" end)),
             ($t[] | select(.event == "loop-run" and .exitCode != 0) | "- \(.ts) 헤드리스 루프가 종료 코드 \(.exitCode) 로 끝남 (\(.log))") ]
           | if length == 0 then "없음." else .[] end ),

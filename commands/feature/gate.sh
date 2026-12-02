@@ -246,6 +246,7 @@ cmd_review() {
   fi
   require_status "$id" "$STATUS_VERIFIED"
   require_sole_owner "$id"
+  undo_review_side_effects "$id"
   problem="$(changed_since "$id" verifiedChange "게이트")"
   if [[ -n "$problem" ]]; then reopen_feature "$id" review "$json_mode" "$problem"; return; fi
   verdict="$(verdict_from_args "$@")"
@@ -261,6 +262,53 @@ cmd_review() {
 }
 
 cmd_reject() { local id="${1:-}"; shift || true; cmd_review "$id" --reject "$@"; }
+
+# 검증 중에 생긴 부작용을 게이트 때로 되돌린다. 검증자는 코드를 고치지 않는다(편집 도구가 없다). 그래도 검증하며 띄운 서버 ·
+#   도구가 추적 파일을 바꾼다 — next dev 를 다른 distDir 로 띄우면 tsconfig.json 의 include 에 그 폴더 줄을 더한다. 그대로 두면
+#   그 파일을 검증한 통과 기능이 drift 로 다시 열리고 포맷 검사가 회귀로 잡혔다(현장 보고 V2).
+#   검증자가 지시문을 받아 간 때(prompt review — 검증자가 일을 시작한 때)의 트리와 판정을 제출하는 지금을 비교한다. 그 사이는 검증자가
+#   돈 시간이다. 게이트 때와 비교하지 않는다 — 게이트와 판정 사이에 다른 기능이 기록될 수 있고, 그 기록을 부작용으로 보면 안 된다
+#   (원장 퍼즈가 잡았다: 게이트 뒤 다른 기능이 기록한 파일을 치웠다).
+#   그 사이 이 기능의 범위 밖에서 바뀐 파일을 그때로 되돌리고 새로 생긴 파일은 치운다. 기준(기준선 · HEAD)과 같은 내용은 받아들인
+#   변경이라 건드리지 않는다. 범위 안의 변경은 원래대로 "게이트 후 변경됨" 으로 다시 연다(사람이 섞은 작업을 지우지 않는다).
+#   범위가 없는 기능은 트리 전체가 범위라 하지 않는다. 다른 기능이 진행 중이면(같은 트리 병렬) 누구 변경인지 가를 수 없어 하지 않는다.
+#   잃지 않게: 되돌리기 전 내용은 .harness/runs/removed/review-<id>-<시각>/ 에 옮겨 둔다(harness rm 과 같은 곳). 무시 목록의 파일은 비교하지 않는다.
+undo_review_side_effects() {  # undo_review_side_effects <id>
+  local id="$1" start tree now scope base path paths=() backup moved=() current_blob base_blob
+  start="$(review_start_file "$id")"
+  [[ -f "$start" ]] || return 0
+  tree="$(cat "$start")"; rm -f "$start"
+  [[ -n "$tree" ]] && git cat-file -e "$tree^{tree}" 2>/dev/null || return 0
+  [[ -z "$(unrecorded_others "$id")" ]] || return 0
+  scope="$(feature_scope "$id")"
+  [[ -n "$scope" ]] || return 0
+  now="$(current_tree 2>/dev/null)" || return 0
+  [[ -n "$now" && "$now" != "$tree" ]] || return 0
+  base="$(base_tree)"
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    grep -qxF -- "$path" <<<"$scope" && continue
+    current_blob="$(git rev-parse -q --verify "$now:$path" 2>/dev/null || true)"
+    base_blob="$(git rev-parse -q --verify "$base:$path" 2>/dev/null || true)"
+    [[ -n "$base" && "$current_blob" == "$base_blob" ]] && continue   # 기준과 같다 — 받아들인 변경
+    paths+=("$path")
+  done < <(git -c core.quotePath=false diff --name-only --no-renames "$tree" "$now" -- . "$HARNESS_PATHSPEC")
+  [[ ${#paths[@]} -gt 0 ]] || return 0
+  backup="$PROJECT_HARNESS_DIR/runs/removed/review-$id-$(date -u +%Y%m%dT%H%M%SZ)"
+  for path in "${paths[@]}"; do
+    if [[ -e "$path" || -L "$path" ]]; then
+      mkdir -p "$backup/$(dirname "$path")" && mv -- "$path" "$backup/$path" || continue
+    fi
+    if git cat-file -e "$tree:$path" 2>/dev/null; then
+      git restore --source="$tree" --worktree -- "$path" 2>/dev/null || { mv -- "$backup/$path" "$path" 2>/dev/null; continue; }
+    fi
+    moved+=("$path")
+  done
+  [[ ${#moved[@]} -gt 0 ]] || return 0
+  trace_add review-side-effects "$(jq -cn --arg id "$id" --arg f "$(IFS=,; echo "${moved[*]}")" --arg b "${backup#"$PROJECT_ROOT"/}" \
+    '{feature: $id, result: "restored", files: $f, backup: $b}')"
+  info "↩️ review $id: 검증 중 바뀐 파일 ${#moved[@]}개를 게이트 때로 되돌렸다(검증하며 띄운 도구의 부작용): $(IFS=,; echo "${moved[*]}" | cut -c1-300) — 바뀐 내용은 ${backup#"$PROJECT_ROOT"/}"
+}
 
 # ── 검증 후 변경 ────────────────────────────────────────────────────
 cmd_drift() {

@@ -323,8 +323,10 @@ async function runStopRequested() {
   const project = makeProject(LEDGER)
   addFeature(project, 'a', '에이', 'true')
   mustRun(project, 'mkdir -p .harness/runs && echo after-current > .harness/runs/stop')
+  const commands = []
   async function agent(prompt, opts = {}) {
     if (!schemaKeys(opts).includes('exitCode')) throw new Error(`멈춤 요청이 있으면 구현하지 않는다: ${opts.label}`)
+    commands.push(prompt)
     return runCommandNode(project, prompt)
   }
   try {
@@ -335,7 +337,11 @@ async function runStopRequested() {
     assert.deepEqual(result.pending, ['a'])
     assert.ok(logs.some((m) => m.includes('사람이 멈춤을 요청했다')), logs.join(' | '))
     assert.throws(() => readFileSync(join(project, '.harness/runs/stop')), '요청은 한 번 읽고 지운다')
-    console.log('✓ 실행 8: 멈춤 요청이 있으면 다음 기능을 시작하지 않는다')
+    // 멈춤이면 끝 점검(audit)을 건너뛴다 — 몇 분 도는 동안 멈춤이 무시된 것으로 보였다(현장 보고 V1)
+    assert.equal(result.auditSkipped, true)
+    assert.ok(!commands.some((c) => c.includes('feature audit --json')), '끝 점검을 돌리지 않는다')
+    assert.match(readFileSync(join(project, '.harness/runs/report.md'), 'utf8'), /끝 점검\(audit\)은 건너뛰었다/)
+    console.log('✓ 실행 8: 멈춤 요청이 있으면 다음 기능을 시작하지 않고 끝 점검도 건너뛴다')
   } finally {
     rmSync(project, { recursive: true, force: true })
   }

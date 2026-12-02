@@ -148,6 +148,8 @@ readonly JQ_SCOPE='def scope_paths($root): (.scope // []) | map(if startswith($r
 
 # feature_scope <id> → 기능이 맡은 경로 (같은 트리 병렬일 때만 있다). 없으면 빈 출력 = 전체
 #   워크스페이스 프로젝트의 touched_workspaces 가 쓴다 — 여기 없으면 prompt implement 가 범위를 못 읽고 트리 전체를 범위로 봤다
+review_start_file() { printf '%s/runs/review-start/%s\n' "$PROJECT_HARNESS_DIR" "$1"; }   # 검증자가 일을 시작한 때의 트리 (lib/prompts.sh)
+
 feature_scope() { jq -r --arg id "$1" --arg root "$PROJECT_ROOT/" "$JQ_SCOPE"' .features[] | select(.id == $id) | scope_paths($root)[]' "$(features_file)"; }
 
 project_relative_path() {  # project_relative_path <경로> → 프로젝트 기준 상대 경로 (프로젝트 밖이면 1)

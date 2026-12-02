@@ -1683,6 +1683,18 @@ test_loop_stop_request_is_read_once_by_tick() {
   assert_eq "$(h loop tick --json | jq -r .stopRequested)" "false"
 }
 
+# 멈춤 요청을 받은 것이 보여야 한다 — 파일은 읽는 순간 지워져, 끝 점검이 도는 동안 무시된 것으로 보였다(현장 보고 V1)
+test_loop_status_shows_that_the_stop_was_accepted() {
+  printf '%s\n.harness/runs/x.log\n\n' "$$" > .harness/loop.lock
+  h loop stop >/dev/null 2>&1
+  assert_contains "$(h loop status)" "멈춤 요청: after-current — 루프가 다음 바퀴에 읽는다"
+  h loop tick --json >/dev/null
+  assert_eq "$(jq -r 'select(.event == "loop-stop") | .result' .harness/trace.jsonl)" "accepted"
+  assert_contains "$(h loop status)" "멈춤: 요청을 받았다("
+  assert_contains "$(h loop status)" "다음 기능은 시작하지 않는다"
+  rm -f .harness/loop.lock
+}
+
 # sleeping_claude → 모델 호출이면 끝날 때까지 잠자는 가짜 claude (loop stop --now 가 끝낸다)
 sleeping_claude() {
   local dir
@@ -2045,6 +2057,9 @@ test_committed_outside_harness_is_not_parked_back() {
   assert_not_contains "$(cat .harness/parked/x.patch)" "DECISIONS"
   echo '더 새 결정' > docs/DECISIONS.md && git commit -qam "또 커밋"
   assert_contains "$(h feature preflight 2>&1)" "이미 받아들인 내용을 기준선에 맞췄다(하네스 밖 커밋 · 통과한 기능이 검증한 내용): docs/DECISIONS.md"
+  git rm -q docs/DECISIONS.md && git commit -qm "문서를 지운 커밋"
+  assert_contains "$(h feature preflight 2>&1)" "기준선에 맞췄다(하네스 밖 커밋 · 통과한 기능이 검증한 내용): docs/DECISIONS.md" \
+    "(커밋으로 지운 파일은 받아들인 삭제다 — 한 번도 커밋되지 않은 파일의 삭제만 진행 중인 기능의 것으로 본다, 현장 보고 V3)"
 }
 
 # 승인 대기의 변경은 보관본에 있다 — 그 경로가 범위다. 다른 기능이 진행 중이어도 승인할 수 있다(현장 보고 N:
@@ -2582,6 +2597,79 @@ test_drift_ignores_changes_verified_by_a_later_feature() {
   echo 'export const mul = (a, b) => a * b;' >> src/math.js
   pass_feature mul
   assert_contains "$(h feature drift)" "검증 후 바뀐 기능 없음" "(mul 이 같은 파일을 고쳤지만 그 변경은 검증됐다)"
+}
+
+# 다른 기능이 정당하게 지운 파일 — 그 파일을 검증했던 통과 기능은 다시 열리지 않는다(현장 보고 V)
+test_drift_absorbs_file_deleted_by_a_later_feature() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  add_feature y "와이" 'true'
+  h feature preflight >/dev/null 2>&1
+  echo 'export const a = 1;' > src/a.js
+  echo 'export const x = 1;' > src/x.js
+  h feature start x >/dev/null; h feature claim x --files src/a.js,src/x.js >/dev/null
+  pass_feature x
+  assert_eq "$(jq -r '.features[0].verifiedFiles | keys | join(",")' .harness/features.json)" "src/a.js,src/x.js"
+  h feature start y >/dev/null
+  rm src/a.js
+  echo 'export const y = 1;' > src/y.js
+  h feature claim y --files src/a.js,src/y.js
+  pass_feature y
+  assert_eq "$(status_of y)" "passing"
+  assert_contains "$(h feature drift)" "검증 후 바뀐 기능 없음" "(y 가 지운 파일은 검증된 변경이다)"
+}
+
+# 검증하며 띄운 도구가 바꾼 추적 파일 · 만든 파일은 판정을 제출할 때 게이트 때로 되돌린다(현장 보고 V2 — next dev 가 tsconfig.json 을 고쳤다)
+test_review_undoes_side_effects_of_tools_the_reviewer_ran() {
+  use_ledger_mode
+  add_feature x "엑스" 'true'
+  add_feature y "와이" 'true'
+  echo '{"include":["src"]}' > tsconfig.json && git add -A && git commit -qm "tsconfig"
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null; echo 'export const x = 1;' > src/x.js; h feature claim x --files src/x.js >/dev/null
+  h feature verify x >/dev/null 2>&1
+  h prompt review x --mode loop >/dev/null   # 검증자가 일을 시작한다 — 그때의 트리를 남긴다
+  assert_eq "$(grep -cE '^[0-9a-f]{40}$' .harness/runs/review-start/x)" "1"
+  echo '{"include":["src",".next-check/types/**/*.ts"]}' > tsconfig.json   # 검증자가 띄운 dev 서버의 부작용
+  mkdir -p .next-check && echo built > .next-check/out.txt
+  local out
+  out="$(h feature review x --approve 2>&1)"
+  assert_contains "$out" "검증 중 바뀐 파일 2개를 게이트 때로 되돌렸다"
+  assert_eq "$(cat tsconfig.json)" '{"include":["src"]}'
+  assert_eq "$(test -e .next-check/out.txt && echo left || echo moved)" "moved"
+  assert_eq "$(status_of x)" "reviewed"
+  local backup
+  backup="$(jq -r 'select(.event == "review-side-effects") | .backup' .harness/trace.jsonl | tail -1)"
+  assert_eq "$(cat "$backup/tsconfig.json")" '{"include":["src",".next-check/types/**/*.ts"]}' "(바뀐 내용은 잃지 않는다)"
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "x 검증 중 바뀐 파일을 게이트 때로 되돌렸다"
+  # 다른 기능이 같은 트리에서 진행 중이면 누구 변경인지 가를 수 없다 — 되돌리지 않는다
+  h feature record x >/dev/null 2>&1
+  h feature start y >/dev/null; echo 'export const y = 1;' > src/y.js; h feature claim y --files src/y.js >/dev/null
+  h feature verify y >/dev/null 2>&1
+  add_feature z "제트" 'true'
+  h feature start z >/dev/null; echo 'export const z = 1;' > src/z.js; h feature claim z --files src/z.js >/dev/null
+  h prompt review y --mode loop >/dev/null
+  echo '{"include":["src","z"]}' > tsconfig.json
+  h feature review y --approve >/dev/null 2>&1
+  assert_eq "$(status_of y)" "reviewed"
+  assert_eq "$(cat tsconfig.json)" '{"include":["src","z"]}' "(진행 중인 다른 기능이 있으면 그대로 둔다)"
+}
+
+# 게이트와 판정 사이에 다른 기능이 기록될 수 있다 — 그 기록은 부작용이 아니다(원장 퍼즈 시드 18 이 잡았다)
+test_review_keeps_files_recorded_by_others_after_its_gate() {
+  use_ledger_mode
+  add_feature d "디" 'true'
+  add_feature a "에이" 'true'
+  h feature preflight >/dev/null 2>&1
+  h feature start d >/dev/null; echo d > src/d.js; h feature claim d --files src/d.js >/dev/null
+  h feature verify d >/dev/null 2>&1
+  h feature start a >/dev/null; echo a > src/a.js; h feature claim a --files src/a.js >/dev/null
+  pass_feature a
+  h prompt review d --mode loop >/dev/null
+  h feature review d --approve >/dev/null 2>&1
+  assert_eq "$(cat src/a.js 2>/dev/null)" "a" "(a 가 기록한 파일은 그대로)"
+  assert_eq "$(status_of d)" "reviewed"
 }
 
 test_drift_reopens_in_commit_mode_audit() {

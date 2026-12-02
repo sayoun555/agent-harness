@@ -524,7 +524,12 @@ if (LIGHT) {
 
 currentPhase = 'Audit'
 phase('Audit')
-const audit = await runHarness('feature audit --json', 'audit')
+// 사람이 멈춤을 요청했으면 끝 점검(audit — 통과한 기능의 acceptance 를 전부 다시 돌린다)을 건너뛴다. 현장에서 audit 이 몇 분을
+//   도는 동안 trace 에 drift · audit 사건이 이어져, 사람은 멈춤 요청이 무시됐다고 보고 즉시 멈춤으로 끊었다(현장 보고 V1).
+//   멈춤은 "손을 돌려 달라" 는 뜻이다. 회귀는 다음 루프의 끝 점검이 잡고, 검증 뒤 바뀐 파일은 다음 사전 점검이 다시 연다.
+const auditSkipped = stopReason === 'stopped'
+if (auditSkipped) log('멈춤 요청 — 끝 점검(audit)을 건너뛴다. 따로 돌리려면 harness feature audit')
+const audit = auditSkipped ? null : await runHarness('feature audit --json', 'audit')
 const ledger = await runHarness(`feature list --json --fields ${SUMMARY_FIELDS}`, '원장')
 const features = Array.isArray(ledger) ? ledger : []
 // 고를 기능이 없어 끝났어도 앞 기능(막힘 · 승인 대기 등)을 기다리는 기능이 남았으면 완료가 아니다
@@ -545,7 +550,8 @@ const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${s
   : stopReason === 'usage-limit' ? (budgetStop ? `${usage.summary} — ${budgetWhy(budgetStop)}`
     : projectedStop
     ? `${usage.summary} — 기능 하나가 최대 ${largestStep}%p 를 써서 다음 기능이 계정 한도(100%)를 넘을 수 있다`
-    : `${usage.summary} (기준 ${usage.stopPercent}%)`) : ''
+    : `${usage.summary} (기준 ${usage.stopPercent}%)`)
+  : auditSkipped ? '사람이 멈췄다(loop stop) — 끝 점검(audit)은 건너뛰었다. 따로 돌리려면 harness feature audit' : ''
 const stopNote = (stopWhy ? ` --reason ${shellQuote(stopWhy)}` : '') + (agentsFallback ? ` --agents-fallback ${shellQuote(agentsFallback)}` : '')
   + (preflight.effort ? ` --effort ${shellQuote(JSON.stringify(EFFORT))}` : '')
   + (LIGHT ? ' --mode light' : '')
@@ -573,6 +579,7 @@ return {
   pending: byStatus('pending').map((f) => f.id),
   waiting,                                            // 사람: 앞 기능(waitingFor)을 승인 · reset 하거나 사람 작업을 끝내면(harness human done) 이어서 한다
   auditRegressions: audit && Array.isArray(audit.regressed) ? audit.regressed : [],
+  auditSkipped,                                       // 멈춤 요청으로 끝 점검을 건너뛰었다 — 사람: 필요하면 harness feature audit
   auditTestsFailed: audit && Array.isArray(audit.testsFailed) ? audit.testsFailed : [],   // 사람: 전체 테스트가 깨졌다 — 어느 기능인지는 모른다
   mcpSuggestions,                                     // 사람: 설치할지 결정 (하네스는 설치하지 않는다)
   report: report && report.path ? report.path : null, // 사람: 기능별 문제와 해결 · 시간 · 할 일

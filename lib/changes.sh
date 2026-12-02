@@ -114,12 +114,21 @@ baseline_save() {
 #   않으므로 HEAD 와 같은 내용은 사람 · 다른 세션이 이미 받아들인 것이다. 기준선을 그 경로에서 지금 내용으로 맞추지 않으면
 #   park 가 커밋된 내용을 옛 기준선으로 되돌리고, 범위 없는 기능의 변경 · 기록에 끼어든다(현장 보고 N).
 #   담는 것은 lib/drift.sh 의 absorb_accepted_into_baseline (통과 기능이 검증한 내용과 함께).
+#   HEAD 에도 작업 트리에도 없는 경로는 "깨끗하다" 로 보이지만, 그 경로를 지운 커밋이 있을 때만 하네스 밖 커밋이다.
+#   한 번도 커밋된 적 없는 파일(커밋 없는 운용에서 통과한 기능이 만든 파일)이 트리에 없는 것은 진행 중인 기능이 지운 것이다.
+#   그것을 기준선에 담으면 그 기능의 삭제가 기록에서 빠지고(기준선과 같아져 변경이 아니게 된다), 그 파일을 검증한 통과 기능의
+#   해시가 맞춰지지 않아 drift 로 다시 열렸다(현장 보고 V3).
 committed_outside_baseline() {  # → 그런 경로 한 줄씩
   auto_commit_enabled && return 0
   has_head_commit && has_baseline || return 0
   local path
   while IFS= read -r path; do
-    [[ -n "$path" && -z "$(git status --porcelain --untracked-files=all -- "$path" 2>/dev/null)" ]] && printf '%s\n' "$path"
+    [[ -n "$path" && -z "$(git status --porcelain --untracked-files=all -- "$path" 2>/dev/null)" ]] || continue
+    if [[ ! -e "$path" && ! -L "$path" ]] && ! git cat-file -e "HEAD:$path" 2>/dev/null \
+       && [[ -z "$(git rev-list -n 1 HEAD -- "$path" 2>/dev/null)" ]]; then
+      continue
+    fi
+    printf '%s\n' "$path"
   done < <(git diff --name-only --no-renames "$(baseline_tree)" HEAD -- . "$HARNESS_PATHSPEC")
   return 0
 }

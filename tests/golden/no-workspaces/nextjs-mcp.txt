@@ -1,4 +1,4 @@
 --- stdout
-[{"name":"playwright","purpose":"브라우저로 바뀐 화면을 열어 실제 동작을 확인한다 (런타임 검증)","install":"claude mcp add playwright -- npx -y @playwright/mcp@latest","reviewHint":"UI·라우트·폼을 바꾼 기능이면 Playwright MCP 로 그 화면을 열어 실제로 동작하는지 확인한다. 앱이 떠 있지 않으면 먼저 백그라운드로 띄운다: npm run dev. 확인이 끝나면 띄운 프로세스를 끈다. 사람처럼 클릭·입력으로 확인한다(JavaScript 실행으로 화면을 건너뛰지 않는다). 눈으로 볼 것: 글자와 배경의 대비, 깨진 글자, 날짜·시간 표기, 넘치거나 잘린 레이아웃, 붙어 있는 버튼, hover·누름 상태, 콘솔 오류. 스크린샷과 콘솔 출력을 근거로 판정한다. UI 와 무관한 기능이면 이 확인은 건너뛴다.","state":"unknown"}]
+[{"name":"playwright","purpose":"브라우저로 바뀐 화면을 열어 실제 동작을 확인한다 (런타임 검증)","install":"claude mcp add playwright -- npx -y @playwright/mcp@latest","reviewHint":"UI·라우트·폼을 바꾼 기능이면 Playwright MCP 로 그 화면을 열어 실제로 동작하는지 확인한다. 이미 떠 있는 개발 서버가 있으면 그 주소를 쓴다. 떠 있지 않으면 먼저 백그라운드로 띄운다: npm run dev. distDir(NEXT_DIST_DIR 등)을 바꿔 띄우지 않는다 — Next 가 tsconfig.json 의 include 에 그 폴더 줄을 더한다. 확인이 끝나면 띄운 프로세스를 끈다. 사람처럼 클릭·입력으로 확인한다(JavaScript 실행으로 화면을 건너뛰지 않는다). 눈으로 볼 것: 글자와 배경의 대비, 깨진 글자, 날짜·시간 표기, 넘치거나 잘린 레이아웃, 붙어 있는 버튼, hover·누름 상태, 콘솔 오류. 스크린샷과 콘솔 출력을 근거로 판정한다. UI 와 무관한 기능이면 이 확인은 건너뛴다.","state":"unknown"}]
 --- stderr
 --- exit 0

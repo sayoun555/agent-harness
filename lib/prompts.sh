@@ -286,12 +286,23 @@ emit_batch_review_prompt() {  # emit_batch_review_prompt [--mode standalone|loop
   emit "$(json_mode_of "$@")" "$(jq -cn --argjson ids "$ids" --arg p "$prompt" '{ids: $ids, prompt: $p}')" "$prompt"
 }
 
+# 검증자가 일을 시작한 때의 작업 트리를 남긴다(.harness/runs/review-start/<id>, 원장은 쓰지 않는다) — 판정을 제출할 때
+#   그 사이 검증하며 띄운 도구가 남긴 범위 밖 부작용을 되돌린다(commands/feature/gate.sh 의 undo_review_side_effects, 현장 보고 V2).
+remember_review_start() {  # remember_review_start <id>
+  [[ "$(feature_field "$1" status)" == "$STATUS_VERIFIED" ]] || return 0
+  local tree
+  tree="$(current_tree 2>/dev/null)" || return 0
+  [[ -n "$tree" ]] || return 0
+  mkdir -p "$(dirname "$(review_start_file "$1")")" && printf '%s\n' "$tree" > "$(review_start_file "$1")"
+}
+
 emit_review_prompt() {  # emit_review_prompt <id> [--mode standalone|loop] [--json]
   local id="$1" mode prompt; shift
   mode="$(flag_value --mode "$@")"
   mode="${mode:-standalone}"
   [[ "$mode" =~ ^($REVIEW_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 standalone · loop"
   set_feature_criteria_scope "$id"
+  remember_review_start "$id"
   prompt="$(review_prompt "$id" "$mode")"
   emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg p "$prompt" '{id: $id, prompt: $p}')" "$prompt"
 }

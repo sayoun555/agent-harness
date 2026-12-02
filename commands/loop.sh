@@ -336,9 +336,20 @@ cmd_tick() {
   spent="$(flag_value --spent "$@")"
   usage="$(bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null)"
   jq -e 'type == "object"' <<<"$usage" >/dev/null 2>&1 || usage='{"result":"unavailable"}'
-  [[ -f "$STOP_FILE" ]] && { stop=true; rm -f "$STOP_FILE"; }   # 읽으면 지운다 — 다음 실행에 남지 않게
+  if [[ -f "$STOP_FILE" ]]; then   # 읽으면 지운다 — 다음 실행에 남지 않게
+    stop=true; rm -f "$STOP_FILE"
+    # 받은 것을 trace 에 남긴다 — 파일이 지워져도 loop status 가 "받았다, 마무리 중" 을 보여 준다(현장 보고 V1)
+    trace_add loop-stop '{"result":"accepted"}'
+  fi
   [[ "$spent" =~ ^[0-9]+$ ]] && trace_usage_tick "$usage" "$spent"
   jq -c --argjson s "$stop" '. + {stopRequested: $s}' <<<"$usage"
+}
+
+# 이번 실행이 멈춤 요청을 받은 시각 — 마지막 loop-run(앞 실행의 끝) 뒤의 loop-stop accepted (없으면 빈 출력)
+stop_accepted_at() {
+  [[ -f "$(trace_file)" ]] || return 0
+  jq -rs '(map(select(.event == "loop-run")) | last | .ts // "") as $prev
+          | map(select(.event == "loop-stop" and .result == "accepted" and .ts > $prev)) | last | .ts // empty' "$(trace_file)"
 }
 
 cmd_status() {
@@ -358,7 +369,8 @@ cmd_status() {
   if [[ "$running" == true ]]; then echo "▶ 돌고 있다 — pid $(lock_line 1)${claude:+ · claude $claude} · 기록 $log"
   else echo "⏹ 돌고 있지 않다${log:+ — 마지막 기록 $log}"; fi
   [[ "$running" == true && -n "$(lock_line 4)" ]] && echo "대기: $(lock_line 4)"
-  [[ -f "$STOP_FILE" ]] && echo "멈춤 요청: $(cat "$STOP_FILE")"
+  [[ -f "$STOP_FILE" ]] && echo "멈춤 요청: $(cat "$STOP_FILE") — 루프가 다음 바퀴에 읽는다(지금 기능은 마친다)"
+  [[ "$running" == true && -n "$(stop_accepted_at)" ]] && echo "멈춤: 요청을 받았다($(stop_accepted_at)) — 다음 기능은 시작하지 않는다. 보고서를 쓰고 끝난다"
   echo "최근:"; jq -r '.[] | "  \(.ts) \(.event) \(.feature // "") \(.result // "")"' <<<"$events"
   [[ "$in_flight" == "[]" ]] || { echo "진행 중:"; jq -r '.[] | "  \(.id) \(.status) " + (if .scope == null then "범위 없음" else "범위 \(.scope | length)개" end)' <<<"$in_flight"; }
   return 0
