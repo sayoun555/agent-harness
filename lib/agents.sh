@@ -82,7 +82,7 @@ figma_mcp_connected() {
 #
 # 화면 확인 전용 검증자(browserReviewer): 검증 지시에 붙는 연결된 MCP(reviewHint 가 있는 것)가 모두 그 정의가 가진 MCP 일 때만 준다.
 #   없으면 루프는 화면 확인 검증을 기본 에이전트로 띄운다 — 기본 에이전트는 켜진 MCP 를 모두 물려받아 시작 문맥이 크다
-#   (잰 값: 도구 지정 없음 24,204 토큰 · Bash + Figma + Playwright 13,020 · Bash 만 4,513, README "전용 에이전트").
+#   (잰 값: 도구 지정 없음 24,204 토큰 · Bash + Figma + Playwright 13,020 · Bash 만 4,513, docs/guide/agents-and-mcp.md "운용 가이드").
 plugin_agents_json() {  # plugin_agents_json [mcp 상태 JSON] → {runner, implementer, reviewer[, figma…][, browserReviewer]} 또는 {}
   plugin_enabled_for_project || { echo '{}'; return 0; }
   [[ "$(plugin_install_state)" == missing ]] && { echo '{}'; return 0; }

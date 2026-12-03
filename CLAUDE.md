@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-프로젝트에 끼워 쓰는 범용 에이전트 하네스다. 코어는 이 저장소에만 있고, 각 프로젝트는 `.harness/project.json` 설정과 원장만 가진다. 쓰는 법과 부품 표는 `README.md`, 루프 그래프 · 상태 · 소유권은 `docs/ARCHITECTURE.md`, 결정의 근거는 `docs/research/`, 현장에서 나온 문제와 반영은 `docs/field-reports/`, 만들다 부딪힌 문제는 `docs/troubleshooting/`, 기능 설계는 `docs/design/` 에 있다.
+프로젝트에 끼워 쓰는 범용 에이전트 하네스다. 코어는 이 저장소에만 있고, 각 프로젝트는 `.harness/project.json` 설정과 원장만 가진다. 기능 목록은 `README.md`, 기능마다 동작 · 설정 · 이유는 `docs/guide/`, 루프 그래프 · 상태 · 소유권은 `docs/ARCHITECTURE.md`, 결정의 근거는 `docs/research/`, 현장에서 나온 문제와 반영은 `docs/field-reports/`, 만들다 부딪힌 문제는 `docs/troubleshooting/`, 기능 설계는 `docs/design/` 에 있다.
 
 ## 명령
 
