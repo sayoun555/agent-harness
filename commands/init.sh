@@ -133,8 +133,9 @@ detect_unreal_build() {
 detect_addons() {
   local found=()
   if [[ -f "$PROJECT_ROOT/supabase/config.toml" ]] || package_json_depends_on @supabase/supabase-js; then found+=(supabase); fi
-  find "$PROJECT_ROOT" -maxdepth 3 -name '*.tf' -not -path '*/.terraform/*' -not -path '*/node_modules/*' -print 2>/dev/null \
-    | grep -q . && found+=(terraform)
+  # .tf 가 많은 저장소에서 find | grep -q 는 find 가 SIGPIPE 를 받아 "없다" 가 된다 — 출력을 받은 뒤 본다(트러블슈팅 T11)
+  [[ -n "$(find "$PROJECT_ROOT" -maxdepth 3 -name '*.tf' -not -path '*/.terraform/*' -not -path '*/node_modules/*' -print 2>/dev/null)" ]] \
+    && found+=(terraform)
   [[ ${#found[@]} -gt 0 ]] && (IFS=,; printf '%s\n' "${found[*]}")
   return 0
 }

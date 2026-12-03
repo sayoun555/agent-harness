@@ -6,6 +6,10 @@
 
 `check` 는 인자가 없으면 기준(HEAD 또는 기준선) 대비 바뀐 파일을, `--staged` 면 스테이징된 파일을, `--all` 이면 untracked 를 포함한 전체를 본다.
 
+`check` 가 도는 곳은 넷이다: 편집 훅(Edit · Write 직후), 게이트(`feature verify` 의 크기 다음 · 컴파일 전), git 훅, CI.
+- 게이트는 그 기능의 범위가 있으면 그 파일만, 없으면 기준 대비 바뀐 파일을 본다. 차단 항목에서만 실패한다.
+- 게이트에도 넣은 까닭: 훅은 Edit · Write 에만 걸려, 구현자가 셸로 쓴 파일(`cat > … <<EOF`)은 거치지 않았다(현장 보고 Z3, [트러블슈팅 T12](../troubleshooting/T12-check-bypassed-by-shell-writes.md)).
+
 ### `check` — 차단
 
 강한 stub 마커·하드코딩 시크릿

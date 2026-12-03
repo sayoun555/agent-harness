@@ -29,5 +29,8 @@
 | [T8](T08-sandbox-build-toolchains.md) | 샌드박스 안에서 Java · Gradle · Docker · 로컬 서버가 돌지 않았다 | Spring · Android · 웹 e2e 프로젝트의 샌드박스 루프가 게이트를 하나도 통과하지 못한다 | `lib/sandbox.sh` · 프리셋 |
 | [T9](T09-gate-failure-detail-lost.md) | 게이트 실패 기록에 실패한 테스트 이름이 없었다 | 승인 · 재구현 · 사후 조사 모두 무엇이 깨졌는지 모른다 | `lib/cli.sh` · `commands/feature/gate.sh` · Gradle 프리셋 |
 | [T10](T10-jq-label-keyword.md) | 선택 기능 요약 줄이 jq 문법 오류로 비었다 | 세션 시작 · 사전 점검 첫 줄이 사라지고 샌드박스 시험까지 실패 | `lib/options.sh` |
+| [T11](T11-early-exit-pipe-sigpipe.md) | 큰 결정 표에서 design check 가 출력 없이 exit 141 | 큰 설계를 검사할 수 없고, 같은 모양 9곳은 큰 입력에서 결과가 뒤집힌다 | `lib/design.sh` · `lib/detect.sh` · `commands/init.sh` · `commands/criteria.sh` · `commands/loop.sh` |
+| [T12](T12-check-bypassed-by-shell-writes.md) | 셸로 쓴 파일이 흔적 · stub · 비밀값 검사를 거치지 않았다 | 금지 문구 · stub 이 그대로 기록된다 | `commands/feature/gate.sh` |
+| [T13](T13-macos-sandbox-chromium-and-file-watch.md) | macOS 샌드박스에서 Chromium 이 뜨지 않고 파일 감시가 EMFILE | 웹 e2e 가 acceptance 인 기능이 샌드박스 루프에서 실패한다 | `lib/sandbox.sh` · nextjs 프리셋 |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)

@@ -67,12 +67,22 @@ cmd_reset() {
 #   반려된 기능의 남은 변경이 다른 기능을 막을 때 쓴다(현장 보고 J18). git stash 와 달리 커밋 없는 운용에서도
 #   그 기능의 범위만 기준선으로 되돌린다 — 기준선에만 있는 통과 기능의 코드는 건드리지 않는다.
 #   범위가 없으면 트리 전체가 그 기능의 변경이라, 진행 중인 다른 기능이 있으면 가를 수 없어 멈춘다.
+# park 할 것이 없는 까닭 — 경량 모드에서 반려된 기능은 코드가 이미 기준선(커밋)에 기록돼 있어 "변경이 없다" 가 틀린 말이다(현장 보고 Z2).
+#   그 코드는 다음 시도가 그 위에서 반려 사유를 고친다(경량 모드의 설계). 다른 기능을 막으면 그 기능을 먼저 다시 구현하게 한다.
+not_in_flight_reason() {  # not_in_flight_reason <id>
+  if [[ "$(feature_field "$1" lastFailure)" == "리뷰 반려(기록 뒤 검증)"* ]]; then
+    echo "$1 는 경량 모드로 기록된 뒤 반려됐다 — 코드가 이미 기준선에 기록돼 있어 park 가 보관할 기록 전 변경이 없다. 다음 시도가 지금 코드 위에서 반려 사유를 고친다. 이 코드가 다른 기능의 게이트를 막으면 먼저 다시 구현하게 한다: harness feature move $1 --first"
+  else
+    echo "$1 는 진행 중이 아니다 — 기록 전 변경이 없다(이미 기록된 코드는 park 가 보관하지 않는다)"
+  fi
+}
+
 cmd_park() {
   local id="${1:-}"; shift || true
   [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature park ID [--dry-run | --resume]"
   require_features_file; require_feature "$id"
   jq -e --arg id "$id" "$JQ_IN_FLIGHT"' .features[] | select(.id == $id) | in_flight' "$(features_file)" >/dev/null \
-    || die "$EXIT_USAGE" "$id 는 진행 중이 아니다 — 이 트리에 그 기능의 변경이 없다"
+    || die "$EXIT_USAGE" "$(not_in_flight_reason "$id")"
   require_sole_owner "$id"
   if has_flag --dry-run "$@"; then park_preview "$id"; return; fi
   # --resume: 판정을 받지 못하고 끊긴 시도(루프가 오류 · 계정 한도로 끝남)다. 다음 구현을 시작할 때 되살려 이어서 한다.

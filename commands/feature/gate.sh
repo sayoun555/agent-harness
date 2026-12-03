@@ -48,7 +48,7 @@ run_build_step() {  # run_build_step <이름|-> <build 키> <단계> → 실패�
 }
 
 # 게이트는 이 기능의 워크스페이스(FEATURE_WORKSPACES = 선언 ∪ 건드린 곳)마다 돈다. 워크스페이스가 없으면 루트 하나다.
-#   크기 → 컴파일(워크스페이스마다, 그 폴더에서) → 포맷(워크스페이스마다) → 테스트 약화(전체, 워크스페이스별 패턴)
+#   크기 → check(바뀐 파일) → 컴파일(워크스페이스마다, 그 폴더에서) → 포맷(워크스페이스마다) → 테스트 약화(전체, 워크스페이스별 패턴)
 #   → acceptance(저장소 루트에서 한 번) → 실행 렌즈(runtime.enabled 인 워크스페이스마다). 처음 실패에서 멈춘다.
 run_gates() {  # run_gates <id> → 0 이면 모두 통과
   local id="$1" acceptance guard workspace
@@ -60,6 +60,11 @@ run_gates() {  # run_gates <id> → 0 이면 모두 통과
   [[ ${#SCOPE[@]} -gt 0 ]] && guard="$guard -- $(printf '%q ' "${SCOPE[@]}")"
 
   if size_blocks_gate; then fail_gate "크기 초과"; return; fi
+  # 결정론 check(stub · 비밀값 · 금지 패턴) — 훅은 Edit · Write 에만 걸려, 구현자가 셸로 쓴 파일(cat > … <<EOF)은 거치지 않고
+  #   기록됐다(현장 보고 Z3, 한 루프에 33번). 범위가 있으면 그 파일만, 없으면 기준 대비 바뀐 파일(이때는 소유자가 이 기능 하나다).
+  #   차단 항목에서만 실패하고 경고는 지나간다 — 훅 · git 훅과 같은 기준이다.
+  run_step "bash \"$HARNESS_HOME/commands/check.sh\"$([[ ${#SCOPE[@]} -gt 0 ]] && printf ' %q' "${SCOPE[@]}")" \
+    || { fail_gate "check"; return; }
   for workspace in "${FEATURE_WORKSPACES[@]}"; do run_build_step "$workspace" compileCommand "컴파일" || return; done
   for workspace in "${FEATURE_WORKSPACES[@]}"; do run_build_step "$workspace" formatCheckCommand "포맷" || return; done
   run_step "$guard" || { fail_gate "테스트 약화"; return; }

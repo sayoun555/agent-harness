@@ -59,7 +59,8 @@ sandbox_settings_json() {  # → claude --settings 에 넘길 JSON 한 줄
       network: ({allowedDomains: (list("allowedDomains") + [$api] | unique)}
         + (if flag("allowLocalBinding") then {allowLocalBinding: true} else {} end)
         + some(list("allowUnixSockets"); {allowUnixSockets: list("allowUnixSockets")})
-        + (if flag("allowAllUnixSockets") then {allowAllUnixSockets: true} else {} end)),
+        + (if flag("allowAllUnixSockets") then {allowAllUnixSockets: true} else {} end)
+        + some(list("allowMachLookup"); {allowMachLookup: list("allowMachLookup")})),
       filesystem: ({allowWrite: list("allowWrite")} + some(list("denyRead"); {denyRead: list("denyRead")}))
     } + some(list("excludedCommands"); {excludedCommands: list("excludedCommands")}))}
     + some($env; {env: $env})' <<<"$lists"
@@ -73,7 +74,7 @@ sandbox_env_json() {  # sandbox_env_json <목록 JSON> → {변수: 값}
     [[ -n "$name" && -n "$command" ]] || continue
     [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
     [[ -n "${!name:-}" ]] && continue
-    value="$(with_timeout 10 bash -c "$command" 2>/dev/null | head -n 1 || true)"
+    value="$(with_timeout 10 bash -c "$command" 2>/dev/null | awk 'NR == 1' || true)"
     [[ -n "$value" ]] && env="$(jq -c --arg n "$name" --arg v "$value" '. + {($n): $v}' <<<"$env")"
   done < <(jq -r '[.[] | (.envFromCommands // {}) | to_entries[]] | unique_by(.key) | .[] | "\(.key)\t\(.value)"' <<<"$1")
   printf '%s\n' "$env"
@@ -85,9 +86,21 @@ sandbox_platform_notes() {  # sandbox_platform_notes <설정 JSON>
     Linux)
       jq -r '.sandbox.network
         | (if .allowLocalBinding then "allowLocalBinding 은 Linux · WSL2 에서 효과가 없다 — 명령마다 localhost 가 따로다. 다른 명령이 띄운 서버에 붙어야 하면 그 명령을 excludedCommands 로 뺀다" else empty end),
-          (if (((.allowUnixSockets // []) | length) > 0) and ((.allowAllUnixSockets // false) | not) then "allowUnixSockets 는 Linux · WSL2 에서 쓰이지 않는다 — 소켓이 필요하면 allowAllUnixSockets(모든 소켓)를 켠다" else empty end)' <<<"$1" ;;
+          (if (((.allowUnixSockets // []) | length) > 0) and ((.allowAllUnixSockets // false) | not) then "allowUnixSockets 는 Linux · WSL2 에서 쓰이지 않는다 — 소켓이 필요하면 allowAllUnixSockets(모든 소켓)를 켠다" else empty end),
+          (if ((.allowMachLookup // []) | length) > 0 then "allowMachLookup 은 macOS 에서만 쓰인다 — Linux · WSL2 에는 Mach 서비스가 없다" else empty end)' <<<"$1" ;;
+    Darwin)
+      # macOS 샌드박스(Seatbelt)는 Mach 서비스 등록(mach-register)을 허용하는 설정이 없다. Chromium 은 시작할 때 자기 서비스를
+      #   등록해서(bootstrap_check_in) 뜨지 못한다 — allowMachLookup 을 모두 열어도 같다. 단일 프로세스 모드는 뜨지만 컨텍스트를
+      #   하나만 만들 수 있어 Playwright Test(시험마다 새 컨텍스트)와 맞지 않는다(현장 보고 Z8 · 트러블슈팅 T13, 실측)
+      project_has_playwright_config \
+        && echo "macOS 샌드박스 안에서는 Playwright 의 Chromium 이 뜨지 않는다(Mach 서비스 등록 거부 — Claude Code 샌드박스 설정으로 풀 수 없다). acceptance 에 Playwright e2e 가 있는 기능은 게이트에서 실패한다 — 그런 기능이 남았으면 샌드박스를 끄고 돌린다. 검증자의 화면 확인(Playwright MCP)은 샌드박스 밖이라 그대로 된다" ;;
   esac
   return 0
+}
+
+# 저장소에 Playwright 시험 설정이 있는가 (깊이 3, node_modules 제외) — 출력을 받은 뒤 본다(T11)
+project_has_playwright_config() {
+  [[ -n "$(find "$PROJECT_ROOT" -maxdepth 3 -name 'playwright.config.*' -not -path '*/node_modules/*' -print 2>/dev/null)" ]]
 }
 
 # 이 기계에서 샌드박스를 켤 수 있는가 — 안 되면 한 줄 (되면 빈 출력)

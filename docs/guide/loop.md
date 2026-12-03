@@ -96,6 +96,8 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 **Docker 를 쓰는 테스트(Testcontainers 등).** 프리셋은 Docker 소켓을 열지 않는다. Docker 데몬은 샌드박스 밖에서 돌아, 소켓에 붙으면 컨테이너로 샌드박스가 막은 폴더에도 닿는다 — 격리가 사실상 풀린다. 그래도 루프에서 돌려야 하면 프로젝트가 스스로 적는다: `"allowUnixSockets": ["/var/run/docker.sock", "~/.docker/run/docker.sock"]`(macOS Docker Desktop). 또는 Docker 를 부르는 명령만 샌드박스 밖으로 뺀다: `"excludedCommands": ["docker compose *"]` — 그 명령은 격리되지 않는다. 사전 점검이 더 연 것과 샌드박스 밖 명령을 보여 준다.
 
+**macOS 의 브라우저 e2e.** 샌드박스(Seatbelt) 안에서는 Playwright 의 Chromium 이 뜨지 않는다. Chromium 은 시작할 때 Mach 서비스를 등록하는데, Claude Code 샌드박스에는 등록을 여는 설정이 없다(`allowMachLookup` 은 조회만 연다). 단일 프로세스 모드는 컨텍스트를 하나만 만들 수 있어 Playwright Test 와 맞지 않는다. 그래서 웹 e2e 가 acceptance 인 기능이 남았으면 macOS 에서는 샌드박스를 끄고 돌린다 — 켜 두면 사전 점검이 알린다. 검증자의 화면 확인(Playwright MCP)은 MCP 라 샌드박스 밖에서 돈다. 개발 서버의 파일 감시는 nextjs 프리셋이 `allowMachLookup: ["com.apple.FSEvents"]` 로 연다([트러블슈팅 T13](../troubleshooting/T13-macos-sandbox-chromium-and-file-watch.md)).
+
 워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(프리셋 것도 함께 적는다). 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기 · Java · Gradle · Docker · 로컬 포트)와 고친 까닭은 [트러블슈팅](../troubleshooting/README.md)에 있다.
 
 **경량 모드.** `harness options on light`(= `loop.mode: "light"`)로 켠다(비우면 표준). 구현자가 강한 모델 · 높은 추론 노력(예: Opus xhigh)이라 기능마다 에이전트를 여럿 띄울 필요가 적을 때 쓴다.

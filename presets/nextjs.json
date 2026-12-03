@@ -194,14 +194,17 @@
   "loop": {
     "headless": {
       "sandbox": {
-        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다) e2e 테스트의 개발 서버가 포트를 연다(allowLocalBinding).",
+        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다) e2e 테스트의 개발 서버가 포트를 연다(allowLocalBinding). 개발 서버의 파일 감시가 macOS 파일 이벤트 서비스를 조회한다(allowMachLookup com.apple.FSEvents) — 없으면 감시가 EMFILE 로 실패한다(실측). Playwright 의 Chromium 은 macOS 샌드박스에서 뜨지 않는다(트러블슈팅 T13).",
         "allowedDomains": [
           "registry.npmjs.org"
         ],
         "allowWrite": [
           "~/.npm"
         ],
-        "allowLocalBinding": true
+        "allowLocalBinding": true,
+        "allowMachLookup": [
+          "com.apple.FSEvents"
+        ]
       }
     }
   }

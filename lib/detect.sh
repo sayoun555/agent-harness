@@ -7,8 +7,9 @@
 
 # 빌드 파일 이름만 보면 Android 와 Spring 이 둘 다 Gradle 이라 구분되지 않는다. 내용을 본다.
 project_has_file() {  # project_has_file <이름> — 깊이 4 안에 그 이름의 파일이 있나
-  find "$PROJECT_ROOT" -maxdepth 4 -name "$1" -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/build/*' \
-    -print 2>/dev/null | grep -q .
+  # 출력을 받은 뒤 본다 — find | grep -q 는 찾은 것이 많으면 find 가 SIGPIPE 를 받아 pipefail 로 "없다" 가 된다(트러블슈팅 T11)
+  [[ -n "$(find "$PROJECT_ROOT" -maxdepth 4 -name "$1" -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/build/*' \
+    -print 2>/dev/null)" ]]
 }
 
 build_files_mention() {  # build_files_mention <정규식> — 루트·모듈의 Gradle·Maven 파일
@@ -25,7 +26,7 @@ package_json_depends_on() {  # package_json_depends_on <패키지>
     && jq -e --arg p "$1" '((.dependencies // {}) + (.devDependencies // {})) | has($p)' "$PROJECT_ROOT/package.json" >/dev/null 2>&1
 }
 
-uproject_file() { find "$PROJECT_ROOT" -maxdepth 1 -name '*.uproject' -print 2>/dev/null | head -n 1; }
+uproject_file() { find "$PROJECT_ROOT" -maxdepth 1 -name '*.uproject' -print 2>/dev/null | awk 'NR == 1'; }   # head 로 끊지 않는다(T11)
 
 detect_preset() {
   if [[ -n "$(uproject_file)" ]]; then

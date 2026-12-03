@@ -92,13 +92,13 @@ cmd_add() {
   from="$(flag_value --from "$@")"
   overrides="$(flag_value --overrides "$@")"
   [[ -n "$title" && -n "$rule" ]] || die "$EXIT_USAGE" "사용: criteria add --title 제목 --rule 규칙 [--why 이유] [--when 적용 조건] [--check 확인 방법] [--file 이름.md] [--from 기준ID] [--overrides ID,ID | --distinct]"
-  [[ -z "$from" ]] || review_criterion_index | cut -f1 | grep -qxF "$from" \
+  [[ -z "$from" ]] || grep -qxF "$from" <<<"$(review_criterion_index | cut -f1)" \
     || die "$EXIT_USAGE" "--from 은 이 프로젝트의 검증 기준 ID 여야 한다: $from (harness criteria list)"
   [[ "${name:-$DEFAULT_PROJECT_CRITERIA_FILE}" =~ ^[a-z0-9-]+\.md$ ]] || die "$EXIT_USAGE" "--file 은 영문 소문자 kebab-case.md"
   local o
   while IFS= read -r o; do
     [[ -z "$o" ]] && continue
-    review_criterion_index | cut -f1 | grep -qxF "$o" || die "$EXIT_USAGE" "--overrides 는 이 프로젝트의 검증 기준 ID 여야 한다: $o (harness criteria list)"
+    grep -qxF "$o" <<<"$(review_criterion_index | cut -f1)" || die "$EXIT_USAGE" "--overrides 는 이 프로젝트의 검증 기준 ID 여야 한다: $o (harness criteria list)"
   done < <(split_commas "$overrides")
   if [[ -z "$overrides" ]] && ! has_flag --distinct "$@"; then
     similar="$(similar_criteria "$title" "$from")"
@@ -217,7 +217,7 @@ cmd_show() {
   local id missing=()
   for id in "$@"; do
     [[ "$id" =~ ^[A-Z][0-9]+$ ]] || die "$EXIT_USAGE" "기준 ID 형식이 아니다: $id (예: B4)"
-    review_criterion_index | cut -f1 | grep -qxF "$id" || missing+=("$id")
+    grep -qxF "$id" <<<"$(review_criterion_index | cut -f1)" || missing+=("$id")
   done
   [[ ${#missing[@]} -eq 0 ]] || die "$EXIT_USAGE" "이 프로젝트의 검증 기준에 없다: ${missing[*]} (harness criteria list)"
   review_criteria_files | while IFS= read -r file; do [[ -n "$file" ]] && cat "$file"; done \

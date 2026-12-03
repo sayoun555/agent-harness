@@ -99,7 +99,7 @@
       "_maxWaitMinutesAbout": "headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 턴 뒤 오래 남은 백그라운드 작업을 끊는다(Claude Code 기본 10분). 루프는 기능 하나에도 10분을 넘긴다. 0 이면 루프가 끝날 때까지 기다린다. 끝나지 못하고 끊기면 loop run 은 실패(1)로 끝나고 보고서에 남긴다.",
       "maxWaitMinutes": 0,
       "sandbox": {
-        "_about": "켜면 loop run 이 headless claude 를 Claude Code 샌드박스 안에서 띄운다(macOS Seatbelt · Linux/WSL2 bubblewrap). 셸 명령과 그 자식 프로세스 — 구현자 · 검증자 · 실행기의 Bash, 빌드, 테스트 — 가 작업 폴더 밖에 쓰지 못하고(allowWrite 는 더 열 곳), 허용 목록 밖과 통신하지 못하고(allowedDomains), 비밀 파일을 읽지 못한다(denyRead — ~/.docker 는 자격 증명이 든 config.json 만 막는다. 폴더 전체를 막으면 Docker 소켓(~/.docker/run)에 닿지 못했다). 샌드박스 밖으로 다시 실행하는 길은 닫고, 샌드박스를 켜지 못하면 돌지 않는다. 하네스가 쓰는 api.anthropic.com(요금제 사용량)은 늘 연다. 빌드 도구의 캐시 폴더 · 의존성 저장소는 프리셋이 적는다(워크스페이스가 있으면 모두 합친다). 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다. Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이다 — Claude Code 의 범위다. 사용자 설정의 확인 규칙(ask)은 샌드박스 안에서도 그대로다. 빌드 · 테스트 도구가 더 필요로 하는 것: allowLocalBinding(로컬 포트 — Gradle 과 e2e 개발 서버, macOS) · allowUnixSockets(붙어도 되는 소켓 경로, macOS — Docker 소켓은 대가가 커서 프리셋이 주지 않는다) · allowAllUnixSockets(Linux · WSL2 는 경로를 가를 수 없어 모든 소켓) · excludedCommands(샌드박스 밖에서 돌릴 명령 패턴 — 격리되지 않는다) · envFromCommands({변수: 명령} — loop run 이 시작할 때 샌드박스 밖에서 돌려 그 출력을 환경 변수로 넘긴다, 이미 값이 있으면 그대로). 자세한 이유는 lib/sandbox.sh 머리 주석.",
+        "_about": "켜면 loop run 이 headless claude 를 Claude Code 샌드박스 안에서 띄운다(macOS Seatbelt · Linux/WSL2 bubblewrap). 셸 명령과 그 자식 프로세스 — 구현자 · 검증자 · 실행기의 Bash, 빌드, 테스트 — 가 작업 폴더 밖에 쓰지 못하고(allowWrite 는 더 열 곳), 허용 목록 밖과 통신하지 못하고(allowedDomains), 비밀 파일을 읽지 못한다(denyRead — ~/.docker 는 자격 증명이 든 config.json 만 막는다. 폴더 전체를 막으면 Docker 소켓(~/.docker/run)에 닿지 못했다). 샌드박스 밖으로 다시 실행하는 길은 닫고, 샌드박스를 켜지 못하면 돌지 않는다. 하네스가 쓰는 api.anthropic.com(요금제 사용량)은 늘 연다. 빌드 도구의 캐시 폴더 · 의존성 저장소는 프리셋이 적는다(워크스페이스가 있으면 모두 합친다). 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다. Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이다 — Claude Code 의 범위다. 사용자 설정의 확인 규칙(ask)은 샌드박스 안에서도 그대로다. 빌드 · 테스트 도구가 더 필요로 하는 것: allowLocalBinding(로컬 포트 — Gradle 과 e2e 개발 서버, macOS) · allowUnixSockets(붙어도 되는 소켓 경로, macOS — Docker 소켓은 대가가 커서 프리셋이 주지 않는다) · allowAllUnixSockets(Linux · WSL2 는 경로를 가를 수 없어 모든 소켓) · excludedCommands(샌드박스 밖에서 돌릴 명령 패턴 — 격리되지 않는다) · envFromCommands({변수: 명령} — loop run 이 시작할 때 샌드박스 밖에서 돌려 그 출력을 환경 변수로 넘긴다, 이미 값이 있으면 그대로). 자세한 이유는 lib/sandbox.sh 머리 주석. allowMachLookup: macOS 에서 셸 명령이 조회할 Mach 서비스 이름(예: com.apple.FSEvents — 파일 변경 알림). 기본은 비어 있다.",
         "enabled": false,
         "allowedDomains": [],
         "allowWrite": [],
@@ -117,7 +117,8 @@
         "allowUnixSockets": [],
         "allowAllUnixSockets": false,
         "excludedCommands": [],
-        "envFromCommands": {}
+        "envFromCommands": {},
+        "allowMachLookup": []
       }
     },
     "autoCommit": true,

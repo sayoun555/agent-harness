@@ -135,6 +135,8 @@ cmd_move() {
     --arg id "$id" --arg position "$position" --arg anchor "${anchor:-}"
   trace_add move "$(jq -cn --arg id "$id" --arg p "$position" --arg a "${anchor:-}" '{feature: $id, position: $p, anchor: $a}')"
   echo "↕️ move $id: $(jq -r '[.features[].id] | join(" → ")' "$(features_file)")"
+  # 미루기로 오해하기 쉽다(현장 보고 Z7: --last 로 미룬 기능을 할 일이 없을 때 루프가 골랐다)
+  echo "   순서만 바꾼다 — 할 일이 없으면 루프가 이 기능도 고른다. 고르지 않게 하려면 사람 작업으로 막는다: harness human add <작업 id> --task 내용 --blocks $id"
 }
 
 # 결정이 바뀌어 통과한 기능의 요구가 달라졌을 때(현장 보고 K2: 서버 언어를 바꿨다). 통과 기록은 history 에 남기고

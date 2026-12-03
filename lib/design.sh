@@ -98,7 +98,7 @@ table_header() {
 
 # 표에 그 이름의 열이 있는가. 앞 네 칸(id · 설명 · acceptance · 화면)은 자리로, 선택 열은 머리줄의 이름으로 찾는다 —
 #   열이 없는 예전 문서도, 선택 열을 어느 자리에 둔 문서도 그대로 읽는다.
-has_column() { table_header "$1" "$2" | tr '\t' '\n' | grep -qxF -- "$3"; }   # has_column <doc> <절> <열 이름>
+has_column() { grep -qxF -- "$3" <<<"$(table_header "$1" "$2" | tr '\t' '\n')"; }   # has_column <doc> <절> <열 이름> (파이프 끝에서 grep -q 로 끊지 않는다 — T11)
 has_workspace_column() { has_column "$1" "기능 분해" "$WORKSPACE_COLUMN"; }
 
 # column_values <doc> <절> <열 이름> → 그 열의 값, 행마다 한 줄 (열이 없으면 빈 출력)
@@ -242,7 +242,7 @@ check_feature_depends() {  # check_feature_depends <doc> <id> <앞 기능 쉼표
   while IFS= read -r dep; do
     if [[ "$dep" == "$2" ]]; then problem "기능 $2 이 자기 자신을 앞 기능으로 적었다"
     elif grep -qxF -- "$dep" <<<"$4" || grep -qxF -- "$dep" <<<"$5"; then :
-    elif table_rows "$1" "기능 분해" | cut -f1 | grep -qxF -- "$dep"; then problem "기능 $2 의 앞 기능 '$dep' 가 표에서 아래에 있다 — 앞 기능을 위에 둔다(import 가 위에서부터 넣는다)"
+    elif grep -qxF -- "$dep" <<<"$(table_rows "$1" "기능 분해" | cut -f1)"; then problem "기능 $2 의 앞 기능 '$dep' 가 표에서 아래에 있다 — 앞 기능을 위에 둔다(import 가 위에서부터 넣는다)"
     else problem "기능 $2 의 앞 기능 '$dep' 가 기능 분해에도 원장에도 없다 (다른 문서의 기능이면 그 문서를 먼저 import 한다)"; fi
   done < <(split_commas "$3")
   return 0
@@ -380,7 +380,7 @@ baseline_checks_json() {
 has_baseline_checks() { [[ "$(baseline_checks_json | jq length)" -gt 0 ]]; }
 
 baseline_row() {  # baseline_row <doc> <ID> → 그 항목의 표 행, 칸 구분 CELL (없으면 빈 출력)
-  table_cells "$1" "$BASELINE_SECTION" | grep -m 1 "^$2$CELL" || true
+  grep -m 1 "^$2$CELL" <<<"$(table_cells "$1" "$BASELINE_SECTION")" || true
 }
 
 check_baseline_item() {  # check_baseline_item <doc> <ID> <항목> <기능 분해 id 목록>
@@ -626,7 +626,9 @@ check_shared_decisions() {  # check_shared_decisions <README> <기능 파일>
   local index="$1" doc="$2" id _decision choice _basis status _rest row shared_choice shared_status
   while IFS="$CELL" read -r id _decision choice _basis status _rest; do
     [[ -z "$id" ]] && continue
-    row="$(table_cells "$index" "설계 결정" | awk -F"$CELL" -v id="$id" 'index($1, id) == 1 && length($1) == length(id) { print; exit }')"
+    # 첫 행에서 exit 하지 않고 끝까지 읽는다 — 먼저 끝내면 앞 단계가 SIGPIPE 를 받아 pipefail 로 검사 전체가 죽는다
+    #   (결정 표 47KB 에서 exit 141, 현장 보고 Z4 · 트러블슈팅 T11)
+    row="$(table_cells "$index" "설계 결정" | awk -F"$CELL" -v id="$id" '!found && index($1, id) == 1 && length($1) == length(id) { print; found = 1 }')"
     [[ -z "$row" ]] && continue
     IFS="$CELL" read -r _ _ shared_choice _ shared_status _ <<<"$row"
     [[ "$choice" == "$shared_choice" && "$status" == "$shared_status" ]] \

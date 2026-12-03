@@ -186,7 +186,8 @@
         "excludedCommands": [],
         "envFromCommands": {
           "JAVA_HOME": "/usr/libexec/java_home"
-        }
+        },
+        "allowMachLookup": []
       }
     },
     "autoCommit": true,

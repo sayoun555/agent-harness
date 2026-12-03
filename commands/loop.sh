@@ -356,7 +356,7 @@ cmd_status() {
   local running=false log claude events in_flight
   lock_holder_alive && running=true
   log="$(lock_line 2)"; claude="$(lock_line 3)"
-  [[ "$running" == true ]] || { log="$(ls -t "$RUNS_DIR"/*.log 2>/dev/null | head -n 1)"; log="${log#"$PROJECT_ROOT"/}"; claude=""; }
+  [[ "$running" == true ]] || { log="$(ls -t "$RUNS_DIR"/*.log 2>/dev/null | awk 'NR == 1')"; log="${log#"$PROJECT_ROOT"/}"; claude=""; }
   events="$( [[ -f "$(trace_file)" ]] && tail -n 5 "$(trace_file)" | jq -sc 'map({ts, event, feature, result})' || echo '[]')"
   in_flight="$(bash "$HARNESS_HOME/commands/feature.sh" status --json 2>/dev/null | jq -c '.inFlight // []' || echo '[]')"
   if [[ "${1:-}" == "--json" ]]; then

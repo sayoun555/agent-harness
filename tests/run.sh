@@ -282,15 +282,29 @@ test_feature_commit_waits_for_approval_on_risky_file() {
 
 test_feature_commit_rolls_back_when_git_hook_blocks() {
   add_feature sub "빼기" 'true'
-  git config core.hooksPath "$ROOT/git-hooks"
-  echo '// TODO: 임시' >> src/math.js     # verify 는 통과하지만 pre-commit 이 막는다
+  # 게이트를 통과한 변경을 프로젝트의 pre-commit 이 막는 경우. stub 마커는 이제 게이트의 check 가 먼저 잡으니(T12),
+  #   게이트와 상관없이 늘 막는 훅으로 "커밋이 막혔을 때 되돌리고 보관하는가" 만 본다
+  local hooks
+  hooks="$(mktemp -d)"
+  printf '#!/bin/sh\necho "프로젝트 훅이 막았다" >&2\nexit 1\n' > "$hooks/pre-commit" && chmod +x "$hooks/pre-commit"
+  git config core.hooksPath "$hooks"
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
   verify_and_review sub
   assert_exit 1 h feature record sub
   assert_eq "$(status_of sub)" "blocked" "(커밋 실패는 사람이 볼 수 있게 막힘으로)"
   assert_eq "$(field_of sub lastFailure)" "git 커밋 실패 (훅 차단 등)"
   assert_eq "$(git log -1 --format=%s)" "add sub"
   assert_eq "$(git status --porcelain -- src)" "" "(변경은 보관되고 트리는 깨끗해야 함)"
-  assert_contains "$(git show harness/sub:src/math.js)" "// TODO: 임시"
+  assert_contains "$(git show harness/sub:src/math.js)" "export const sub"
+  git config --unset core.hooksPath; rm -rf "$hooks"
+}
+
+# stub 마커가 든 변경은 게이트가 먼저 막는다 — git 훅까지 가지 않는다(T12)
+test_gate_check_stops_stub_before_commit_hook() {
+  add_feature sub "빼기" 'true'
+  echo '// TODO: 임시' >> src/math.js
+  assert_exit 1 h feature verify sub
+  assert_eq "$(field_of sub lastFailure)" "check 실패"
 }
 
 # ── 보관: 통과 못 한 기능의 변경이 다음 커밋에 섞이지 않는다 ─────────
@@ -396,6 +410,9 @@ test_move_reorders_queue() {
   h feature move a --before c >/dev/null; assert_eq "$(ids_in_order)" "b a c"
   h feature move b --last >/dev/null;     assert_eq "$(ids_in_order)" "a c b"
   assert_exit 2 h feature move a --before a
+  # 미루기는 순서만 바꾼다 — 할 일이 없으면 루프가 그 기능도 고른다. 고르지 않게 하는 길을 그 자리에서 알린다(현장 보고 Z7)
+  assert_contains "$(h feature move a --last)" "순서만 바꾼다"
+  assert_contains "$(h feature move a --last)" "human add"
 }
 
 # ── 읽기와 시작을 나눈다 (현장 보고 H6) ────────────────────────────────
@@ -612,6 +629,29 @@ test_full_tests_run_at_audit_by_default() {
   assert_contains "$(cat .harness/runs/report.md)" "기존 테스트 깨짐"
   rm .git/BROKEN
   assert_exit 0 h feature audit
+}
+
+# 흔적 · stub · 비밀값 · 금지 import 검사(check)는 훅(PostToolUse)이 Edit · Write 에만 건다. 구현자가 Bash(cat > … <<EOF)로
+#   쓴 파일은 훅을 거치지 않고 기록됐다(현장 보고 Z3: 한 루프에 Bash 로 쓴 소스 33번). 게이트가 그 기능의 바뀐 파일에 check 를 돌린다
+test_gate_runs_check_on_files_written_any_way() {
+  jq '.rules.forbiddenImports = [{id: "no-tool-trace", files: "*", pattern: "하네스", message: "흔적 문구 금지", severity: "block"}]
+      | .loop.autoCommit = false' .harness/project.json > p && mv p .harness/project.json   # 범위(claim)는 커밋 없는 운용에서 쓴다
+  git commit -qam "흔적 규칙"
+  add_feature sub "빼기" 'grep -q "sub" src/math.js'
+  printf 'export const sub = (a, b) => a - b; // 하네스 경고를 모은다\n' >> src/math.js   # 셸로 쓴 것처럼 — 훅을 거치지 않는다
+  assert_exit 1 h feature verify sub
+  assert_eq "$(field_of sub lastFailure)" "check 실패"
+  assert_contains "$(field_of sub lastFailureDetail)" "src/math.js" "(어느 파일 · 어느 규칙인지 구현자가 받는다)"
+  sed -i.bak 's#// 하네스 경고를 모은다##' src/math.js && rm -f src/math.js.bak
+  assert_exit 0 h feature verify sub
+  # 범위가 있으면 그 파일만 본다 — 같은 트리의 다른 기능 파일은 그 기능의 게이트가 본다
+  h feature review sub --approve >/dev/null 2>&1; h feature record sub >/dev/null 2>&1
+  add_feature mul "곱하기" 'grep -q "mul" src/mul.js'
+  h feature start mul >/dev/null; echo 'export const mul = (a, b) => a * b;' > src/mul.js; h feature claim mul --files src/mul.js >/dev/null
+  add_feature other "다른 기능" 'true'
+  h feature start other >/dev/null; printf '// TODO: 나중에\n' > src/other.js; h feature claim other --files src/other.js >/dev/null
+  assert_exit 0 h feature verify mul "(다른 기능의 파일에 있는 stub 은 mul 의 게이트가 보지 않는다)"
+  assert_exit 1 h feature verify other
 }
 
 test_full_tests_can_run_in_every_verify() {
@@ -1323,6 +1363,33 @@ test_design_group_requires_detailed_feature_files() {
   assert_exit 0 h design check "$d"
   awk '/^## 연산 명세/ { print; print ""; print "| 케이스 | 입력 | 기대 |"; print "|---|---|---|"; print "| a | b | c |"; skip = 1; next } /^## / { skip = 0 } !skip' "$d/calc-mul.md" > d.tmp && mv d.tmp "$d/calc-mul.md"
   assert_contains "$(h design check "$d")" "calc-mul.md: ## 연산 명세: 연산마다 \"### 연산 이름\" 소제목과 케이스 표를 둔다"
+}
+
+# 결정 표가 크면(현장: README 결정 표 47KB) 공통 결정 대조가 표를 읽다 끊어 앞 단계가 SIGPIPE 를 받았다.
+#   pipefail 아래에서 대입문이 실패해 design check 가 아무 출력 없이 exit 141 로 끝났다(현장 보고 Z4, 트러블슈팅 T11)
+test_design_check_reads_large_decision_tables() {
+  local d=docs/design/calc
+  write_design_group "$d"
+  local reason rows='' n
+  reason="$(printf '이유를 길게 적는다. %.0s' $(seq 1 60))"
+  for n in $(seq 10 69); do rows+="| D$n | 결정 $n | 선택 $n | C1 | 결정됨 | $reason |"$'\n'; done
+  ROWS="$rows" awk '{ print } /^\| D2 \|/ { printf "%s", ENVIRON["ROWS"] }' "$d/README.md" > d.tmp && mv d.tmp "$d/README.md"   # awk -v 값에는 줄바꿈을 넣을 수 없다
+  [[ "$(wc -c < "$d/README.md")" -gt 65536 ]] || fail "시험 표가 파이프 버퍼보다 작다"
+  local out code=0
+  out="$(h design check "$d" 2>&1)" || code=$?
+  assert_eq "$code" "0" "(큰 결정 표에서도 검사가 끝까지 돈다: $out)"
+  sed -i.bak 's/^| D2 | 정수만 받는가 | 정수만 | C2 | 사람 결정: 정수만 | 소수는 다음 판 |$/| D2 | 정수만 받는가 | 소수도 | C2 | 결정됨 | - |/' "$d/calc-sub.md" && rm -f "$d/calc-sub.md.bak"
+  assert_contains "$(h design check "$d" 2>&1)" "calc-sub.md: 결정 D2 가 README 와 다르다" "(큰 표에서도 대조는 그대로 한다)"
+}
+
+# 파이프 끝에서 먼저 끝내는 소비자(head · grep -q · grep -m · awk 의 exit)는 앞 단계가 크면 SIGPIPE 를 일으켜,
+#   pipefail 아래에서 대입문 · 조건이 실패로 뒤집힌다(트러블슈팅 T11). 하네스 코드에 다시 생기지 않게 막는다.
+#   끝까지 읽게 쓴다: awk 'NR == 1' · !found 로 하나만, 있는지만 볼 때는 출력을 받은 뒤 grep … <<<"$(…)".
+test_no_early_exit_consumer_after_pipe() {
+  local hits
+  hits="$(cd "$HARNESS_DIR" && grep -rnE '\|[[:space:]]*(head\b|grep -[a-zA-Z]*[qm]|awk[^|]*\bexit\b)' \
+    lib commands bin hooks git-hooks guard adapters install.sh 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -v 'END' || true)"
+  assert_eq "$hits" "" "(파이프 끝에서 먼저 끝내는 소비자)"
 }
 
 test_design_new_features_scaffolds_missing_files() {
@@ -4542,6 +4609,12 @@ test_light_mode_records_gated_feature_and_batch_review_settles_it() {
   assert_eq "$(status_of mul),$(field_of mul attempts)" "pending,1"
   assert_contains "$(h feature brief mul)" "리뷰 반려(기록 뒤 검증): REQ"
   assert_eq "$(h feature review-batch --json | jq -c .reviews)" "[]"
+  # 반려된 기능의 코드는 기준선(커밋)에 기록돼 있다 — park 가 보관할 "기록 전 변경" 이 없다. 그렇다고 사실대로 알리고 쓸 길을 준다(현장 보고 Z2)
+  local park
+  park="$(h feature park mul --dry-run 2>&1 || true)"
+  assert_contains "$park" "경량 모드로 기록된 뒤 반려됐다"
+  assert_contains "$park" "feature move mul --first"
+  assert_not_contains "$park" "이 트리에 그 기능의 변경이 없다" "(코드는 트리에 있다 — 틀린 안내를 하지 않는다)"
 }
 
 # 커밋 없이 운용하면 기록이 범위 적기를 함께 한다(--files). 구현 지시문에 게이트 · 범위 · 테스트 규칙이 들어간다
@@ -4761,7 +4834,7 @@ test_loop_run_passes_sandbox_settings() {
 # 빌드 · 테스트 도구가 샌드박스 안에서 돌게 더 여는 것(현장 보고 W1): 로컬 포트 · 소켓 · 샌드박스 밖 명령 · 시작 때 계산한 환경 변수
 test_sandbox_passes_toolchain_allowances() {
   add_feature a "첫째" 'true'
-  jq '.loop.headless.sandbox = {enabled: true, allowLocalBinding: true, allowUnixSockets: ["/var/run/docker.sock"],
+  jq '.loop.headless.sandbox = {enabled: true, allowLocalBinding: true, allowUnixSockets: ["/var/run/docker.sock"], allowMachLookup: ["com.apple.FSEvents"],
         excludedCommands: ["docker compose *"], envFromCommands: {HARNESS_PROBE_HOME: "printf /fake/jdk", HARNESS_PROBE_EMPTY: "true"}}' \
     .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
   local platform bin settings out
@@ -4769,7 +4842,8 @@ test_sandbox_passes_toolchain_allowances() {
   bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
   env PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
   settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
-  assert_eq "$(jq -c '.sandbox.network | {allowLocalBinding, allowUnixSockets}' <<<"$settings")" '{"allowLocalBinding":true,"allowUnixSockets":["/var/run/docker.sock"]}'
+  assert_eq "$(jq -c '.sandbox.network | {allowLocalBinding, allowUnixSockets, allowMachLookup}' <<<"$settings")" \
+    '{"allowLocalBinding":true,"allowUnixSockets":["/var/run/docker.sock"],"allowMachLookup":["com.apple.FSEvents"]}'
   assert_eq "$(jq -c '.sandbox.excludedCommands' <<<"$settings")" '["docker compose *"]'
   assert_eq "$(jq -c '.env' <<<"$settings")" '{"HARNESS_PROBE_HOME":"/fake/jdk"}' "(빈 출력은 넘기지 않는다)"
   bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
@@ -4777,12 +4851,18 @@ test_sandbox_passes_toolchain_allowances() {
   settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
   assert_eq "$(jq -c '.env // {}' <<<"$settings")" '{}' "(이미 값이 있으면 그대로 둔다 — claude 가 물려받는다)"
   out="$(PATH="$platform:$PATH" h feature preflight --json | jq -r '.notes | join("\n")')"
-  assert_contains "$out" "더 연 것: 로컬 포트 · 소켓 /var/run/docker.sock"
+  assert_contains "$out" "더 연 것: 로컬 포트 · 소켓 /var/run/docker.sock · Mach 조회 com.apple.FSEvents"
+  assert_not_contains "$out" "Playwright 의 Chromium" "(Playwright 시험 설정이 없으면 알리지 않는다)"
+  mkdir -p web && echo 'export default {}' > web/playwright.config.ts
+  assert_contains "$(PATH="$platform:$PATH" h feature preflight --json | jq -r '.notes | join("\n")')" \
+    "macOS 샌드박스 안에서는 Playwright 의 Chromium 이 뜨지 않는다" "(Mach 서비스 등록 거부 — 실측, T13)"
+  rm -rf web
   assert_contains "$out" "넘기는 환경 변수: HARNESS_PROBE_HOME"
   assert_contains "$out" "샌드박스 밖에서 도는 명령(loop.headless.sandbox.excludedCommands — 격리되지 않는다): docker compose *"
   out="$(PATH="$(fake_platform Linux with-tools):$PATH" h feature preflight --json | jq -r '.notes | join("\n")')"
   assert_contains "$out" "allowLocalBinding 은 Linux · WSL2 에서 효과가 없다"
   assert_contains "$out" "allowUnixSockets 는 Linux · WSL2 에서 쓰이지 않는다"
+  assert_contains "$out" "allowMachLookup 은 macOS 에서만 쓰인다"
   assert_eq "$(jq -c '.loop.headless.sandbox | {allowLocalBinding, envFromCommands}' "$ROOT/presets/spring.json")" \
     '{"allowLocalBinding":true,"envFromCommands":{"JAVA_HOME":"/usr/libexec/java_home"}}' "(Gradle 은 로컬 소켓 · macOS java 는 JAVA_HOME 이 있어야 샌드박스 안에서 돈다)"
 }
