@@ -44,8 +44,17 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    - 기본 동작 점검: `design criteria` 끝의 "기본 동작 점검 항목" 마다 표에 판단을 남긴다. 항목은 질문이지 의무가 아니다.
      이 설계에 필요하면 `반영`(맡을 기능 id · 방법), 필요 없으면 `해당 없음`(이유), 사용자의 취향·정책이 갈리면 `사람 결정 필요`(선택지).
      예: 데이터를 동시에 고칠 수 있으면 동시 수정 경합은 반영이다. 종료 확인 대화상자처럼 앱 성격에 따라 갈리는 것은 사람 결정이다.
-   - 화면을 만드는 기능은 "화면" 칸에 그 화면의 Figma 노드 링크(node-id 포함)를 적는다. 화면 하나에 기능 하나가 기본이다. Figma 가 없으면 `-`.
-     Figma 가 없고 `design criteria` 끝에 "디자인 참고 자료" 가 있으면, 그 파일에서 제품에 맞는 팔레트(주 팔레트 + 무채색)를 골라 UX·레퍼런스 절에 이름과 고른 이유를 적는다. 고르기 어려우면 사람 결정으로 묻는다.
+   - 화면을 만드는 기능은 "화면" 칸에 그 화면의 링크를 적는다. 화면 하나에 기능 하나가 기본이다. 화면이 없으면 `-`.
+     - Figma 가 있으면 그 노드 링크(node-id 포함).
+     - Figma 가 없으면 **화면은 네가 Claude Design 으로 만든다** — 사람이 그리지 않는다. 만들 화면 목록(화면마다 결과물 하나, 하나에 30초~1분)을 보여 주고 한 번 확인받은 뒤,
+       Artifact 도구로 Design 유형 결과물을 만든다(`/design <브리프>` 와 같은 일). 브리프에는 기능 설명 · 화면 상태(정상 · 빈 · 로딩 · 오류) · 아래에서 고른 팔레트를 넣는다.
+       링크를 사람에게 보여 고르게 한다. 고칠 점은 말로 받아 네가 고친다.
+     - 고르면 그 결과물의 **화면 · 캔버스 파일**(`project/*.dc.html` · `project/canvas.json` — Design 유형의 고정 파일 `artifact-type/…` · `SKILL.md` · `index.html` 은 빼고)을
+       Artifact 로 읽어 설계 문서 옆 `screens/<기능 id>/` 에 바이트 그대로 저장하고, 화면 칸에 결과물 링크(`https://claude.ai/artifact/…`)를 적는다.
+       `design check` 는 사본이 없으면 막는다. 루프의 구현자 · 검증자는 이 사본만 읽는다 — 루프에는 원본을 여는 도구를 주지 않는다(에이전트마다 약 2만 3천 토큰, docs/design/claude-design.md).
+       디자인을 고치면 사본도 다시 저장한다.
+     - Artifact 도구가 이 세션에 없으면(SDK 세션 · `/config` 의 Artifacts 꺼짐 · 조직 정책) 그렇다고 사람에게 말하고 아래 팔레트 길로 간다.
+     `design criteria` 끝에 "디자인 참고 자료" 가 있으면, 그 파일에서 제품에 맞는 팔레트(주 팔레트 + 무채색)를 골라 UX·레퍼런스 절에 이름과 고른 이유를 적는다(Claude Design 브리프에도 넣는다). 고르기 어려우면 사람 결정으로 묻는다.
    - 워크스페이스 프로젝트면(`.harness/bin/harness config .workspaces` 가 비어 있지 않으면) 기능 분해에 "워크스페이스" 열이 있다. 기능이 바꿀 폴더의 워크스페이스 이름을 적는다. 여럿이면 쉼표로, 폴더 밖 파일(문서 등)만 바꾸면 `-`. 게이트가 그 폴더에서 빌드 · 포맷을 돌리고 그 워크스페이스의 기준이 대조표에 들어간다. 서버 API 를 바꾸고 웹이 그것을 부르면 두 곳을 다 적는다.
      acceptance 는 저장소 루트에서 돈다. 워크스페이스의 테스트는 `cd server && ./gradlew test …` 처럼 적는다.
      문서를 만들 때 `design new 이름 --workspaces server,web` 이면 그 워크스페이스의 기본 동작 점검 항목만 표에 미리 들어간다.
@@ -158,6 +167,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 검증자가 MCP 로 실제 화면을 확인해야 하면(검증 프롬프트에 MCP 지시가 있으면) 검증만 기본 에이전트로 띄운다. 전용 검증자에게는 MCP 도구가 없다.
 기능에 Figma 링크가 있으면(`feature list` 에 `[Figma]` 표시) 구현은 `agent-harness:harness-figma-implementer`, 검증은 `agent-harness:harness-figma-reviewer` 로 띄운다. Figma MCP 를 가진 정의다.
 사전 점검이 "Figma MCP 가 연결돼 있지 않다" 고 하면 Figma 기능은 기본 에이전트로 띄운다.
+Claude Design 화면이 붙은 기능(`[Claude Design]` 표시)은 전용 정의가 없다 — 보통의 구현자 · 검증자가 지시문에 적힌 사본 파일을 Read 로 읽는다.
 
 1. **구현 서브에이전트**(Agent 도구)를 띄운다. 프롬프트는 이 한 줄이다.
    > 먼저 `.harness/bin/harness feature start ID` 를 실행하고, 출력된 지시를 그대로 따른다.

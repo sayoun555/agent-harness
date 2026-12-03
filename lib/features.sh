@@ -257,3 +257,6 @@ features_summary() {
        | if $n then "\n  다음: \($n.id) — \($n.description)" else "" end)
   ' "$file"
 }
+
+# Claude Design 화면(링크 + 사본) — 원장의 claudeDesign 을 쓰는 add · edit · 지시문 · 검증 문맥이 함께 쓴다
+source "$HARNESS_HOME/lib/screens.sh"

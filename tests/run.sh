@@ -1401,7 +1401,100 @@ test_design_check_rejects_screen_that_is_not_a_link() {
   write_design docs/design/calc.md "사람 결정: 없음"
   add_screen_column docs/design/calc.md "메인 화면" "-"
   assert_exit 1 h design check docs/design/calc.md
-  assert_contains "$(h design check docs/design/calc.md)" "기능 calc-sub 의 화면은 Figma 링크"
+  assert_contains "$(h design check docs/design/calc.md)" "기능 calc-sub 의 화면은 Figma · Claude Design 링크"
+}
+
+# ── Claude Design 화면 (docs/design/claude-design.md) ────────────────
+#   설계 단계의 Claude 가 Artifact 로 만든 화면의 파일 사본을 저장소에 두고, 원장에 링크와 사본 폴더를 붙인다.
+#   루프는 사본을 Read 로만 읽는다 — Artifact 도구는 에이전트마다 약 23,500 토큰이라 루프에 주지 않는다(설계 결정 D1)
+CD_LINK="https://claude.ai/artifact/TestOnly0000000000000000"
+make_screens() {  # make_screens <폴더> → 화면 · 캔버스 파일 둘
+  mkdir -p "$1"
+  printf '<div style="color: #2349C9">할 일</div>\n' > "$1/Main.dc.html"
+  printf '{"v":3}\n' > "$1/canvas.json"
+}
+
+test_claude_design_attaches_screens_to_feature() {
+  mkdir -p design/app && echo '# 설계' > design/app/home.md
+  make_screens design/app/screens/home
+  h feature add --id home --desc 홈 --acceptance true --design design/app/home.md --claude-design "$CD_LINK" >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "home") | .claudeDesign' .harness/features.json)" \
+    "{\"link\":\"$CD_LINK\",\"screens\":\"design/app/screens/home\"}" "(설계 문서 옆 screens/<id> 가 기본)"
+  assert_contains "$(h feature list)" "[Claude Design]"
+  make_screens ui/home
+  h feature add --id home2 --desc 홈2 --acceptance true --claude-design "https://claude.ai/code/artifact/abc" --screens ./ui/home >/dev/null
+  assert_eq "$(jq -r '.features[] | select(.id == "home2") | .claudeDesign.screens' .harness/features.json)" "ui/home"
+  # 링크 모양
+  assert_contains "$(h feature add --id x1 --desc x --acceptance true --claude-design "https://www.figma.com/design/x?node-id=1-2" --screens ui/home 2>&1)" "Figma 면 --figma"
+  assert_exit 2 h feature add --id x2 --desc x --acceptance true --claude-design "claude.ai/artifact/abc" --screens ui/home
+  assert_exit 2 h feature add --id x3 --desc x --acceptance true --claude-design "https://claude.ai/artifact/abc/files" --screens ui/home
+  # 사본 폴더
+  assert_contains "$(h feature add --id x4 --desc x --acceptance true --claude-design "$CD_LINK" 2>&1)" "--design 이나 --screens"
+  mkdir -p design/app/screens/empty
+  assert_contains "$(h feature add --id empty --desc x --acceptance true --design design/app/home.md --claude-design "$CD_LINK" 2>&1)" \
+    "사본이 없다: design/app/screens/empty"
+  assert_contains "$(h feature add --id x5 --desc x --acceptance true --claude-design "$CD_LINK" --screens ../outside 2>&1)" "프로젝트 안"
+  assert_exit 2 h feature add --id x6 --desc x --acceptance true --screens ui/home "(사본 폴더만으로는 붙이지 않는다)"
+  # 화면 기준은 하나
+  assert_contains "$(h feature add --id x7 --desc x --acceptance true --figma "https://www.figma.com/design/x" --claude-design "$CD_LINK" --screens ui/home 2>&1)" \
+    "화면 기준은 하나다"
+  h feature add --id fig --desc 피그마 --acceptance true --figma "https://www.figma.com/design/x" >/dev/null
+  assert_exit 2 h feature edit fig --claude-design "$CD_LINK" --screens ui/home
+  h feature edit fig --figma '' --claude-design "$CD_LINK" --screens ui/home >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "fig") | [.figma // null, .claudeDesign.screens]' .harness/features.json)" '[null,"ui/home"]'
+  h feature edit fig --claude-design '' >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "fig") | .claudeDesign // null' .harness/features.json)" 'null' "(빈 값이면 지운다)"
+  assert_eq "$(jq '[.features[] | select(.id | startswith("x"))] | length' .harness/features.json)" "0" "(검사에 걸린 기능은 원장에 들어가지 않는다)"
+}
+
+# 사본이 계약이라, 바꾸면 받은 판정의 근거가 사라진다 — 설계 문서를 바꿀 때처럼 게이트부터 다시(설계 결정 D4)
+test_claude_design_change_reopens_judged_feature() {
+  make_screens ui/home
+  add_feature home "홈" 'true'
+  h feature verify home >/dev/null 2>&1
+  assert_eq "$(status_of home)" "verified"
+  h feature edit home --claude-design "$CD_LINK" --screens ui/home >/dev/null
+  assert_eq "$(status_of home)" "pending"
+}
+
+test_claude_design_reaches_brief_and_review() {
+  mkdir -p design/app && echo '# 설계' > design/app/home.md
+  make_screens design/app/screens/home
+  h feature add --id home --desc 홈 --acceptance true --design design/app/home.md --claude-design "$CD_LINK" >/dev/null
+  local brief review
+  brief="$(h prompt implement home)"
+  assert_contains "$brief" "[화면 기준 — Claude Design 사본] design/app/screens/home"
+  assert_contains "$brief" "- design/app/screens/home/Main.dc.html"
+  assert_contains "$brief" "- design/app/screens/home/canvas.json"
+  assert_contains "$brief" "Read 로 읽어"
+  assert_contains "$brief" "사본을 고치지 않는다"
+  assert_contains "$brief" "원본(사람이 보는 것): $CD_LINK"
+  review="$(h prompt review home)"
+  assert_contains "$review" "## 화면 기준 (Claude Design 사본): design/app/screens/home"
+  assert_contains "$review" "- design/app/screens/home/Main.dc.html"
+  rm -rf design/app/screens/home
+  assert_contains "$(h prompt implement home)" "사본 파일이 없다" "(루프 중 사본이 지워지면 추측하지 않게 알린다)"
+  assert_contains "$(h prompt review home)" "사본 파일이 없다"
+}
+
+test_design_import_routes_claude_design_screens() {
+  write_design docs/design/calc.md "사람 결정: 없음"
+  add_screen_column docs/design/calc.md "$CD_LINK" "https://www.figma.com/design/abc?node-id=1-2"
+  assert_exit 1 h design check docs/design/calc.md "(사본이 없으면 막는다)"
+  assert_contains "$(h design check docs/design/calc.md)" "기능 calc-sub 의 Claude Design 사본이 없다: docs/design/screens/calc-sub"
+  make_screens docs/design/screens/calc-sub
+  assert_exit 0 h design check docs/design/calc.md
+  h design import docs/design/calc.md >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "calc-sub") | [.claudeDesign.link, .claudeDesign.screens, .figma // null]' .harness/features.json)" \
+    "[\"$CD_LINK\",\"docs/design/screens/calc-sub\",null]"
+  assert_eq "$(field_of calc-mul figma)" "https://www.figma.com/design/abc?node-id=1-2" "(그 밖의 https 링크는 지금처럼 Figma)"
+  # 설계 묶음 — 새 기능 파일 머리에 어느 화면인지 적는다
+  h design new shop >/dev/null
+  write_design_group docs/design/shop
+  rm -f docs/design/shop/calc-mul.md
+  sed -i.bak 's#^| calc-mul | 곱하기 함수 | `grep -q "const mul" src/math.js` | - |#| calc-mul | 곱하기 함수 | `grep -q "const mul" src/math.js` | '"$CD_LINK"' |#' docs/design/shop/README.md && rm -f docs/design/shop/README.md.bak
+  h design new shop --features >/dev/null
+  assert_contains "$(cat docs/design/shop/calc-mul.md)" "화면(Claude Design): $CD_LINK — 사본: docs/design/shop/screens/calc-mul/"
 }
 
 test_figma_feature_carries_node_to_both_prompts() {
@@ -4523,7 +4616,7 @@ test_design_references_reach_design_implement_and_review() {
   assert_contains "$(h design criteria)" "# 디자인 참고 자료 (design.references)"
   # 원장에 적힌 그대로와 비교한다 — Windows Git Bash 는 jq.exe 에 넘기는 /tmp/… 인자를 C:/… 로 바꿔 적는다(Windows CI)
   assert_contains "$(h design criteria)" "- $(jq -r '.design.references[0]' .harness/project.json)"
-  assert_contains "$(h prompt implement ui)" "[디자인 참고 — 화면을 만들거나 바꿀 때] Figma 링크가 있으면 Figma 가 먼저다"
+  assert_contains "$(h prompt implement ui)" "[디자인 참고 — 화면을 만들거나 바꿀 때] Figma · Claude Design 화면이 있으면 그것이 먼저다"
   assert_contains "$(h prompt implement ui)" "- $HOME/no-such-harness-ref.md" "(~ 는 홈 폴더로 편다)"
   assert_contains "$(h review --context ui)" "## 디자인 참고"
   assert_contains "$(h feature preflight --json | jq -r '.notes | join(" ")')" "design.references 의 파일이 없다: $HOME/no-such-harness-ref.md"

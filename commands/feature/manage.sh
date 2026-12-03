@@ -28,8 +28,8 @@ reopen_for_new_definition() {  # reopen_for_new_definition <id> <무엇이 바�
 }
 
 cmd_edit() {
-  local id="${1:-}" patch='{}' changed=() value deps problem; shift || true
-  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature edit ID [--desc 설명] [--acceptance 명령] [--design 문서] [--figma 링크] [--depends-on a,b] [--workspaces a,b]  (빈 값이면 지운다: --depends-on '')"
+  local id="${1:-}" patch='{}' changed=() value deps problem claude_design; shift || true
+  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature edit ID [--desc 설명] [--acceptance 명령] [--design 문서] [--figma 링크] [--claude-design 링크 [--screens 사본 폴더]] [--depends-on a,b] [--workspaces a,b]  (빈 값이면 지운다: --depends-on '')"
   require_features_file; require_feature "$id"
   if has_flag --desc "$@" || has_flag --acceptance "$@"; then
     [[ "$(feature_field "$id" status)" != "$STATUS_PASSING" ]] \
@@ -49,6 +49,25 @@ cmd_edit() {
   if has_flag --figma "$@"; then
     patch="$(jq -c --arg v "$(flag_value --figma "$@")" '. + {figma: (if $v == "" then null else $v end)}' <<<"$patch")"; changed+=(Figma)
   fi
+  if has_flag --claude-design "$@"; then
+    value="$(flag_value --claude-design "$@")"
+    if [[ -z "$value" ]]; then
+      patch="$(jq -c '. + {claudeDesign: null}' <<<"$patch")"
+    else
+      # 사본 폴더를 빼면 설계 문서 옆 screens/<id> — 이번에 바꾸는 설계 문서가 있으면 그것, 없으면 원장의 것.
+      #   검사에 걸리면 여기서 멈춘다(값을 먼저 받아 두어야 오류가 jq 의 오류와 섞이지 않는다)
+      claude_design="$(claude_design_json "$id" "$value" "$(flag_value --screens "$@")" \
+        "$(if has_flag --design "$@"; then flag_value --design "$@"; else feature_field "$id" designDoc; fi)")"
+      patch="$(jq -c --argjson v "$claude_design" '. + {claudeDesign: $v}' <<<"$patch")"
+    fi
+    changed+=("Claude Design")
+  elif has_flag --screens "$@"; then
+    die "$EXIT_USAGE" "--screens 는 --claude-design 과 함께 준다"
+  fi
+  # 화면 기준은 하나다 — 고친 뒤의 모양으로 본다(Figma 를 지우면서 Claude Design 을 넣는 것은 된다)
+  jq -e --arg id "$id" --argjson patch "$patch" '
+    (.features[] | select(.id == $id)) + $patch | ((.figma // "") != "" and .claudeDesign != null)' "$(features_file)" >/dev/null \
+    && die "$EXIT_USAGE" "화면 기준은 하나다 (Figma 또는 Claude Design) — 한쪽을 '' 로 지우고 넣는다"
   if has_flag --depends-on "$@"; then
     deps="$(depends_on_json "$(flag_value --depends-on "$@")")"
     problem="$(dependency_problem "$id" "$deps")"
@@ -60,13 +79,15 @@ cmd_edit() {
     require_known_workspaces "$value"
     patch="$(jq -c --argjson v "$(workspaces_json "$value")" '. + {workspaces: (if ($v | length) == 0 then null else $v end)}' <<<"$patch")"; changed+=(워크스페이스)
   fi
-  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --design · --figma · --depends-on · --workspaces)"
+  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --design · --figma · --claude-design · --depends-on · --workspaces)"
   # null 은 그 칸을 지운다(설계 문서 · Figma · 앞 기능 · 워크스페이스 해제)
   json_update "$(features_file)" \
     '(.features[] | select(.id == $id)) |= ((. + $patch) | delpaths([$patch | to_entries[] | select(.value == null) | [.key]]))' \
     --arg id "$id" --argjson patch "$patch"
-  # 워크스페이스가 바뀌면 게이트가 도는 폴더와 대조표 항목이 바뀐다 — 받은 판정은 무효다
-  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --design "$@" || has_flag --workspaces "$@"; then
+  # 워크스페이스가 바뀌면 게이트가 도는 폴더와 대조표 항목이 바뀐다 — 받은 판정은 무효다.
+  #   Claude Design 사본은 구현 · 검증의 계약이라 바뀌면 판정의 근거가 사라진다(설계 결정 D4). Figma 는 링크가 가리키는 노드가
+  #   살아서 바뀌어 왔으니 지금처럼 다시 열지 않는다.
+  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --design "$@" || has_flag --workspaces "$@" || has_flag --claude-design "$@"; then
     reopen_for_new_definition "$id" "$(IFS=,; echo "${changed[*]}") 이(가)"
   fi
   trace_add edit "$(jq -cn --arg id "$id" --arg what "$(IFS=,; echo "${changed[*]}")" '{feature: $id, changed: $what}')"

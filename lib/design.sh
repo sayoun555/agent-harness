@@ -216,7 +216,11 @@ check_feature_breakdown() {
     count=$((count + 1))
     [[ "$id" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || problem "기능 id 는 영문 소문자 kebab-case: '$id'"
     [[ -z "$acceptance" ]] && problem "기능 $id 에 acceptance 가 없다"
-    [[ -z "$screen" || "$screen" == "-" || "$screen" =~ ^https?:// ]] || problem "기능 $id 의 화면은 Figma 링크(https://…) 또는 - : '$screen'"
+    [[ -z "$screen" || "$screen" == "-" || "$screen" =~ ^https?:// ]] || problem "기능 $id 의 화면은 Figma · Claude Design 링크(https://…) 또는 - : '$screen'"
+    # Claude Design 화면은 저장소 안 사본이 루프의 계약이다 — 사본 없이 원장에 넣으면 구현자가 볼 것이 없다(docs/design/claude-design.md)
+    if is_claude_design_link "$screen" && [[ -z "$(screen_files "$(relative_path "$(dirname "$doc")")/screens/$id")" ]]; then
+      problem "기능 $id 의 Claude Design 사본이 없다: $(relative_path "$(dirname "$doc")")/screens/$id — 설계 단계에서 Claude 가 Artifact 로 화면 · 캔버스 파일을 그 폴더에 저장한다"
+    fi
     check_feature_depends "$doc" "$id" "$deps" "$above" "$ledger_ids"
     check_feature_workspaces "$id" "$workspaces"
     above="$above"$'\n'"$id"

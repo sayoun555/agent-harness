@@ -69,20 +69,50 @@ CLAUDE_CODE_ARTIFACT=1 claude -p --model sonnet --settings "$(하네스 sandbox_
 프로젝트 에이전트 `tools: Read, Artifact` 를 두고, 메인이 Agent 도구로 띄워 읽게 했다. 샌드박스 설정은 3과 같다.
 하위 에이전트는 Artifact 를 세 번 불렀다(`read` · `list` · `read paths`). 3에서 바꾼 버튼 문구와 색 값을 돌려주었다. 0.29달러.
 
-## 하네스에 넣는다면 (아직 넣지 않았다)
+## 시작 비용 — 루프가 원본을 바로 읽으면
 
-Figma 를 붙인 길과 같은 모양이 맞다.
-Figma 는 디자인 링크가 있는 기능만 Figma MCP 를 가진 전용 구현자 · 검증자를 쓴다. 시작 토큰을 아끼려고 MCP 를 에이전트마다 나눈 결정과도 같다.
+같은 빈 폴더에서 `claude -p --model haiku --tools <목록> "ok"` 의 입력 토큰 합(입력 + 캐시 쓰기 + 캐시 읽기).
 
-| 할 일 | 근거 |
-|---|---|
-| `loop run` 이 `CLAUDE_CODE_ARTIFACT=1` 을 넘긴다 — 디자인 링크가 있는 기능이 있을 때만 | 시험 1: 없으면 사람 없는 실행에 도구가 없다 |
-| 루프 허용 규칙에 `Artifact` | 시험 2: 없으면 확인 창에서 거절된다 |
-| 기능에 디자인 링크 필드, 그 기능만 `Artifact` 를 가진 구현자 · 검증자 | 시험 4: 제한한 하위 에이전트도 읽는다. 다른 기능의 에이전트에는 도구를 주지 않는다 |
-| 샌드박스 허용 주소는 더하지 않는다 | 시험 3: Artifact 는 샌드박스 밖 본체에서 통신한다. Bash 에 claude.ai 를 열 이유가 없다 |
-| 디자인 만들기(`/design`)는 설계 단계에서 Claude 가 한다 | 시험 2: 사람이 그리지 않는다. 사람은 결과를 보고 고르기만 한다 |
+| 환경 변수 | 도구 | 토큰 |
+|---|---|---|
+| 없음 | Bash | 39,146 |
+| `CLAUDE_CODE_ARTIFACT=1` | Bash | 39,470 |
+| `CLAUDE_CODE_ARTIFACT=1` | Bash, Artifact | 63,013 · 63,017(두 번) |
+| `CLAUDE_CODE_ARTIFACT=1` | Bash, Read, Edit, Write, Grep, Glob → + Artifact | 42,326 → 66,155 |
 
-확인하지 못한 것:
-- 구현자에게 읽기만 허용하는 규칙. 구현자가 디자인을 고치면 안 된다. `Artifact` 의 규칙 내용(`Artifact(...)`)으로 동작을 나눌 수 있는지는 보지 않았다.
-- Linux · Windows 와 조직 계정의 정책(`allow_cobalt_plinth_*`).
-- 한 기능에 화면이 여러 장일 때 읽기 비용.
+`Artifact` 도구 하나가 에이전트마다 약 23,500 토큰이다. 루프의 구현자 시도 · 검증자마다 붙는다.
+
+## 쓰기는 막히는가
+
+허용 규칙 없이 읽기만 시키고 쓰기를 한 번 시도하게 했다.
+- 기본 권한: 읽기는 되고, `publish` 는 `permission_denials` 로 거절됐다.
+- 루프와 같은 인자(`--permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep,Workflow,Agent`, 하네스 샌드박스): 같다 — 읽기는 되고 `publish` 는 거절됐다.
+
+## 사본을 저장할 수 있는가
+
+`Artifact` 로 화면 내용 파일만 읽어 저장소 폴더에 저장하게 했다. `project/Main.dc.html`(2,294바이트)과 `project/canvas.json`(294바이트)이 바이트 그대로 저장됐다. 나머지 46개는 Design 유형의 고정 파일이다.
+`Main.dc.html` 은 크기 · 색 · 글꼴 · 문구 · 배치를 인라인 스타일로 담는다. 포인트 색은 `{{accent}}` 자리에 들어가고, 기본값은 `data-props` 의 `default` 에 있다. 런타임(`./support.js`)은 사본에 없어 따로 렌더되지는 않는다.
+
+## 하네스가 고른 길
+
+시작 비용(위 표), 쓸 수 있는 조건(1st-party 로그인 · 유료 요금제 · 조직 정책 · SDK 진입점은 기본 꺼짐), 원본이 움직이는 것 때문에, 루프는 원본을 읽지 않는다.
+설계 단계의 Claude 가 만든 화면의 사본을 저장소에 두고 루프는 그 사본을 `Read` 로 읽는다. 설계와 버린 선택지: `docs/design/claude-design.md`.
+
+## 끝에서 끝까지 — 샌드박스 루프 (설계 문서의 인수 확인 R3 · R4)
+
+새 저장소(generic 프리셋)에 기능 하나를 두었다. 설정은 다음과 같다.
+- 사본: 위에서 저장한 두 파일을 `design/todo/screens/todo-empty/` 에 넣었다.
+- 원장: `claudeDesign {link, screens}`.
+- acceptance: `index.html` 에 버튼 문구 · 빈 상태 문구 · 포인트 색 `#2349C9` 가 있는가.
+- 샌드박스를 켜고, 구현자 · 검증자는 sonnet. 플러그인 정의 없이 기본 에이전트.
+
+`loop run --dry-run` 이 넘기는 명령에 `CLAUDE_CODE_ARTIFACT` 도, claude.ai 허용 주소도 없다.
+
+```
+loop run --max 1 → stopReason max-iterations, passing ["todo-empty"]
+trace: implement → verify pass → review approve("빈 목록 화면이 설계 사본과 일치하고 기준 위반 없음") → record passing
+loop-run costUsd 0.84
+```
+
+- 만든 `index.html` 은 사본의 값을 그대로 썼다: 제목 32px · 줄 높이 22px · 본문 15px · 버튼 높이 56px · 위 여백 72px · 높이 844px, 문구 셋.
+- 사본 폴더는 한 줄도 바뀌지 않았다(`git diff` 0줄).

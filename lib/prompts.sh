@@ -29,12 +29,21 @@ feature_brief_block() {  # feature_brief_block <id>
   local feature_file=false
   is_feature_design_file "$(feature_field "$1" designDoc)" && feature_file=true
   # 설계 묶음의 기능 파일이면 그 파일 하나가 이 기능의 상세 설계다 — 다른 설계 문서를 열지 않는다(토큰 · 엉뚱한 절을 따르는 것을 막는다)
-  jq -r --arg id "$1" --arg parked_for "$(parked_reason "$1")" --argjson feature_file "$feature_file" '.features[] | select(.id == $id) |
+  jq -r --arg id "$1" --arg parked_for "$(parked_reason "$1")" --argjson feature_file "$feature_file" --arg screens "$(screens_list_text "$1")" \
+    '.features[] | select(.id == $id) |
     "기능 id: \(.id)\n설명: \(.description)\n완료 기준(acceptance): `\(.acceptance)`"
     + (if .designDoc == null then ""
        elif $feature_file then "\n상세 설계: \(.designDoc) — 이 기능만의 설계 파일이다. 이 파일만 읽고 그대로 따른다(다른 설계 문서는 열지 않는다). 인터페이스 · 데이터 · 연산 명세의 규칙과 케이스 · 오류 처리를 그대로 만들고, 검증 계획대로 확인한다."
        else "\n설계 문서: \(.designDoc) — 이 기능에 해당하는 구성 요소·설계 결정·요구 원천 절만 찾아 읽고 그대로 따른다." end)
     + (if (.figma // "") != "" then "\n\n[화면 기준 — Figma] \(.figma)\n- 이 노드를 Figma MCP 로 열어 레이아웃·간격·색·글꼴·상태(빈·로딩·오류)를 확인하고 그대로 만든다. 파일 전체를 훑지 않는다.\n- 저장소의 디자인 시스템(토큰·공용 컴포넌트)이 있으면 그것으로 표현한다. 값을 하드코딩해 흉내 내지 않는다.\n- Figma 를 열 수 없으면 추측해서 만들지 않는다. 판단 요청(needsDecision)으로 그렇다고 알린다." else "" end)
+    # Claude Design 화면은 저장소 안 사본이 계약이다 — 루프에는 원본을 여는 도구(Artifact)가 없다(docs/design/claude-design.md D1)
+    + (if .claudeDesign == null then ""
+       else "\n\n[화면 기준 — Claude Design 사본] \(.claudeDesign.screens)\n원본(사람이 보는 것): \(.claudeDesign.link)"
+            + (if $screens == "" then "\n- 사본 파일이 없다(\(.claudeDesign.screens)) — 추측해서 만들지 않는다. 판단 요청(needsDecision)으로 그렇다고 알린다."
+               else "\n사본 파일:\n\($screens)"
+                    + "\n- 이 사본이 화면의 계약이다. 파일을 Read 로 읽어 레이아웃 · 크기 · 간격 · 색 · 글꼴 · 문구 · 상태(빈 · 로딩 · 오류)를 확인하고 그대로 만든다. .dc.html 의 {{이름}} 은 같은 파일 data-props 의 default 값이다."
+                    + "\n- 원본 링크는 열지 않는다. 사본을 고치지 않는다 — 디자인을 바꿔야 하면 판단 요청으로 알린다."
+                    + "\n- 저장소의 디자인 시스템(토큰 · 공용 컴포넌트)이 있으면 그것으로 표현한다. 값을 하드코딩해 흉내 내지 않는다." end) end)
     + (if (.baseline // []) | length > 0
        then "\n\n[이 기능이 맡은 기본 동작 — 설계에서 반영하기로 했다]\n" + ([.baseline[] | "- \(.id) \(.title): \(.how)"] | join("\n"))
        else "" end)

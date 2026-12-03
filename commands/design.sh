@@ -33,6 +33,7 @@ source "$HARNESS_HOME/lib/common.sh"
 source "$HARNESS_HOME/lib/cli.sh"
 source "$HARNESS_HOME/lib/criteria.sh"
 source "$HARNESS_HOME/lib/design.sh"
+source "$HARNESS_HOME/lib/screens.sh"
 require_commands jq
 project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 없다 (harness init)"
 cd "$PROJECT_ROOT"
@@ -93,7 +94,9 @@ new_feature_files() {  # new_feature_files <묶음 폴더>
     rows="$(temp_file)" || die "$EXIT_CONFIG" "임시 파일을 만들지 못했다 (TMPDIR=${TMPDIR:-})"
     trace_rows_json "$index" | jq -r --arg id "$id" '.[] | select(.features | index([$id])) | "| \(.req) |  |  |"' > "$rows"
     [[ "$screen" == "-" ]] && screen=""
-    jq -Rr --arg id "$id" --arg desc "$desc" --arg screen "${screen:+화면(Figma): $screen}" \
+    if is_claude_design_link "$screen"; then screen="화면(Claude Design): $screen — 사본: $(relative_path "$dir")/screens/$id/"
+    elif [[ -n "$screen" ]]; then screen="화면(Figma): $screen"; fi
+    jq -Rr --arg id "$id" --arg desc "$desc" --arg screen "$screen" \
       'if . == "{화면}" then (if $screen == "" then empty else $screen end)
        else gsub("\\{id\\}"; $id) | gsub("\\{설명\\}"; $desc) end' "$FEATURE_TEMPLATE" \
       | fill_table_rows "$REQUIREMENTS_SECTION" "$rows" > "$path"
@@ -312,11 +315,16 @@ cmd_features() {
   rows="$(feature_rows_json "$doc" | jq -c --arg doc "$doc" --arg root "$ROOT_WORKSPACE" \
           --arg group_dir "$(is_design_group_index "$doc" && relative_path "$(dirname "$doc")")" '
     map({id, description, acceptance, designDoc: (if $group_dir == "" then $doc else "\($group_dir)/\(.id).md" end)}
-        + (if .screen != "" and .screen != "-" then {figma: .screen} else {} end)
+        + (if .screen == "" or .screen == "-" then {}
+           elif (.screen | test("^https://claude\\.ai/(code/)?artifact/[^\\s?#/]+/?$")) then {claudeDesign: .screen}
+           else {figma: .screen} end)
         + (if (.dependsOn | length) > 0 then {dependsOn} else {} end)
         + ((.workspaces | map(select(. != $root))) as $w | if ($w | length) > 0 then {workspaces: $w} else {} end))')"
   if [[ "${1:-}" == "--json" ]]; then printf '%s\n' "$rows"; else jq -r '.[] | "\(.id)\t\(.description)\t\(.acceptance)"' <<<"$rows"; fi
 }
+
+# 화면 칸의 링크가 어느 화면 기준인가 — Claude Design 이면 사본 폴더는 기능 설계 파일 옆 screens/<id> (feature add 의 기본)
+screen_flag() { if is_claude_design_link "$1"; then echo --claude-design; else echo --figma; fi; }   # screen_flag <링크>
 
 cmd_import() {
   local doc
@@ -342,7 +350,7 @@ cmd_import() {
     # 묶음이면 README 의 사람 결정 + 그 기능 파일의 사람 결정 (구현자는 기능 파일만 읽는다)
     [[ "$group" == true ]] && decisions="$(feature_decisions_json "$doc" "$(feature_design_path "$doc" "$id")")"
     bash "$HARNESS_HOME/commands/feature.sh" add --id "$id" --desc "$desc" --acceptance "$acceptance" \
-      --design "$feature_doc" --decisions-json "$decisions" ${screen:+--figma "$screen"} ${workspaces:+--workspaces "$workspaces"} \
+      --design "$feature_doc" --decisions-json "$decisions" ${screen:+"$(screen_flag "$screen")" "$screen"} ${workspaces:+--workspaces "$workspaces"} \
       ${deps:+--depends-on "$deps"} --baseline-json "$(jq -c --arg id "$id" '.[$id] // []' <<<"$baseline")" >/dev/null
     added=$((added + 1))
   done < <(feature_rows_json "$doc" | jq -r --arg c "$CELL" --arg root "$ROOT_WORKSPACE" \

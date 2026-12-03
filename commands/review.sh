@@ -94,6 +94,7 @@ print_feature_context() {  # print_feature_context <id>
   print_workspace_note "$id"
   print_design_reference "$id"
   print_figma_reference "$id"
+  print_claude_design_reference "$id"
   print_design_reference_check
   print_baseline_reference "$id"
   print_change_section "$id"
@@ -210,6 +211,26 @@ print_baseline_reference() {
   echo
 }
 
+# 기능에 Claude Design 화면이 붙어 있으면, 저장소 안 사본과 구현을 비교한다 (사본이 계약 — docs/design/claude-design.md)
+print_claude_design_reference() {
+  local screens files
+  screens="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | .claudeDesign.screens // empty' "$(features_file)")"
+  [[ -z "$screens" ]] && return 0
+  files="$(screens_list_text "$1")"
+  echo "## 화면 기준 (Claude Design 사본): $screens"
+  jq -r --arg id "$1" '.features[] | select(.id == $id) | "원본(사람이 보는 것): \(.claudeDesign.link)"' "$(features_file)"
+  if [[ -z "$files" ]]; then
+    echo "- 사본 파일이 없다 — REQ 를 kept 로 적지 않는다. violated 로 \"사본이 없어 화면을 확인하지 못함\" 이라고 적는다."
+    echo
+    return 0
+  fi
+  printf '%s\n' "$files"
+  echo "- 사본 파일을 읽어 구현과 비교한다: 레이아웃 · 크기 · 간격 · 색 · 글꼴 · 문구 · 상태(빈 · 로딩 · 오류). .dc.html 의 {{이름}} 은 같은 파일 data-props 의 default 값이다."
+  echo "- \"실행 확인\" 절의 스크린샷이나 화면 확인(MCP)이 있으면 실제 화면과도 비교한다. 다르면 REQ 위반이다(where 에 파일:줄, note 에 무엇이 다른지)."
+  echo "- 구현이 사본 파일을 고쳤으면 위반이다 — 사본은 설계 단계에서만 바뀐다."
+  echo
+}
+
 # 기능에 Figma 화면이 붙어 있으면, 같은 노드와 구현을 비교한다
 print_figma_reference() {
   local figma
@@ -244,7 +265,7 @@ print_design_reference_check() {
   paths="$(design_reference_paths)"
   [[ -n "$paths" ]] || return 0
   echo "## 디자인 참고"
-  echo "- 화면을 바꿨으면 Figma(링크가 있으면) 또는 설계 문서 UX·레퍼런스 절이 고른 것(아래 파일)과 다른 색 · 새로 지은 색이 없는지 본다. 다르면 REQ 위반이다."
+  echo "- 화면을 바꿨으면 Figma · Claude Design 사본(있으면) 또는 설계 문서 UX·레퍼런스 절이 고른 것(아래 파일)과 다른 색 · 새로 지은 색이 없는지 본다. 다르면 REQ 위반이다."
   sed 's/^/- /' <<<"$paths"
   echo
 }

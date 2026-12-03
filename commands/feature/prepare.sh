@@ -4,7 +4,7 @@
 #
 
 cmd_add() {
-  local id desc acceptance design decisions figma baseline deps problem file workspaces
+  local id desc acceptance design decisions figma baseline deps problem file workspaces claude_design='null'
   id="$(flag_value --id "$@")"
   desc="$(flag_value --desc "$@")"
   acceptance="$(flag_value --acceptance "$@")"
@@ -13,7 +13,14 @@ cmd_add() {
   figma="$(flag_value --figma "$@")"
   baseline="$(flag_value --baseline-json "$@")"
   deps="$(depends_on_json "$(flag_value --depends-on "$@")")"
-  [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--figma 링크] [--baseline-json JSON] [--depends-on a,b] [--workspaces a,b]"
+  [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--figma 링크 | --claude-design 링크 [--screens 사본 폴더]] [--baseline-json JSON] [--depends-on a,b] [--workspaces a,b]"
+  # Claude Design 화면 — 링크와 저장소 안 사본 폴더(lib/screens.sh). 화면 기준은 하나다(Figma 와 함께 두면 무엇을 따를지 모른다)
+  if has_flag --claude-design "$@"; then
+    [[ -z "$figma" ]] || die "$EXIT_USAGE" "화면 기준은 하나다 (Figma 또는 Claude Design)"
+    claude_design="$(claude_design_json "$id" "$(flag_value --claude-design "$@")" "$(flag_value --screens "$@")" "$design")"
+  elif has_flag --screens "$@"; then
+    die "$EXIT_USAGE" "--screens 는 --claude-design 과 함께 준다"
+  fi
   require_known_workspaces "$(flag_value --workspaces "$@")"
   workspaces="$(workspaces_json "$(flag_value --workspaces "$@")")"
   jq -e 'type == "array"' <<<"${decisions:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--decisions-json 은 [{question, answer, reason?}] 배열"
@@ -28,11 +35,13 @@ cmd_add() {
                                       + (if $design == "" then {} else {designDoc: $design} end)
                                       + (if ($decisions | length) == 0 then {} else {decisions: $decisions} end)
                                       + (if $figma == "" then {} else {figma: $figma} end)
+                                      + (if $claude == null then {} else {claudeDesign: $claude} end)
                                       + (if ($baseline | length) == 0 then {} else {baseline: $baseline} end)
                                       + (if ($deps | length) == 0 then {} else {dependsOn: $deps} end)
                                       + (if ($workspaces | length) == 0 then {} else {workspaces: $workspaces} end)]' \
     --arg id "$id" --arg desc "$desc" --arg acc "$acceptance" --arg design "$design" --arg figma "$figma" \
-    --argjson decisions "${decisions:-[]}" --argjson baseline "${baseline:-[]}" --argjson deps "$deps" --argjson workspaces "$workspaces"
+    --argjson decisions "${decisions:-[]}" --argjson baseline "${baseline:-[]}" --argjson deps "$deps" --argjson workspaces "$workspaces" \
+    --argjson claude "$claude_design"
   echo "➕ 기능 추가: $id"
 }
 
