@@ -27,5 +27,12 @@ design/criteria/oop-code.md
   K8    디자인 패턴은 조건이 맞을 때만
 design/criteria/spring-code.md
   K9    설정은 타입 있는 객체로 한곳에서
+design/criteria/security-backend.md
+  S1    입력은 쿼리 · 명령 · 경로로 이어 붙이지 않는다
+  S2    남의 자원에 닿지 못한다 (객체 수준 인가)
+  S3    인증 · 세션은 검증된 방식으로
+  S4    입력은 서버에서 검증하고 받을 필드를 정한다
+  S5    민감 정보는 응답 · 로그 · 오류에 나가지 않는다
+  S6    서버가 사용자가 준 주소로 호출하지 않는다
 --- stderr
 --- exit 0

@@ -81,6 +81,19 @@ run_gates() {  # run_gates <id> → 0 이면 모두 통과
   return 0
 }
 
+# 보안 표시 안전망 — 표시 없는 기능이 위험 파일(approval.riskGlobs)을 바꿨으면 보안 대상으로 표시한다.
+#   설계가 보안 칸을 빠뜨려도 결제 · 인증 같은 변경은 보안 기준으로 검증받는다(docs/design/security-criteria.md R4).
+#   범위가 있으면 그 파일만, 없으면 바뀐 파일(이때 소유자는 이 기능 하나다) — 게이트의 check 와 같은 대상이다.
+mark_security_by_risk() {  # mark_security_by_risk <id> <json-mode>
+  [[ "$(feature_security_state "$1")" == yes ]] && return 0
+  local risky
+  risky="$(risky_changed_files ${SCOPE[@]+"${SCOPE[@]}"} | awk 'NF' | paste -sd ',' - | sed 's/,/, /g')"
+  [[ -z "$risky" ]] && return 0
+  set_feature_fields "$1" "$(jq -cn --arg r "$risky" '{security: {by: "위험 파일", reason: $r}}')"
+  local notice="🔒 $1: 위험 파일($risky)을 바꿔 보안 대상으로 표시했다 — 검증 대조표에 보안 기준이 들어간다"
+  if [[ "$2" -eq 1 ]]; then echo "$notice" >&2; else echo "$notice"; fi
+}
+
 runtime_workspace_flag() { [[ "$1" == "$ROOT_WORKSPACE" ]] || printf ' --workspace %q' "$1"; }   # runtime_workspace_flag <이름|->
 
 # 통과 결과. 워크스페이스 프로젝트면 게이트가 돈 워크스페이스(선언 ∪ 건드린 곳)도 싣는다 — 루프가 검증 지시(MCP)를 고른다.
@@ -108,7 +121,9 @@ cmd_verify() {
       '{status: "verified", repeats: 0, lastFailure: "", lastFailureDetail: "", lastFailureFingerprint: "", verifiedChange: $c}')"
     trace_add verify "$(jq -cn --arg id "$id" '{feature: $id, result: "pass"}')"
     emit "$json_mode" "$(verify_pass_json "$id")" "✅ verify $id: 통과 → verified (다음: 독립 검증)"
+    mark_security_by_risk "$id" "$json_mode"
     set_criteria_scope "${FEATURE_WORKSPACES[@]}"
+    CRITERIA_SECURITY="$(feature_security_state "$id")"
     [[ "$json_mode" -eq 0 ]] && criteria_change_notice "$id" >&2
     return 0
   fi

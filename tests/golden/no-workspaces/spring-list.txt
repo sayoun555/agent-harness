@@ -1,5 +1,5 @@
 --- stdout
-pending  add-total     합계
+pending  add-total     합계  [보안]
 pending  pay-screen    결제 화면  [Figma]
 pending  always-fails  실패
 --- stderr

@@ -67,6 +67,10 @@
     ],
     "criteria": [
       "frontend.md"
+    ],
+    "securityCriteria": [
+      "security-backend.md",
+      "security-frontend.md"
     ]
   },
   "approval": {

@@ -83,11 +83,11 @@ cmd_new() {
 # README 의 기능 분해에서 아직 파일이 없는 기능마다 기능 파일을 만든다(있는 파일은 건드리지 않는다).
 #   설명 · Figma 링크와, 요구 추적에서 그 기능에 이은 요구 ID 를 미리 넣는다 — 내용 · 인수 기준은 설계하는 사람이 채운다.
 new_feature_files() {  # new_feature_files <묶음 폴더>
-  local dir="$1" index id desc screen path rows made=0
+  local dir="$1" index id desc screen security path rows made=0
   index="$dir/$GROUP_INDEX"
   is_design_group_index "$index" || die "$EXIT_USAGE" "설계 묶음이 없다: $(relative_path "$index") (먼저 design new $(basename "$dir"))"
   [[ -n "$(table_rows "$index" "기능 분해" | cut -f1 | awk 'NF')" ]] || die "$EXIT_USAGE" "README 의 기능 분해가 비어 있다 — 기능을 먼저 적는다"
-  while IFS="$CELL" read -r id desc screen; do
+  while IFS="$CELL" read -r id desc screen security; do
     [[ -z "$id" ]] && continue
     path="$(feature_design_path "$index" "$id")"
     [[ -e "$path" ]] && continue
@@ -96,14 +96,15 @@ new_feature_files() {  # new_feature_files <묶음 폴더>
     [[ "$screen" == "-" ]] && screen=""
     if is_claude_design_link "$screen"; then screen="화면(Claude Design): $screen — 사본: $(relative_path "$dir")/screens/$id/"
     elif [[ -n "$screen" ]]; then screen="화면(Figma): $screen"; fi
-    jq -Rr --arg id "$id" --arg desc "$desc" --arg screen "$screen" \
+    jq -Rr --arg id "$id" --arg desc "$desc" --arg screen "$screen" --arg security "${security:+보안: $security — 구현 · 검증 지시문에 보안 기준(S…)과 보안 시험이 붙는다}" \
       'if . == "{화면}" then (if $screen == "" then empty else $screen end)
+       elif . == "{보안}" then (if $security == "" then empty else $security end)
        else gsub("\\{id\\}"; $id) | gsub("\\{설명\\}"; $desc) end' "$FEATURE_TEMPLATE" \
       | fill_table_rows "$REQUIREMENTS_SECTION" "$rows" > "$path"
     rm -f "$rows"
     relative_path "$path"
     made=$((made + 1))
-  done < <(feature_rows_json "$index" | jq -r --arg c "$CELL" '.[] | [.id, .description, .screen] | join($c)')
+  done < <(feature_rows_json "$index" | jq -r --arg c "$CELL" '.[] | [.id, .description, .screen, .security] | join($c)')
   [[ "$made" -gt 0 ]] || echo "기능 분해의 기능마다 파일이 이미 있다"
 }
 
@@ -319,6 +320,7 @@ cmd_features() {
            elif (.screen | test("^https://claude\\.ai/(code/)?artifact/[^\\s?#/]+/?$")) then {claudeDesign: .screen}
            else {figma: .screen} end)
         + (if (.dependsOn | length) > 0 then {dependsOn} else {} end)
+        + (if .security != "" then {security} else {} end)
         + ((.workspaces | map(select(. != $root))) as $w | if ($w | length) > 0 then {workspaces: $w} else {} end))')"
   if [[ "${1:-}" == "--json" ]]; then printf '%s\n' "$rows"; else jq -r '.[] | "\(.id)\t\(.description)\t\(.acceptance)"' <<<"$rows"; fi
 }
@@ -334,13 +336,13 @@ cmd_import() {
     cmd_check "$doc" || true
     die "$EXIT_GATE_FAILED" "설계 검사를 통과하지 못해 원장에 넣지 않았다. 위 문제와 사람 결정을 먼저 해결한다."
   fi
-  local ledger added=0 skipped=0 id desc acceptance screen deps workspaces decisions baseline feature_doc group=false
+  local ledger added=0 skipped=0 id desc acceptance screen deps workspaces security decisions baseline feature_doc group=false
   ledger="$(project_path "$(cfg '.state.featuresFile')")"
   is_design_group_index "$doc" && group=true
   decisions="$(human_decisions_json "$doc")"   # 사람이 내린 결정은 기능마다 붙어 구현 지시문에 들어간다
   baseline="$(baseline_by_feature_json "$doc")" # 반영한 기본 동작은 맡은 기능에만 붙는다
   # 워크스페이스 열이 있으면 기능마다 원장의 workspaces 로, 앞 기능 열이 있으면 dependsOn 으로 (표의 위에서부터 넣는다)
-  while IFS="$CELL" read -r id desc acceptance screen deps workspaces; do
+  while IFS="$CELL" read -r id desc acceptance screen deps workspaces security; do
     [[ -z "$id" ]] && continue
     [[ "$screen" == "-" ]] && screen=""
     if [[ -f "$ledger" ]] && jq -e --arg id "$id" '.features[] | select(.id == $id)' "$ledger" >/dev/null; then
@@ -351,10 +353,10 @@ cmd_import() {
     [[ "$group" == true ]] && decisions="$(feature_decisions_json "$doc" "$(feature_design_path "$doc" "$id")")"
     bash "$HARNESS_HOME/commands/feature.sh" add --id "$id" --desc "$desc" --acceptance "$acceptance" \
       --design "$feature_doc" --decisions-json "$decisions" ${screen:+"$(screen_flag "$screen")" "$screen"} ${workspaces:+--workspaces "$workspaces"} \
-      ${deps:+--depends-on "$deps"} --baseline-json "$(jq -c --arg id "$id" '.[$id] // []' <<<"$baseline")" >/dev/null
+      ${deps:+--depends-on "$deps"} ${security:+--security "$security" --security-by 설계} --baseline-json "$(jq -c --arg id "$id" '.[$id] // []' <<<"$baseline")" >/dev/null
     added=$((added + 1))
   done < <(feature_rows_json "$doc" | jq -r --arg c "$CELL" --arg root "$ROOT_WORKSPACE" \
-             '.[] | [.id, .description, .acceptance, .screen, (.dependsOn | join(",")), (.workspaces | map(select(. != $root)) | join(","))] | join($c)')
+             '.[] | [.id, .description, .acceptance, .screen, (.dependsOn | join(",")), (.workspaces | map(select(. != $root)) | join(",")), .security] | join($c)')
   import_human_tasks "$doc" "$ledger"
   echo "➕ 설계 $(relative_path "$doc") → 기능 ${added}개 추가 (이미 있어 건너뜀 ${skipped}개)${HUMAN_ADDED:+ · 사람 작업 ${HUMAN_ADDED}개}"
 }

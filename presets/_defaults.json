@@ -57,7 +57,9 @@
     "maxDiffLines": 800,
     "commonCriteria": [
       "code-common.md"
-    ]
+    ],
+    "_securityCriteriaAbout": "보안 대상 기능(설계의 보안 칸 · feature add|edit --security · 위험 파일을 바꾼 기능)에만 더하는 검증 기준 파일. 다른 기능의 지시문 · 대조표에는 실리지 않는다(docs/design/security-criteria.md).",
+    "securityCriteria": []
   },
   "state": {
     "featuresFile": ".harness/features.json",

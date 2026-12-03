@@ -350,12 +350,12 @@ print_batch_context() {
   for id in "${ids[@]}"; do
     echo "# 기능 $id"
     echo
-    criteria="$( { has_workspaces && set_feature_criteria_scope "$id"; print_stack_criteria; } )"
+    criteria="$( { set_feature_criteria_scope "$id"; print_stack_criteria; } )"   # 워크스페이스가 없어도 — 보안 기준 여부가 기능마다 다르다
     found=""
     for i in ${seen[@]+"${!seen[@]}"}; do [[ "${seen[$i]}" == "$criteria" ]] && found="$((i + 1))"; done
     if [[ -n "$found" ]]; then echo "(기준: 위 '기준 묶음 $found' 과 같다)"; echo
     else seen+=("$criteria"); index="${#seen[@]}"; echo "## 기준 묶음 $index"; echo; printf '%s\n' "$criteria"; fi
-    ( has_workspaces && set_feature_criteria_scope "$id"; print_checklist; print_feature_context "$id" )
+    ( set_feature_criteria_scope "$id"; print_checklist; print_feature_context "$id" )
     echo
   done
 }
@@ -367,7 +367,7 @@ elif [[ "${1:-}" == "--batch-context" ]]; then
 elif [[ "${1:-}" == "--context" ]]; then
   [[ -n "${2:-}" ]] || die "$EXIT_USAGE" "사용: harness review --context 기능ID"
   # 워크스페이스 프로젝트면 기준 · footgun · 대조표가 이 기능의 워크스페이스(선언 ∪ 건드린 곳) 것이다
-  if has_workspaces; then require_features_file; require_feature "$2"; set_feature_criteria_scope "$2"; fi
+  require_features_file; require_feature "$2"; set_feature_criteria_scope "$2"   # 대조표 판정과 같은 범위 · 보안 기준 여부
   print_context "$2"
 else
   run_llm_review "$@"

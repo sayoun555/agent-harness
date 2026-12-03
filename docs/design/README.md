@@ -5,3 +5,4 @@
 | 기능 | 파일 |
 |---|---|
 | Claude Design 화면 — 설계 단계의 Claude 가 만들고 루프는 저장소 안 사본을 읽는다 | [claude-design.md](claude-design.md) |
+| 보안 기준 — 보안이 필요한 기능에만 OWASP 기준과 보안 시험을 붙인다 | [security-criteria.md](security-criteria.md) |

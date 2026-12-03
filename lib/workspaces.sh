@@ -324,12 +324,21 @@ load_feature_workspaces() {  # load_feature_workspaces <id>
 # 범위가 비면 전부(루트 ∪ 모든 워크스페이스) — 기능 없이 부르는 criteria list · review --criteria · 보고서.
 # 구현 프롬프트 · 검증 프롬프트 · 대조표 판정이 같은 함수(feature_workspaces)로 범위를 정해서 대조표 항목이 같다.
 CRITERIA_SCOPE=()
+# 보안 기준(review.securityCriteria)을 더하는가: all(기능 없이 부름 — 있는 기준을 모두 보인다) · yes · no.
+#   기능 범위를 정하는 함수가 같이 정한다 — 구현 지시문 · 검증 지시문 · 대조표 판정이 같은 목록을 본다(docs/design/security-criteria.md)
+CRITERIA_SECURITY=all
 
 set_criteria_scope() { CRITERIA_SCOPE=("$@"); prepare_workspaces "$@"; }   # set_criteria_scope <이름|->...
 
-set_feature_criteria_scope() {  # set_feature_criteria_scope <id> → FEATURE_WORKSPACES 와 기준 범위
+set_feature_criteria_scope() {  # set_feature_criteria_scope <id> → FEATURE_WORKSPACES 와 기준 범위 · 보안 기준 여부
   load_feature_workspaces "$1"
   set_criteria_scope "${FEATURE_WORKSPACES[@]}"
+  CRITERIA_SECURITY="$(feature_security_state "$1")"
+}
+
+# 원장에 보안 표시(security)가 있으면 yes — 설계의 보안 칸 · 사람 · 게이트의 위험 파일 안전망이 붙인다
+feature_security_state() {  # feature_security_state <id> → yes | no
+  jq -r --arg id "$1" 'if any(.features[]; .id == $id and .security != null) then "yes" else "no" end' "$(features_file)"
 }
 
 all_config_names() {   # 루트(-) 그다음 워크스페이스. 워크스페이스가 없으면 - 하나(printf 에 인자가 없으면 빈 줄을 내서 따로 거른다)

@@ -36,6 +36,8 @@ feature_brief_block() {  # feature_brief_block <id>
        elif $feature_file then "\n상세 설계: \(.designDoc) — 이 기능만의 설계 파일이다. 이 파일만 읽고 그대로 따른다(다른 설계 문서는 열지 않는다). 인터페이스 · 데이터 · 연산 명세의 규칙과 케이스 · 오류 처리를 그대로 만들고, 검증 계획대로 확인한다."
        else "\n설계 문서: \(.designDoc) — 이 기능에 해당하는 구성 요소·설계 결정·요구 원천 절만 찾아 읽고 그대로 따른다." end)
     + (if (.figma // "") != "" then "\n\n[화면 기준 — Figma] \(.figma)\n- 이 노드를 Figma MCP 로 열어 레이아웃·간격·색·글꼴·상태(빈·로딩·오류)를 확인하고 그대로 만든다. 파일 전체를 훑지 않는다.\n- 저장소의 디자인 시스템(토큰·공용 컴포넌트)이 있으면 그것으로 표현한다. 값을 하드코딩해 흉내 내지 않는다.\n- Figma 를 열 수 없으면 추측해서 만들지 않는다. 판단 요청(needsDecision)으로 그렇다고 알린다." else "" end)
+    + (if .security == null then ""
+       else "\n\n[보안 대상] \(.security.reason) (표시: \(.security.by))\n- 아래 품질 기준의 보안 항목(S…)을 지킨다. 각 항목의 확인 방법에 적힌 보안 시험(남의 자원 접근 · 위조 토큰 · 위험한 입력 등)을 이 기능의 시험으로 쓴다 — 검증자가 시험이 있는지와 통과하는지를 본다." end)
     # Claude Design 화면은 저장소 안 사본이 계약이다 — 루프에는 원본을 여는 도구(Artifact)가 없다(docs/design/claude-design.md D1)
     + (if .claudeDesign == null then ""
        else "\n\n[화면 기준 — Claude Design 사본] \(.claudeDesign.screens)\n원본(사람이 보는 것): \(.claudeDesign.link)"

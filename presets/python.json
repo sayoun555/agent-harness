@@ -37,7 +37,10 @@
     "criteria": [
       "backend.md"
     ],
-    "guidance": []
+    "guidance": [],
+    "securityCriteria": [
+      "security-backend.md"
+    ]
   },
   "approval": {
     "riskGlobs": [

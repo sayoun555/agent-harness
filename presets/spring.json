@@ -132,6 +132,9 @@
       "backend.md",
       "oop-code.md",
       "spring-code.md"
+    ],
+    "securityCriteria": [
+      "security-backend.md"
     ]
   },
   "approval": {

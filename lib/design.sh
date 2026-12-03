@@ -29,6 +29,7 @@ readonly BASELINE_APPLIED="반영"
 readonly BASELINE_NOT_APPLICABLE="해당 없음"
 readonly WORKSPACE_COLUMN="워크스페이스"   # 기능 분해의 선택 열 (워크스페이스 프로젝트에서 design new 가 넣는다)
 readonly DEPENDS_COLUMN="앞 기능"          # 기능 분해의 선택 열 — import 가 dependsOn 으로 옮긴다
+readonly SECURITY_COLUMN="보안"            # 기능 분해의 선택 열 — 보안 대상이면 이유, 아니면 - (import 가 원장 security 로)
 readonly REASON_COLUMN="이유"              # 설계 결정의 선택 열 — 왜 이 선택인가 · 버린 선택지 (또는 ADR 문서)
 readonly HUMAN_SECTION="사람 작업"         # 선택 절 — 루프가 하지 않는 일. import 가 원장의 사람 작업으로 넣는다
 
@@ -109,13 +110,18 @@ column_values() {
 
 # 기능 분해 표 → [{id, description, acceptance, screen, dependsOn, workspaces}]. 목록 칸은 쉼표로 나누고 - 와 빈 칸은 뺀다.
 feature_rows_json() {  # feature_rows_json <doc>
-  table_rows "$1" "기능 분해" | jq -Rsc --arg header "$(table_header "$1" "기능 분해")" --arg deps "$DEPENDS_COLUMN" --arg ws "$WORKSPACE_COLUMN" '
+  table_rows "$1" "기능 분해" | jq -Rsc --arg header "$(table_header "$1" "기능 분해")" --arg deps "$DEPENDS_COLUMN" --arg ws "$WORKSPACE_COLUMN" \
+      --arg sec "$SECURITY_COLUMN" '
     def list($i): if $i == null then [] else ((.[$i] // "") | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "" and . != "-"))) end;
+    def text($i): if $i == null then "" else ((.[$i] // "") | gsub("^\\s+|\\s+$"; "") | if . == "-" then "" else . end) end;
     ($header | split("\t")) as $h
-    | ($h | index($deps)) as $di | ($h | index($ws)) as $wi
+    | ($h | index($deps)) as $di | ($h | index($ws)) as $wi | ($h | index($sec)) as $si
+    | ($h | index("화면")) as $sc
     | split("\n") | map(select(length > 0) | split("\t")
-        | {id: (.[0] // ""), description: (.[1] // ""), acceptance: (.[2] // ""), screen: (.[3] // ""),
-           dependsOn: list($di), workspaces: list($wi)})'
+        | {id: (.[0] // ""), description: (.[1] // ""), acceptance: (.[2] // ""),
+           # 화면 칸: 머리줄에 "화면" 이 있으면 그 칸, 없으면 예전처럼 네 번째 칸 — 단 그 자리가 이름 있는 선택 열(앞 기능 · 워크스페이스 · 보안)이면 화면이 아니다
+           screen: (if $sc != null then (.[$sc] // "") elif ([$di, $wi, $si] | index(3)) == null then (.[3] // "") else "" end),
+           dependsOn: list($di), workspaces: list($wi), security: text($si)})'
 }
 
 # 문서의 기능들이 적은 워크스페이스 (- 와 빈 칸은 빼고, 처음 나온 순서로)

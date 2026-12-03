@@ -64,6 +64,12 @@ cmd_edit() {
   elif has_flag --screens "$@"; then
     die "$EXIT_USAGE" "--screens 는 --claude-design 과 함께 준다"
   fi
+  if has_flag --security "$@"; then
+    value="$(flag_value --security "$@")"
+    if [[ -z "$value" ]]; then patch="$(jq -c '. + {security: null}' <<<"$patch")"
+    else patch="$(jq -c --argjson v "$(security_json "$value")" '. + {security: $v}' <<<"$patch")"; fi
+    changed+=(보안)
+  fi
   # 화면 기준은 하나다 — 고친 뒤의 모양으로 본다(Figma 를 지우면서 Claude Design 을 넣는 것은 된다)
   jq -e --arg id "$id" --argjson patch "$patch" '
     (.features[] | select(.id == $id)) + $patch | ((.figma // "") != "" and .claudeDesign != null)' "$(features_file)" >/dev/null \
@@ -79,7 +85,7 @@ cmd_edit() {
     require_known_workspaces "$value"
     patch="$(jq -c --argjson v "$(workspaces_json "$value")" '. + {workspaces: (if ($v | length) == 0 then null else $v end)}' <<<"$patch")"; changed+=(워크스페이스)
   fi
-  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --design · --figma · --claude-design · --depends-on · --workspaces)"
+  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --design · --figma · --claude-design · --security · --depends-on · --workspaces)"
   # null 은 그 칸을 지운다(설계 문서 · Figma · 앞 기능 · 워크스페이스 해제)
   json_update "$(features_file)" \
     '(.features[] | select(.id == $id)) |= ((. + $patch) | delpaths([$patch | to_entries[] | select(.value == null) | [.key]]))' \
@@ -87,7 +93,8 @@ cmd_edit() {
   # 워크스페이스가 바뀌면 게이트가 도는 폴더와 대조표 항목이 바뀐다 — 받은 판정은 무효다.
   #   Claude Design 사본은 구현 · 검증의 계약이라 바뀌면 판정의 근거가 사라진다(설계 결정 D4). Figma 는 링크가 가리키는 노드가
   #   살아서 바뀌어 왔으니 지금처럼 다시 열지 않는다.
-  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --design "$@" || has_flag --workspaces "$@" || has_flag --claude-design "$@"; then
+  #   보안 표시가 바뀌면 대조표 항목(보안 기준)이 바뀐다 — 같은 까닭으로 다시 연다
+  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --design "$@" || has_flag --workspaces "$@" || has_flag --claude-design "$@" || has_flag --security "$@"; then
     reopen_for_new_definition "$id" "$(IFS=,; echo "${changed[*]}") 이(가)"
   fi
   trace_add edit "$(jq -cn --arg id "$id" --arg what "$(IFS=,; echo "${changed[*]}")" '{feature: $id, changed: $what}')"

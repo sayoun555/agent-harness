@@ -4120,7 +4120,7 @@ test_design_workspace_column_scopes_baseline_and_import() {
             | .workspaces[1].overrides.design = {baselineChecks: [{id: "W1", title: "로딩 · 에러 · 빈 상태", ask: "세 상태가 있는가"}]}'
   local doc
   doc="$(h design new screens)"
-  assert_contains "$(cat "$doc")" "| id | 설명 | acceptance | 화면 | 앞 기능 | 워크스페이스 |" "(선택 열은 이름으로 찾는다 — 워크스페이스 열이 끝에 붙는다)"
+  assert_contains "$(cat "$doc")" "| id | 설명 | acceptance | 화면 | 앞 기능 | 보안 | 워크스페이스 |" "(선택 열은 이름으로 찾는다 — 워크스페이스 열이 끝에 붙는다)"
   assert_contains "$(cat "$doc")" "| S1 | 동시 수정 경합 |"
   assert_contains "$(cat "$doc")" "| W1 | 로딩 · 에러 · 빈 상태 |"
   doc="$(h design new api-only --workspaces server)"
@@ -4784,6 +4784,78 @@ test_options_per_workspace_settings_and_light_advice() {
   assert_eq "$(jq -c '[.workspaces[] | .overrides.runtime.enabled // null]' .harness/project.json)" '[null,true]'
   h options off runtime >/dev/null
   assert_eq "$(jq -c '[.workspaces[] | .overrides.runtime // null]' .harness/project.json)" '[null,null]' "(빈 껍데기를 남기지 않는다)"
+}
+
+# ── 보안 기준은 보안이 필요한 기능에만 (docs/design/security-criteria.md) ──────────
+#   보안 기준(S1~)은 표시된 기능의 구현 · 검증 지시문과 대조표에만 실린다. 무관한 기능의 지시문은 한 바이트도 늘지 않는다
+test_security_criteria_only_for_marked_features() {
+  add_feature plain "목록" 'true'
+  local before
+  before="$(h prompt implement plain)"
+  jq '.review.securityCriteria = ["security-backend.md"]' .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "보안 기준"
+  h feature add --id login --desc "로그인" --acceptance true --security "인증 — 비밀번호 · 세션" >/dev/null
+  assert_eq "$(h prompt implement plain)" "$before" "(무관한 기능의 지시문은 그대로다)"
+  local brief
+  brief="$(h prompt implement login)"
+  assert_contains "$brief" "## S1."
+  assert_contains "$brief" "[보안 대상] 인증 — 비밀번호 · 세션"
+  assert_contains "$(h prompt review login)" "- S1:"
+  assert_not_contains "$(h prompt review plain)" "- S1:"
+  assert_contains "$(h criteria list)" "S1" "(기능 없이 보면 있는 기준을 모두 보인다)"
+  assert_contains "$(h feature list)" "[보안]"
+  # 대조표 판정도 같은 목록이다 — 보안 대상은 S 항목까지 채워야 승인되고, 무관한 기능은 S 항목 없이 승인된다
+  #   (범위 없는 기능 둘을 한 트리에서 판정하지 않게 하나씩 판정하고 되돌린다)
+  mkdir -p .harness/verdicts
+  h feature verify login >/dev/null 2>&1
+  full_checklist login > .harness/verdicts/login.json
+  assert_contains "$(cat .harness/verdicts/login.json)" '"S1"'
+  assert_exit 0 h feature review login --verdict-file .harness/verdicts/login.json
+  h feature reset login >/dev/null 2>&1
+  h feature verify plain >/dev/null 2>&1
+  full_checklist plain > .harness/verdicts/plain.json
+  assert_not_contains "$(cat .harness/verdicts/plain.json)" '"S1"'
+  assert_exit 0 h feature review plain --verdict-file .harness/verdicts/plain.json
+  assert_exit 2 h feature add --id x --desc x --acceptance true --security "" "(이유 없이 표시하지 않는다)"
+}
+
+# 표시를 빠뜨려도, 사람이 정해 둔 위험 파일(approval.riskGlobs)을 바꾼 기능은 게이트 통과 때 보안 대상이 된다
+test_gate_marks_security_when_risky_files_change() {
+  jq '.approval.riskGlobs = ["*auth*"] | .review.securityCriteria = ["security-backend.md"]' .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "위험 파일"
+  add_feature login "로그인" 'test -f src/auth.js'
+  echo 'export const login = () => true;' > src/auth.js
+  assert_contains "$(h feature verify login)" "보안 대상으로 표시했다"
+  assert_eq "$(jq -r '.features[] | select(.id == "login") | .security.by' .harness/features.json)" "위험 파일"
+  assert_contains "$(h prompt review login)" "- S1:" "(검증자는 보안 항목을 본다)"
+  git checkout -q -- . 2>/dev/null; rm -f src/auth.js
+  add_feature sub "빼기" 'grep -q sub src/math.js'
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  h feature verify sub >/dev/null 2>&1
+  assert_eq "$(jq -r '.features[] | select(.id == "sub") | .security // "없음"' .harness/features.json)" "없음"
+}
+
+test_security_mark_edit_reopens() {
+  add_feature a "에이" 'true'
+  h feature verify a >/dev/null 2>&1
+  assert_eq "$(status_of a)" "verified"
+  h feature edit a --security "인가 — 남의 기록" >/dev/null
+  assert_eq "$(status_of a)" "pending" "(대조표 항목이 바뀌니 받은 판정은 무효다)"
+  assert_eq "$(jq -c '.features[0].security' .harness/features.json)" '{"by":"사람","reason":"인가 — 남의 기록"}'
+  h feature edit a --security '' >/dev/null
+  assert_eq "$(jq -c '.features[0].security // null' .harness/features.json)" 'null'
+}
+
+test_design_import_carries_security_column() {
+  write_design docs/design/calc.md "사람 결정: 없음"
+  # 기능 분해 표에만 "보안" 열을 더한다(머리 · 구분 줄은 그 표의 것만)
+  awk '/^\| id \| 설명 \| acceptance \|$/ { print "| id | 설명 | acceptance | 보안 |"; getline; print "|---|---|---|---|"; next }
+       /^\| calc-sub \|/ { print $0 " 입력 — 숫자 검증 |"; next } /^\| calc-mul \|/ { print $0 " - |"; next } { print }' \
+    docs/design/calc.md > d.tmp && mv d.tmp docs/design/calc.md
+  assert_exit 0 h design check docs/design/calc.md
+  h design import docs/design/calc.md >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "calc-sub") | .security' .harness/features.json)" '{"by":"설계","reason":"입력 — 숫자 검증"}'
+  assert_eq "$(jq -c '.features[] | select(.id == "calc-mul") | .security // null' .harness/features.json)" 'null'
 }
 
 # 입력창 위 band(hooks/harness-band.tsx)가 그리는 한 줄 — 통과/전체, 사람이 손댈 것, 켜진 선택 기능

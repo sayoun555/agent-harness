@@ -3,7 +3,7 @@
 # criteria.sh — 기준 파일 찾기·읽기. source 전용.
 #
 #   설계 기준   design.criteria                                     (설계 단계)
-#   검증 기준   review.commonCriteria → review.criteria → .harness/criteria/*.md   (구현·검증)
+#   검증 기준   review.commonCriteria → review.criteria → (보안 대상 기능이면) review.securityCriteria → .harness/criteria/*.md   (구현·검증)
 #
 # 이름만 적으면 하네스의 design/criteria/, 경로(/ 포함)면 프로젝트 파일.
 # 프로젝트가 직접 쌓은 기준은 .harness/criteria/ 에 두면 설정 없이 자동으로 들어간다.
@@ -43,6 +43,8 @@ project_criteria_files() {
 
 review_criteria_files() {
   scoped_config_lines '.review.commonCriteria' '.review.criteria' | resolve_criteria_files
+  # 보안 기준은 보안 대상 기능에만 — 무관한 기능의 지시문 · 대조표는 그대로다(docs/design/security-criteria.md)
+  [[ "$CRITERIA_SECURITY" == no ]] || scoped_config_lines '.review.securityCriteria' | resolve_criteria_files
   project_criteria_files
 }
 

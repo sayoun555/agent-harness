@@ -1,4 +1,5 @@
 --- stdout
 {"id":"add-total","result":"pass","status":"verified","attempts":0,"reason":"모든 게이트 통과","detail":""}
 --- stderr
+🔒 add-total: 위험 파일(src/main/java/com/x/adapter/PaymentClient.java)을 바꿔 보안 대상으로 표시했다 — 검증 대조표에 보안 기준이 들어간다
 --- exit 0

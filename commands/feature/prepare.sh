@@ -3,8 +3,15 @@
 # feature 준비 — add · claim · preflight. commands/feature.sh 가 source 한다.
 #
 
+# 보안 표시 → {by, reason}. 이유가 없으면 멈춘다 — 왜 보안 대상인지가 검증자의 판단 근거다
+security_json() {  # security_json <이유> [설계|사람]
+  [[ -n "$1" ]] || die "$EXIT_USAGE" "보안 대상의 이유를 적는다 (예: --security '인증 — 비밀번호 · 세션')"
+  [[ -z "${2:-}" || "$2" == 설계 || "$2" == 사람 ]] || die "$EXIT_USAGE" "--security-by 는 설계 · 사람: $2"
+  jq -cn --arg r "$1" --arg by "${2:-사람}" '{by: $by, reason: $r}'
+}
+
 cmd_add() {
-  local id desc acceptance design decisions figma baseline deps problem file workspaces claude_design='null'
+  local id desc acceptance design decisions figma baseline deps problem file workspaces claude_design='null' security='null'
   id="$(flag_value --id "$@")"
   desc="$(flag_value --desc "$@")"
   acceptance="$(flag_value --acceptance "$@")"
@@ -21,6 +28,10 @@ cmd_add() {
   elif has_flag --screens "$@"; then
     die "$EXIT_USAGE" "--screens 는 --claude-design 과 함께 준다"
   fi
+  # 보안 대상 — 그 기능에만 보안 기준 · 보안 시험이 붙는다. 왜 보안 대상인지 함께 남긴다(설계 import 는 --security-by 설계)
+  if has_flag --security "$@"; then
+    security="$(security_json "$(flag_value --security "$@")" "$(flag_value --security-by "$@")")"
+  fi
   require_known_workspaces "$(flag_value --workspaces "$@")"
   workspaces="$(workspaces_json "$(flag_value --workspaces "$@")")"
   jq -e 'type == "array"' <<<"${decisions:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--decisions-json 은 [{question, answer, reason?}] 배열"
@@ -36,12 +47,13 @@ cmd_add() {
                                       + (if ($decisions | length) == 0 then {} else {decisions: $decisions} end)
                                       + (if $figma == "" then {} else {figma: $figma} end)
                                       + (if $claude == null then {} else {claudeDesign: $claude} end)
+                                      + (if $security == null then {} else {security: $security} end)
                                       + (if ($baseline | length) == 0 then {} else {baseline: $baseline} end)
                                       + (if ($deps | length) == 0 then {} else {dependsOn: $deps} end)
                                       + (if ($workspaces | length) == 0 then {} else {workspaces: $workspaces} end)]' \
     --arg id "$id" --arg desc "$desc" --arg acc "$acceptance" --arg design "$design" --arg figma "$figma" \
     --argjson decisions "${decisions:-[]}" --argjson baseline "${baseline:-[]}" --argjson deps "$deps" --argjson workspaces "$workspaces" \
-    --argjson claude "$claude_design"
+    --argjson claude "$claude_design" --argjson security "$security"
   echo "➕ 기능 추가: $id"
 }
 
