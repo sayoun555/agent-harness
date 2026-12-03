@@ -81,16 +81,17 @@ run_gates() {  # run_gates <id> → 0 이면 모두 통과
   return 0
 }
 
-# 보안 표시 안전망 — 표시 없는 기능이 위험 파일(approval.riskGlobs)을 바꿨으면 보안 대상으로 표시한다.
-#   설계가 보안 칸을 빠뜨려도 결제 · 인증 같은 변경은 보안 기준으로 검증받는다(docs/design/security-criteria.md R4).
+# 보안 표시 안전망 — 표시 없는 기능이 보안 파일(review.securityGlobs)을 바꿨으면 보안 대상으로 표시한다.
+#   설계가 보안 칸을 빠뜨려도 인증 · 결제 같은 변경은 보안 기준으로 검증받는다(docs/design/security-criteria.md R4).
+#   사람 승인용 riskGlobs 는 쓰지 않는다 — 마이그레이션처럼 보안과 무관한 것이 섞여 있다.
 #   범위가 있으면 그 파일만, 없으면 바뀐 파일(이때 소유자는 이 기능 하나다) — 게이트의 check 와 같은 대상이다.
 mark_security_by_risk() {  # mark_security_by_risk <id> <json-mode>
   [[ "$(feature_security_state "$1")" == yes ]] && return 0
   local risky
-  risky="$(risky_changed_files ${SCOPE[@]+"${SCOPE[@]}"} | awk 'NF' | paste -sd ',' - | sed 's/,/, /g')"
+  risky="$(security_changed_files ${SCOPE[@]+"${SCOPE[@]}"} | awk 'NF' | paste -sd ',' - | sed 's/,/, /g')"
   [[ -z "$risky" ]] && return 0
-  set_feature_fields "$1" "$(jq -cn --arg r "$risky" '{security: {by: "위험 파일", reason: $r}}')"
-  local notice="🔒 $1: 위험 파일($risky)을 바꿔 보안 대상으로 표시했다 — 검증 대조표에 보안 기준이 들어간다"
+  set_feature_fields "$1" "$(jq -cn --arg r "$risky" '{security: {by: "보안 파일", reason: $r}}')"
+  local notice="🔒 $1: 보안 파일($risky)을 바꿔 보안 대상으로 표시했다 — 검증 대조표에 보안 기준이 들어간다"
   if [[ "$2" -eq 1 ]]; then echo "$notice" >&2; else echo "$notice"; fi
 }
 
@@ -123,7 +124,7 @@ cmd_verify() {
     emit "$json_mode" "$(verify_pass_json "$id")" "✅ verify $id: 통과 → verified (다음: 독립 검증)"
     mark_security_by_risk "$id" "$json_mode"
     set_criteria_scope "${FEATURE_WORKSPACES[@]}"
-    CRITERIA_SECURITY="$(feature_security_state "$id")"
+    set_feature_security_scope "$id"
     [[ "$json_mode" -eq 0 ]] && criteria_change_notice "$id" >&2
     return 0
   fi

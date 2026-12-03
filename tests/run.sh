@@ -4821,18 +4821,43 @@ test_security_criteria_only_for_marked_features() {
 
 # 표시를 빠뜨려도, 사람이 정해 둔 위험 파일(approval.riskGlobs)을 바꾼 기능은 게이트 통과 때 보안 대상이 된다
 test_gate_marks_security_when_risky_files_change() {
-  jq '.approval.riskGlobs = ["*auth*"] | .review.securityCriteria = ["security-backend.md"]' .harness/project.json > p && mv p .harness/project.json
-  git commit -qam "위험 파일"
+  # 안전망은 보안 글롭(review.securityGlobs)을 본다 — 사람 승인용 위험 파일(approval.riskGlobs)에는 마이그레이션처럼
+  #   되돌리기 어려울 뿐 보안과 무관한 것이 섞여 있다
+  jq '.review.securityGlobs = ["*auth*"] | .approval.riskGlobs = ["*migration*"] | .review.securityCriteria = ["security-backend.md"]' \
+    .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "보안 글롭"
   add_feature login "로그인" 'test -f src/auth.js'
   echo 'export const login = () => true;' > src/auth.js
   assert_contains "$(h feature verify login)" "보안 대상으로 표시했다"
-  assert_eq "$(jq -r '.features[] | select(.id == "login") | .security.by' .harness/features.json)" "위험 파일"
+  assert_eq "$(jq -r '.features[] | select(.id == "login") | .security.by' .harness/features.json)" "보안 파일"
   assert_contains "$(h prompt review login)" "- S1:" "(검증자는 보안 항목을 본다)"
   git checkout -q -- . 2>/dev/null; rm -f src/auth.js
-  add_feature sub "빼기" 'grep -q sub src/math.js'
-  echo 'export const sub = (a, b) => a - b;' >> src/math.js
-  h feature verify sub >/dev/null 2>&1
-  assert_eq "$(jq -r '.features[] | select(.id == "sub") | .security // "없음"' .harness/features.json)" "없음"
+  add_feature mig "스키마" 'test -f src/migration_1.sql'
+  echo 'alter table t add c int;' > src/migration_1.sql
+  h feature verify mig >/dev/null 2>&1
+  assert_eq "$(jq -r '.features[] | select(.id == "mig") | .security // "없음"' .harness/features.json)" "없음" \
+    "(되돌리기 어려운 파일이라도 보안 파일이 아니면 표시하지 않는다)"
+}
+
+# 보안 칸에 항목을 고르면 그 항목만 붙는다 — 쓰지 않는 항목의 기준 · 시험을 반복하지 않는다
+test_security_items_limit_criteria() {
+  jq '.review.securityCriteria = ["security-backend.md"]' .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "보안 기준"
+  h feature add --id edit-record --desc "기록 고치기" --acceptance true --security "S2, S4 — 남의 기록을 고친다" >/dev/null
+  assert_eq "$(jq -c '.features[0].security' .harness/features.json)" '{"by":"사람","reason":"남의 기록을 고친다","items":["S2","S4"]}'
+  local brief review
+  brief="$(h prompt implement edit-record)"
+  assert_contains "$brief" "## S2."
+  assert_contains "$brief" "## S4."
+  assert_not_contains "$brief" "## S1." "(고르지 않은 항목은 싣지 않는다)"
+  assert_contains "$brief" "이미 있는 공용 장치" "(다른 기능이 시험한 장치는 다시 시험하지 않는다)"
+  review="$(h prompt review edit-record)"
+  assert_contains "$review" "- S2:"
+  assert_not_contains "$review" "- S3:"
+  assert_exit 2 h feature add --id x --desc x --acceptance true --security "S99 — 없는 항목"
+  # 항목을 적지 않으면 그 스택의 보안 항목 모두
+  h feature add --id all --desc "모두" --acceptance true --security "인증" >/dev/null
+  assert_contains "$(h prompt review all)" "- S6:"
 }
 
 test_security_mark_edit_reopens() {

@@ -125,6 +125,15 @@
     "securityCriteria": [
       "security-backend.md",
       "security-frontend.md"
+    ],
+    "_securityGlobsAbout": "보안 대상 안전망의 파일 글롭 — 표시 없는 기능이 이 파일을 바꾸면 게이트 통과 때 보안 대상으로 표시한다. 사람 승인용 approval.riskGlobs 와 따로 둔다(그쪽에는 마이그레이션처럼 되돌리기 어려울 뿐 보안과 무관한 것이 있다).",
+    "securityGlobs": [
+      "*auth*",
+      "*Auth*",
+      "*middleware.ts",
+      "*proxy.ts",
+      "*session*",
+      "*payment*"
     ]
   },
   "state": {

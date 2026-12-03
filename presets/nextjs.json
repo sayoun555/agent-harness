@@ -71,6 +71,14 @@
     "securityCriteria": [
       "security-backend.md",
       "security-frontend.md"
+    ],
+    "securityGlobs": [
+      "*auth*",
+      "*Auth*",
+      "*middleware.ts",
+      "*proxy.ts",
+      "*session*",
+      "*payment*"
     ]
   },
   "approval": {

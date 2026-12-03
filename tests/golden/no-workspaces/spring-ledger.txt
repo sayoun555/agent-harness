@@ -12,7 +12,7 @@
       "lastFailureFingerprint": "f1cfe22882d0",
       "verifiedChange": "47e3b957b285b74a382a2e827b60128323e118a2",
       "security": {
-        "by": "위험 파일",
+        "by": "보안 파일",
         "reason": "src/main/java/com/x/adapter/PaymentClient.java"
       },
       "lastReview": {

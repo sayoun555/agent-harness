@@ -135,6 +135,16 @@
     ],
     "securityCriteria": [
       "security-backend.md"
+    ],
+    "securityGlobs": [
+      "*auth*",
+      "*Auth*",
+      "*security*",
+      "*Security*",
+      "*Jwt*",
+      "*jwt*",
+      "*payment*",
+      "*Payment*"
     ]
   },
   "approval": {

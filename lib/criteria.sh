@@ -44,9 +44,32 @@ project_criteria_files() {
 review_criteria_files() {
   scoped_config_lines '.review.commonCriteria' '.review.criteria' | resolve_criteria_files
   # 보안 기준은 보안 대상 기능에만 — 무관한 기능의 지시문 · 대조표는 그대로다(docs/design/security-criteria.md)
-  [[ "$CRITERIA_SECURITY" == no ]] || scoped_config_lines '.review.securityCriteria' | resolve_criteria_files
+  if [[ "$CRITERIA_SECURITY" == yes && -n "$CRITERIA_SECURITY_ITEMS" ]]; then
+    scoped_config_lines '.review.securityCriteria' | resolve_criteria_files | security_items_files
+  elif [[ "$CRITERIA_SECURITY" != no ]]; then
+    scoped_config_lines '.review.securityCriteria' | resolve_criteria_files
+  fi
   project_criteria_files
 }
+
+# 고른 보안 항목만 담은 사본 — 머리(원칙)와 그 항목의 절만 남긴다. 쓰지 않는 항목의 기준 · 시험을 싣지 않는다.
+#   .harness/runs/criteria/<파일>.<항목들>.md 에 쓴다(같은 항목이면 같은 내용 — 기준 버전 해시가 흔들리지 않는다)
+security_items_files() {  # security_items_files < 보안 기준 파일 목록 → 사본 경로 목록
+  local file out dir="$PROJECT_HARNESS_DIR/runs/criteria"
+  mkdir -p "$dir"
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    out="$dir/$(basename "$file" .md).${CRITERIA_SECURITY_ITEMS// /-}.md"
+    awk -v keep=" $CRITERIA_SECURITY_ITEMS " '
+      /^## [A-Z][0-9]+\. / { id = $2; sub(/\.$/, "", id); show = index(keep, " " id " ") > 0; started = 1 }
+      !started || show' "$file" > "$out"
+    grep -qE '^## [A-Z][0-9]+\. ' "$out" && printf '%s\n' "$out"
+  done
+  return 0
+}
+
+# 보안 기준 항목 ID (기능 범위와 상관없이 있는 것 모두) — 보안 칸의 항목 검사에 쓴다
+security_criterion_ids() { ( CRITERIA_SCOPE=(); scoped_config_lines '.review.securityCriteria' | resolve_criteria_files | criterion_index | cut -f1 ); }
 
 print_files() {  # print_files < 파일 목록 — 이어 붙여 출력
   local file

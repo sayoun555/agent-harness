@@ -12,7 +12,7 @@
       "lastFailureFingerprint": "8f210350c57a",
       "verifiedChange": "2edfe35055aadb316c02994d173a20772aef84fb",
       "security": {
-        "by": "위험 파일",
+        "by": "보안 파일",
         "reason": "src/lib/auth.ts"
       },
       "lastReview": {

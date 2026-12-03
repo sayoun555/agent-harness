@@ -327,13 +327,19 @@ CRITERIA_SCOPE=()
 # 보안 기준(review.securityCriteria)을 더하는가: all(기능 없이 부름 — 있는 기준을 모두 보인다) · yes · no.
 #   기능 범위를 정하는 함수가 같이 정한다 — 구현 지시문 · 검증 지시문 · 대조표 판정이 같은 목록을 본다(docs/design/security-criteria.md)
 CRITERIA_SECURITY=all
+CRITERIA_SECURITY_ITEMS=""   # 고른 보안 항목(빈칸으로) — 비면 그 스택의 보안 항목 모두
 
 set_criteria_scope() { CRITERIA_SCOPE=("$@"); prepare_workspaces "$@"; }   # set_criteria_scope <이름|->...
 
 set_feature_criteria_scope() {  # set_feature_criteria_scope <id> → FEATURE_WORKSPACES 와 기준 범위 · 보안 기준 여부
   load_feature_workspaces "$1"
   set_criteria_scope "${FEATURE_WORKSPACES[@]}"
+  set_feature_security_scope "$1"
+}
+
+set_feature_security_scope() {  # set_feature_security_scope <id> → CRITERIA_SECURITY · CRITERIA_SECURITY_ITEMS
   CRITERIA_SECURITY="$(feature_security_state "$1")"
+  CRITERIA_SECURITY_ITEMS="$(jq -r --arg id "$1" '[.features[] | select(.id == $id) | (.security.items // [])[]] | join(" ")' "$(features_file)")"
 }
 
 # 원장에 보안 표시(security)가 있으면 yes — 설계의 보안 칸 · 사람 · 게이트의 위험 파일 안전망이 붙인다

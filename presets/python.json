@@ -40,6 +40,12 @@
     "guidance": [],
     "securityCriteria": [
       "security-backend.md"
+    ],
+    "securityGlobs": [
+      "*auth*",
+      "*security*",
+      "*permission*",
+      "*payment*"
     ]
   },
   "approval": {
