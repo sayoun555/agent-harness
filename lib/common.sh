@@ -199,7 +199,7 @@ auto_commit_enabled() {
 # json_update <file> <jq-filter> [jq args...] — 임시 파일에 쓰고 mv 한다.
 # 임시 파일. 템플릿을 늘 $TMPDIR 아래로 준다 — macOS 의 mktemp 는 템플릿이 없으면 TMPDIR 을 보지 않고 시스템의 사용자 임시
 #   폴더(/var/folders/…/T)에 만든다. Claude Code 샌드박스는 TMPDIR(/tmp/claude-<uid>)만 쓰게 열어 두어서, 템플릿 없는 mktemp 는
-#   샌드박스 안에서 실패했다(docs/troubleshooting.md T3). 실패하면 1 — 부르는 쪽이 확인한다.
+#   샌드박스 안에서 실패했다(docs/troubleshooting/T03-macos-mktemp-ignores-tmpdir.md). 실패하면 1 — 부르는 쪽이 확인한다.
 temp_file() { mktemp "${TMPDIR:-/tmp}/harness.XXXXXX"; }
 
 json_update() {

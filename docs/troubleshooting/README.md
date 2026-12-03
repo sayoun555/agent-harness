@@ -1,0 +1,33 @@
+# 트러블슈팅 — 하네스를 만들다 부딪힌 문제
+
+현장(다른 저장소에서 하네스를 쓰다)에서 나온 문제는 [현장 보고](../field-reports/README.md)에 있다. 여기는 하네스를 만들고 시험하다 생긴 문제다.
+
+문제 하나에 파일 하나다(`T<번호>-<영문 요약>.md`). 번호는 한 번 주면 바꾸지 않는다 — 커밋 · 코드 주석 · 다른 문서가 그 번호로 가리킨다. 항목마다 이 순서로 적는다.
+
+| 칸 | 적는 것 |
+|---|---|
+| 배경 | 무엇을 만들던 중이었고, 문제가 난 부품이 원래 무슨 일을 하는가 |
+| 현상 | 실제로 본 것 — 명령과 출력 원문 |
+| 조사 과정 | 세운 가설, 가설마다 돌린 실험과 결과. 틀린 가설도 남긴다 |
+| 원인 | 재현 · 실험 · 문서로 확인한 것만. 어느 코드의 어느 동작인지, 왜 그동안 드러나지 않았는지 |
+| 해결 | 고친 코드(고치기 전 · 후)와 그렇게 고친 이유 |
+| 버린 방법 | 다른 해결책과 버린 이유 |
+| 확인 | 고친 것이 맞다는 근거 — 시험 이름, 다시 돌린 결과 |
+| 배운 점 | 다음에 같은 종류의 문제를 먼저 의심할 곳 |
+
+출력 원문의 사용자 이름 · 기계마다 다른 경로는 `<uid>` · `…` 로 바꿔 적었다.
+
+| ID | 문제 | 영향 | 고친 곳 |
+|---|---|---|---|
+| [T1](T01-sandbox-usage-unreadable.md) | 샌드박스 안에서 요금제 사용량을 읽지 못한다 | 계정 한도 보호가 조용히 꺼진다 | `lib/sandbox.sh` |
+| [T2](T02-ask-rules-inside-sandbox.md) | 사용자의 `rm` 확인 규칙은 샌드박스에서도 걸린다 | (고치지 않음 — 설계대로) | — |
+| [T3](T03-macos-mktemp-ignores-tmpdir.md) | 게이트가 사유 없이 실패한다 (macOS `mktemp`) | 샌드박스 루프가 한 기능도 통과하지 못한다 | `lib/common.sh` 외 13곳 |
+| [T4](T04-ledger-overwritten-by-head.md) | 원장의 실패 기록이 옛 원장으로 덮였다 | 막힌 기능이 처음 상태로 돌아간다 | `lib/park.sh` · `lib/record.sh` · `lib/changes.sh` |
+| [T5](T05-design-in-one-file.md) | 설계가 한 파일에 몰리고 기능의 상세 설계가 표 칸에 밀렸다 | 구현자가 매번 60~190KB 를 읽는다, 상세 설계가 얕다 | `design/templates/` · `lib/design.sh` · `commands/design.sh` |
+| [T6](T06-template-text-passes-empty-check.md) | 양식이 미리 채운 글이 빈 절 검사를 통과시킨다 | 채우지 않은 기능 파일이 검사를 통과한다 | `design/templates/feature.md` |
+| [T7](T07-review-side-effect-undo-too-wide.md) | 검증 부작용 되돌리기가 다른 기능이 기록한 파일까지 치웠다 | 통과한 기능의 코드가 트리에서 빠진다 | `commands/feature/gate.sh` · `lib/prompts.sh` |
+| [T8](T08-sandbox-build-toolchains.md) | 샌드박스 안에서 Java · Gradle · Docker · 로컬 서버가 돌지 않았다 | Spring · Android · 웹 e2e 프로젝트의 샌드박스 루프가 게이트를 하나도 통과하지 못한다 | `lib/sandbox.sh` · 프리셋 |
+| [T9](T09-gate-failure-detail-lost.md) | 게이트 실패 기록에 실패한 테스트 이름이 없었다 | 승인 · 재구현 · 사후 조사 모두 무엇이 깨졌는지 모른다 | `lib/cli.sh` · `commands/feature/gate.sh` · Gradle 프리셋 |
+| [T10](T10-jq-label-keyword.md) | 선택 기능 요약 줄이 jq 문법 오류로 비었다 | 세션 시작 · 사전 점검 첫 줄이 사라지고 샌드박스 시험까지 실패 | `lib/options.sh` |
+
+T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)

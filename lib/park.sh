@@ -22,7 +22,7 @@ has_changes_outside_ledger() {
 restore_clean_tree_keeping_ledger() {
   local ledger backup
   ledger="$(features_file)"
-  # 백업이 안 되면 되돌리지 않는다 — 되돌리면 원장의 실패 기록 · 상태가 HEAD 의 옛 원장으로 덮인다(docs/troubleshooting.md T4)
+  # 백업이 안 되면 되돌리지 않는다 — 되돌리면 원장의 실패 기록 · 상태가 HEAD 의 옛 원장으로 덮인다(docs/troubleshooting/T04-ledger-overwritten-by-head.md)
   backup="$(temp_file)" && cp "$ledger" "$backup" \
     || die "$EXIT_CONFIG" "원장을 임시 파일로 옮기지 못해 작업 트리를 되돌리지 않았다(TMPDIR=${TMPDIR:-}) — 변경은 그대로 있다"
   git reset -q --hard HEAD

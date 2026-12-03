@@ -244,7 +244,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 **Docker 를 쓰는 테스트(Testcontainers 등).** 프리셋은 Docker 소켓을 열지 않는다. Docker 데몬은 샌드박스 밖에서 돌아, 소켓에 붙으면 컨테이너로 샌드박스가 막은 폴더에도 닿는다 — 격리가 사실상 풀린다. 그래도 루프에서 돌려야 하면 프로젝트가 스스로 적는다: `"allowUnixSockets": ["/var/run/docker.sock", "~/.docker/run/docker.sock"]`(macOS Docker Desktop). 또는 Docker 를 부르는 명령만 샌드박스 밖으로 뺀다: `"excludedCommands": ["docker compose *"]` — 그 명령은 격리되지 않는다. 사전 점검이 더 연 것과 샌드박스 밖 명령을 보여 준다.
 
-워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(프리셋 것도 함께 적는다). 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기 · Java · Gradle · Docker · 로컬 포트)와 고친 까닭은 [트러블슈팅](docs/troubleshooting.md)에 있다.
+워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(프리셋 것도 함께 적는다). 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기 · Java · Gradle · Docker · 로컬 포트)와 고친 까닭은 [트러블슈팅](docs/troubleshooting/README.md)에 있다.
 
 **경량 모드.** `harness options on light`(= `loop.mode: "light"`)로 켠다(비우면 표준). 구현자가 강한 모델 · 높은 추론 노력(예: Opus xhigh)이라 기능마다 에이전트를 여럿 띄울 필요가 적을 때 쓴다.
 
@@ -413,7 +413,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 왜 이렇게 만들었는지는 [docs/research/](docs/research/README.md) 에 있다. 논문과 신뢰도 티어, 업계 자료, 이전 하네스의 파일럿 측정, 베이스 평가, 결정마다의 근거 강도.
 구조는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-현장 보고와 그에 따른 변경은 [docs/field-reports.md](docs/field-reports.md). 하네스를 만들며 부딪힌 문제와 고친 까닭은 [docs/troubleshooting.md](docs/troubleshooting.md).
+현장 보고와 그에 따른 변경은 [docs/field-reports/](docs/field-reports/README.md). 하네스를 만들며 부딪힌 문제와 고친 까닭은 [docs/troubleshooting/](docs/troubleshooting/README.md).
 
 ## 테스트
 
@@ -428,7 +428,7 @@ node tests/fuzz-ledger.mjs            # 원장 퍼즈: 명령을 무작위 순�
 
 ## 알려진 한계
 
-**실제로 확인한 범위.** 현장 적용은 다섯 곳이다([현장 보고](docs/field-reports.md)). 이 절은 결함 목록이 아니라 "현장에서 돌려 본 것과 테스트로만 본 것" 의 구분이다.
+**실제로 확인한 범위.** 현장 적용은 다섯 곳이다([현장 보고](docs/field-reports/README.md)). 이 절은 결함 목록이 아니라 "현장에서 돌려 본 것과 테스트로만 본 것" 의 구분이다.
 - Android 신규 저장소: 루프 없이 기능마다 서브에이전트, 커밋 없이 운용(보고 A~D).
 - C 펌웨어 저장소: 기능 19개 · 검증된 파일 40개 · 직접 쓴 코드 약 8천 줄(소스 약 5,900 · 시험 약 2,500, SDK·생성 코드 제외). 커밋 없이 순차 루프, 기본 에이전트(보고 E). 이 실행에서 나온 결함(E1~E9)을 고친 뒤로는 아직 다시 돌리지 않았다.
 - 서버 · 웹 · 앱 모노레포: 워크스페이스 4개(Spring · Next.js · Android · iOS), 기능 127개 중 40개 통과, 사람 없이 돈 루프 14번(`--detach` · `--wait-for-reset`), 독립 검증 67번(승인 51 · 반려 16) — 수치는 보고 N 시점. 커밋 없이 순차, 하네스 전용 에이전트(보고 I~N · Q). 보고 Q 의 기준선 유실(통과 코드가 보관 때 쓸려 나감)을 고친 0.3.10 은 아직 그 현장에서 돌리지 않았다.

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-프로젝트에 끼워 쓰는 범용 에이전트 하네스다. 코어는 이 저장소에만 있고, 각 프로젝트는 `.harness/project.json` 설정과 원장만 가진다. 쓰는 법과 부품 표는 `README.md`, 루프 그래프 · 상태 · 소유권은 `docs/ARCHITECTURE.md`, 결정의 근거는 `docs/research/`, 현장에서 나온 문제와 반영은 `docs/field-reports.md` 에 있다.
+프로젝트에 끼워 쓰는 범용 에이전트 하네스다. 코어는 이 저장소에만 있고, 각 프로젝트는 `.harness/project.json` 설정과 원장만 가진다. 쓰는 법과 부품 표는 `README.md`, 루프 그래프 · 상태 · 소유권은 `docs/ARCHITECTURE.md`, 결정의 근거는 `docs/research/`, 현장에서 나온 문제와 반영은 `docs/field-reports/`, 만들다 부딪힌 문제는 `docs/troubleshooting/`, 기능 설계는 `docs/design/` 에 있다.
 
 ## 명령
 
@@ -43,5 +43,9 @@ bash tests/golden/no-workspaces.sh bin/harness tests/golden/no-workspaces   # �
 - **테스트.** `tests/run.sh` 는 PATH 앞에 기본 가짜 `claude` 를 둔다(플러그인은 사용자 범위로 설치됐다고 답하고 나머지는 실패) — 결과가 이 머신의 설치 상태에 흔들리지 않게. 개별 테스트는 자기 가짜(`fake_claude_bin` · `fake_loop_claude` · `plugin_list_claude`)를 앞에 둔다. `assert_exit` 는 뒤의 인자를 모두 명령에 넘긴다(설명 인자 없음). 새 테스트는 고친 줄을 일부러 깨 봐서 실제로 잡는지 확인한다.
 - **권한 · 가드.** 허용 규칙(`harness permissions`)을 에이전트가 쓸 수 있는 데이터(원장의 acceptance, 워크스페이스 설정 등)에서 자동으로 넓히지 않는다. 기준을 느슨하게 하는 명령(`criteria remove`)은 진행 중인 기능이 있으면 거부한다 — 루프 안 에이전트가 자기가 어긴 기준을 빼지 못하게.
 - **규칙을 늘리지 않는다.** 하네스의 원칙은 "진짜 목표만 확실히 쥔다" 이다. 땜빵(그 자리만 막는 수정) 대신 원인을 구조로 고치고, 에이전트 지시문 · 기준을 늘리는 변경은 현장 근거나 측정이 있을 때만 한다. 토큰 · 비용 판단은 실측으로 한다.
-- **글.** 사용자 출력 · 주석 · 문서는 한국어, 짧은 문장이다. 현장 보고는 `docs/field-reports.md` 에 보고 · 확인 · 반영 표로 남기되 현장 프로젝트 이름은 쓰지 않는다.
+- **글.** 사용자 출력 · 주석 · 문서는 한국어, 짧은 문장이다. 현장 프로젝트 이름은 쓰지 않는다.
+- **문서 구조.** 쌓이는 문서는 폴더 하나에 항목마다 .md 하나, 폴더의 `README.md` 는 목차만 둔다. 한 파일이 300줄을 넘거나 주제가 섞이면 나눈다. 표 칸에는 짧은 값만 둔다.
+  - 현장 보고: `docs/field-reports/<보고 글자>-<영문 요약>.md`. 항목마다 `## <ID>` 소제목 아래 **보고 · 확인 · 반영** 을 문단으로 쓰고, 목차 표에 한 줄을 더한다.
+  - 트러블슈팅: `docs/troubleshooting/T<번호>-<영문 요약>.md`(배경 · 현상 · 조사 과정 · 원인 · 해결 · 버린 방법 · 확인 · 배운 점). 번호는 바꾸지 않는다 — 코드 주석 · 커밋이 번호로 가리킨다.
+  - 기능 설계: `docs/design/<기능>.md`. 연구 · 실측 기록: `docs/research/<주제>.md`.
 - **커밋 · 푸시.** 커밋 메시지에 AI 공동 작성자나 트레일러를 넣지 않는다. 작업은 `test/<이름>` 브랜치에서 하고, 공개 저장소라 push 와 main 병합은 저장소 주인이 확인한 뒤에 한다.

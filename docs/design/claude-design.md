@@ -44,7 +44,7 @@
 | 검증 문맥 절 | commands/review.sh | `## 화면 기준 (Claude Design 사본)` 과 대조 기준 | R1 | C1 |
 | 설계 묶음 검사 · 가져오기 | lib/design.sh, commands/design.sh | 화면 칸의 링크를 Figma · Claude Design 으로 가르고, 사본이 없으면 검사가 실패한다 | R5 | C1 |
 | 설계 단계 안내 | skills/harness/SKILL.md, lib/criteria.sh | Claude 가 화면을 만들고 사본을 저장하는 법, 사람은 고르기만 | R2 | C2 |
-| 문서 | README.md, docs/field-reports.md, docs/research/claude-design.md | 쓰는 법 · 버린 선택지의 실측 | R1~R5 | — |
+| 문서 | README.md, docs/field-reports/Y-claude-design.md, docs/research/claude-design.md | 쓰는 법 · 버린 선택지의 실측 | R1~R5 | — |
 
 ## 인터페이스
 

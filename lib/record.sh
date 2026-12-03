@@ -175,7 +175,7 @@ park_as_patch() {  # park_as_patch <id> [paths...] → 패치 경로 (변경이 
 # set_aside_changes <id> <kind> — 변경을 치우고 원장에 위치를 적는다
 #   변경이 트리를 떠나므로 진행 중 표시와 범위를 함께 푼다. 범위를 쥔 채로 두면 그 파일을 고쳐야 하는
 #   다른 기능의 claim 이 계속 거부된다. 승인으로 되가져오면 보관본의 경로로 범위를 다시 잡는다(adopt_patch_scope).
-#   진행 중 표시 · 범위는 보관한 뒤에 푼다 — 보관이 실패하면(멈춤) 트리에 남은 변경의 주인 표시를 잃지 않게(docs/troubleshooting.md T4).
+#   진행 중 표시 · 범위는 보관한 뒤에 푼다 — 보관이 실패하면(멈춤) 트리에 남은 변경의 주인 표시를 잃지 않게(docs/troubleshooting/T04-ledger-overwritten-by-head.md).
 set_aside_changes() {
   local id="$1" kind="$2" ref parked
   scope_of "$id"   # 풀기 전에 읽는다 — 보관할 경로다
