@@ -18,7 +18,8 @@
     "testCommand": "echo tested",
     "testCommandWhen": "audit",
     "formatCommand": "echo formatted $(date)",
-    "formatCheckCommand": "test -d src"
+    "formatCheckCommand": "test -d src",
+    "_testCommandAbout": "testCommand 에 -q 를 붙이지 않는다. 조용히 모드의 Gradle 은 실패한 테스트 이름을 내지 않고 '2 tests completed, 1 failed' 와 보고서 경로만 낸다 — 게이트 실패 요약과 구현자 지시문에 무엇이 깨졌는지가 빠진다(현장 보고 X2, 실측). 컴파일 오류는 -q 에서도 나와 compileCommand 는 그대로 둔다."
   },
   "rules": {
     "_driftIgnoreAbout": "검증 후 변경 감지(drift)에서 빼는 파일 글롭. 모든 기능이 고치는 공용 기록 · 색인 문서(목차 · 작업 기록)를 넣는다 — 사람이 한 줄 고칠 때마다 그 파일을 가진 통과 기능이 전부 다시 열리지 않게. 코드는 넣지 않는다(사람이 고친 코드를 다시 검증하는 것이 drift 의 목적). * 는 / 도 넘는다.",

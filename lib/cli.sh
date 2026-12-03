@@ -35,12 +35,29 @@ lines_to_json() { jq -Rsc 'split("\n") | map(select(length > 0))'; }
 split_commas() { tr ',' '\n' <<<"$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | awk 'NF'; }
 
 # run_step <command> → 출력 끝부분을 STEP_OUTPUT 에 담고 명령의 종료 코드를 돌려준다
+#   실패하면 전체 출력을 STEP_LOG(임시 파일)에 둔다. 부른 쪽이 keep_step_log 로 .harness/runs/gate/ 에 옮기거나
+#   drop_step_log 로 지운다 — 끝 몇십 줄(STEP_OUTPUT)만으로는 원인이 빠지는 도구가 있다(현장 보고 X2: Spring 테스트가
+#   실패하면 끝 40줄이 모두 종료 로그였다). 성공하면 바로 지운다.
 STEP_OUTPUT=""
+STEP_LOG=""
 run_step() {
-  local command="$1" log code=0
-  log="$(temp_file)" || { STEP_OUTPUT="명령 출력을 받을 임시 파일을 만들지 못했다(TMPDIR=${TMPDIR:-}) — 실행하지 않았다"; return 1; }
-  bash -c "$command" > "$log" 2>&1 || code=$?
-  STEP_OUTPUT="$(tail -n "$(cfg '.loop.failureTailLines')" "$log")"
-  rm -f "$log"
+  local command="$1" code=0
+  drop_step_log
+  STEP_LOG="$(temp_file)" || { STEP_LOG=""; STEP_OUTPUT="명령 출력을 받을 임시 파일을 만들지 못했다(TMPDIR=${TMPDIR:-}) — 실행하지 않았다"; return 1; }
+  bash -c "$command" > "$STEP_LOG" 2>&1 || code=$?
+  STEP_OUTPUT="$(tail -n "$(cfg '.loop.failureTailLines')" "$STEP_LOG")"
+  [[ "$code" -eq 0 ]] && drop_step_log
   return "$code"
+}
+
+drop_step_log() { [[ -n "$STEP_LOG" ]] && rm -f "$STEP_LOG"; STEP_LOG=""; return 0; }
+
+# keep_step_log <이름> → 마지막으로 실패한 단계의 전체 출력을 .harness/runs/gate/<이름>.log 로 옮기고 그 경로(프로젝트 기준)를 출력
+#   이름마다 마지막 실패 하나만 남는다(같은 기능이 다시 실패하면 덮는다). 남길 출력이 없으면 빈 출력.
+keep_step_log() {
+  [[ -n "$STEP_LOG" && -f "$STEP_LOG" ]] || return 0
+  mkdir -p "$PROJECT_ROOT/.harness/runs/gate"
+  mv -f "$STEP_LOG" "$PROJECT_ROOT/.harness/runs/gate/$1.log" || { drop_step_log; return 0; }
+  STEP_LOG=""
+  printf '%s\n' ".harness/runs/gate/$1.log"
 }

@@ -76,7 +76,7 @@ cmd_approve() {
   if ! run_gates "$id"; then
     undo_bring_back "$id"
     trace_add approve "$(jq -cn --arg id "$id" --arg step "$FAILED_STEP" --arg detail "${FAILED_DETAIL:0:300}" \
-      '{feature: $id, result: "gate-failed", step: $step, detail: $detail}')"
+      '{feature: $id, result: "gate-failed", step: $step, detail: $detail}' | with_failed_log)"
     die "$EXIT_GATE_FAILED" "승인 전 게이트 실패($FAILED_STEP) — 커밋하지 않았다. awaiting-approval 유지, 변경은 $(parked_ref "$id") 에 그대로 있다"$'\n'"$FAILED_DETAIL"
   fi
   if ! record_passing "$id" " (사람 승인)" "$STATUS_AWAITING"; then

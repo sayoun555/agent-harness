@@ -1,5 +1,5 @@
 {
-  "_about": "harness options 가 안내하는 선택 기능. 하네스는 공개 범용 도구라, 환경을 타거나(운영체제 · 빌드 도구) 검증을 줄이거나 사람이 값을 정해야 하는 기능은 기본으로 꺼 둔다(whyOff). 대신 쓰는 사람이 있는 줄 모르는 일이 없게 harness options · init · 세션 시작 · 루프 사전 점검이 이 목록으로 상태를 알린다. path: .harness/project.json 의 설정 경로. kind: bool(켜면 true) · equals(켜면 on 값) · count(2 이상이면 켜짐, 값을 주면 그 수) · percent(1~100, 값이 필요) · paths(쉼표로 경로, 값이 필요). on: 값을 주지 않고 켤 때 쓰는 값(null 이면 값이 필요하다 — example 을 보여 준다). ready: 이 기계 · 설정에서 켜도 도는지 하네스가 확인하는 검사 이름. overrides: 이 기능이 켜져 있으면 쓰이지 않는 다른 기능과 그 이유 — 둘 다 켜져 있으면 그 기능에 경고로 붙는다.",
+  "_about": "harness options 가 안내하는 선택 기능. 하네스는 공개 범용 도구라, 환경을 타거나(운영체제 · 빌드 도구) 검증을 줄이거나 사람이 값을 정해야 하는 기능은 기본으로 꺼 둔다(whyOff). 대신 쓰는 사람이 있는 줄 모르는 일이 없게 harness options · init · 세션 시작 · 루프 사전 점검이 이 목록으로 상태를 알린다. path: .harness/project.json 의 설정 경로. kind: bool(켜면 true) · equals(켜면 on 값) · count(2 이상이면 켜짐, 값을 주면 그 수) · percent(1~100, 값이 필요) · paths(쉼표로 경로, 값이 필요). on: 값을 주지 않고 켤 때 쓰는 값(null 이면 값이 필요하다 — example 을 보여 준다). ready: 이 기계 · 설정에서 켜도 도는지 하네스가 확인하는 검사 이름. overrides: 이 기능이 켜져 있으면 쓰이지 않는 다른 기능과 그 이유 — 둘 다 켜져 있으면 그 기능에 경고로 붙는다. perWorkspace: 워크스페이스가 있으면 이 설정을 워크스페이스마다 읽고 쓴다(빌드 · 실행 렌즈 설정은 워크스페이스마다 따로라 루트 값이 워크스페이스에 닿지 않는다) — harness options on 이름 [워크스페이스,…], 빼면 꺼진 곳 모두. needs: 이 설정이 뜻을 갖는 데 필요한 값의 경로 — 비어 있는 곳은 켤 곳으로 세지 않는다. needsMissing: 켤 곳이 하나도 없을 때 알릴 문장. off: 끌 때 적는 값(지운 뒤에도 프리셋이 켜 두었을 때) — 없으면 kind 의 기본. recommends: 이 기능이 켜져 있으면 함께 켜기를 권하는 기능과 그 이유 — 그 기능이 꺼진 곳이 있으면 이 기능에 경고로 붙는다.",
   "options": [
     {
       "id": "sandbox",
@@ -33,6 +33,9 @@
       "scope": "loop run 과 대화 세션의 루프 모두.",
       "overrides": {
         "parallel": "경량 모드가 켜져 있어 순차로 돈다 — 병렬 구현은 경량 모드를 끄면 쓰인다"
+      },
+      "recommends": {
+        "tests-per-feature": "기능마다 검증자가 없는데 전체 테스트는 루프 끝에만 돈다 — 다른 기능의 테스트를 깬 변경이 루프 끝 묶음 검증까지 숨는다"
       }
     },
     {
@@ -67,6 +70,27 @@
       "scope": "loop run 과 대화 세션의 루프 모두."
     },
     {
+      "id": "tests-per-feature",
+      "title": "기능마다 전체 테스트",
+      "path": [
+        "build",
+        "testCommandWhen"
+      ],
+      "kind": "equals",
+      "on": "verify",
+      "off": "audit",
+      "perWorkspace": true,
+      "needs": [
+        "build",
+        "testCommand"
+      ],
+      "needsMissing": "전체 테스트 명령(build.testCommand)이 어디에도 없다 — 켜도 돌 것이 없다. project.json(워크스페이스면 그 overrides)에 적는다",
+      "what": "게이트가 acceptance 다음에 그 기능이 건드린 곳(워크스페이스)의 전체 테스트(build.testCommand)를 돌린다. 기능의 acceptance 는 자기 테스트만 보니, 다른 기능의 테스트를 깬 변경이 그 기능의 게이트에서 바로 걸리고 구현자가 그 자리에서 고친다.",
+      "when": "경량 모드(기능마다 검증자가 없다)이거나, 기능끼리 같은 파일 · 계약을 많이 나눠 쓸 때. 전체 테스트가 빠른 곳(웹 단위 테스트 몇 초)부터.",
+      "whyOff": "기능마다 전체 테스트를 돈다 — 스택에 따라 분 단위(Gradle · 시뮬레이터). 기본은 루프 끝 audit 에서 한 번이다: 싸지만 깨진 것은 루프 끝에야 보이고 어느 기능이 깨뜨렸는지는 모른다.",
+      "scope": "feature verify 게이트(루프 · 사람 · 승인 모두). 워크스페이스가 있으면 워크스페이스마다 켠다 — 느린 곳(시뮬레이터 테스트 등)은 빼고 켤 수 있다. 설정은 build.testCommandWhen(verify)이다."
+    },
+    {
       "id": "design-references",
       "title": "디자인 참고 자료",
       "path": [
@@ -95,7 +119,13 @@
       "what": "기능마다 게이트 마지막에 앱을 설치 · 실행하고 화면을 찍고 로그를 받아 검증자에게 넘긴다.",
       "when": "화면 · 동작을 실제로 띄워 봐야 확인되는 앱(안드로이드 · 웹).",
       "whyOff": "무겁다 — 기능마다 앱을 띄운다. 설치 · 실행 · 화면 명령(runtime.setup · screens)을 프리셋이나 프로젝트가 적어야 한다.",
-      "scope": "feature verify 의 마지막 게이트(루프 · 사람 모두)."
+      "scope": "feature verify 의 마지막 게이트(루프 · 사람 모두). 워크스페이스가 있으면 워크스페이스마다 켠다 — 그 워크스페이스를 건드린 기능의 게이트에서 돈다.",
+      "perWorkspace": true,
+      "needs": [
+        "runtime",
+        "screens"
+      ],
+      "needsMissing": "찍을 화면 명령(runtime.screens)이 없다 — android · nextjs 프리셋에는 있다. 다른 스택은 project.json 에 적는다"
     }
   ]
 }

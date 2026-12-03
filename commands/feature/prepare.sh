@@ -196,6 +196,7 @@ check_format_ready() {
   check="$(workspace_build_command "$ROOT_WORKSPACE" formatCheckCommand)"   # 빌드 파일이 아직 없으면 빈 값(build.requiresFiles)
   if [[ -n "$check" ]] && ! run_locked_step "$check"; then
     PREFLIGHT_PROBLEMS+=("포맷 검사가 루프 전부터 실패한다($check) — 포매터($(cfg '.build.formatCommand'))를 한 번 돌려 반영하거나 build.formatCheckCommand 를 비운다"$'\n'"$STEP_OUTPUT")
+    drop_step_log   # 포맷 검사의 끝부분이면 고칠 파일이 보인다 — 전체 출력은 남기지 않는다
   fi
   has_workspaces || return 0
   for name in "${WS_NAMES[@]}"; do
@@ -207,6 +208,7 @@ check_format_ready() {
     [[ -z "$check" ]] && continue
     run_locked_step "$check" && continue
     PREFLIGHT_PROBLEMS+=("워크스페이스 $name 의 포맷 검사가 루프 전부터 실패한다($check) — 포매터($(workspace_build_command "$name" formatCommand))를 한 번 돌려 반영하거나 그 워크스페이스의 build.formatCheckCommand 를 비운다"$'\n'"$STEP_OUTPUT")
+    drop_step_log
   done
   return 0
 }

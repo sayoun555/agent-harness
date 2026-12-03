@@ -440,6 +440,8 @@ test_approve_runs_gates_before_committing() {
   assert_eq "$(status_of pay)" "awaiting-approval"
   assert_eq "$(git status --porcelain)" "" "(되가져온 변경을 다시 뺀다)"
   assert_eq "$(parked_ref_of pay)" "harness/pay"
+  assert_eq "$(grep '"event":"approve"' .harness/trace.jsonl | tail -1 | jq -r .log)" ".harness/runs/gate/pay.log" \
+    "(승인 게이트가 실패해도 전체 출력을 남긴다 — 현장 보고 X2 는 원인을 알 수 없었다)"
   jq '.build.compileCommand = ""' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "되돌림"
   assert_exit 0 h feature approve pay
   assert_eq "$(status_of pay)" "passing"
@@ -623,6 +625,41 @@ test_full_tests_can_run_in_every_verify() {
   rm .git/BROKEN
   assert_exit 0 h feature verify sub
   assert_eq "$(h feature audit --json | jq -c .testsFailed)" '[]' "(verify 로 두면 audit 에서는 돌리지 않는다)"
+}
+
+# 게이트 실패 요약은 출력의 끝 몇십 줄이다. 끝에 종료 로그가 쌓이는 도구(Spring 테스트)면 실패한 테스트 이름이 빠진다.
+#   실패한 단계의 전체 출력을 .harness/runs/gate/<기능>.log 에 남기고, 요약 끝 줄 · trace · 다시 구현할 지시문이 그 경로를 가리킨다(현장 보고 X2)
+test_gate_keeps_full_output_of_failed_step() {
+  # 루프 끝 audit 의 회귀 — 다시 구현할 지시문(lastFailureDetail)이 전체 출력을 가리킨다
+  add_feature sub "빼기" 'echo "first line"; grep -q "sub" src/math.js && test ! -e .git/BROKEN'
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  verify_and_review sub && h feature record sub >/dev/null 2>&1
+  touch .git/BROKEN   # 파일은 그대로 두고 acceptance 만 깨뜨린다 — 파일이 바뀌면 회귀가 아니라 "검증 뒤 변경" 으로 다시 열린다
+  h feature audit >/dev/null 2>&1
+  rm .git/BROKEN
+  assert_eq "$(field_of sub lastFailure)" "audit 회귀"
+  assert_contains "$(field_of sub lastFailureDetail)" "(전체 출력: .harness/runs/gate/sub.log)"
+  assert_contains "$(cat .harness/runs/gate/sub.log)" "first line"
+  # 게이트 실패
+  add_feature mul "곱하기" 'echo "OrderTest > keeps() FAILED"; for i in $(seq 1 80); do echo "종료 로그 $i"; done; exit 1'
+  echo 'export const mul = (a, b) => a * b;' >> src/math.js
+  local out
+  out="$(h feature verify mul 2>&1)"
+  assert_not_contains "$out" "OrderTest > keeps() FAILED" "(끝 40줄에는 실패한 테스트 이름이 없다)"
+  assert_eq "$(tail -1 <<<"$out")" "(전체 출력: .harness/runs/gate/mul.log)" "(출력을 tail 로 줄여 보아도 남게 끝 줄에)"
+  assert_contains "$(cat .harness/runs/gate/mul.log)" "OrderTest > keeps() FAILED"
+  assert_eq "$(grep '"event":"verify"' .harness/trace.jsonl | tail -1 | jq -r .log)" ".harness/runs/gate/mul.log"
+  assert_contains "$(field_of mul lastFailureDetail)" "(전체 출력: .harness/runs/gate/mul.log)" "(다시 구현하는 구현자도 전체 출력을 찾아간다)"
+  assert_not_contains "$(git status --porcelain)" ".harness/runs" "(남긴 출력은 무시 목록 안이다)"
+}
+
+# 조용히 모드(-q)의 Gradle 은 실패한 테스트 이름을 내지 않는다(실측: "2 tests completed, 1 failed" 와 보고서 경로뿐).
+#   전체 테스트 명령에는 -q 를 붙이지 않는다 — 게이트 실패 요약 · 전체 출력에 무엇이 깨졌는지가 남아야 한다
+test_gradle_presets_print_failing_test_names() {
+  local preset
+  for preset in spring android; do
+    assert_not_contains "$(jq -r .build.testCommand "$HARNESS_DIR/presets/$preset.json")" " -q" "($preset)"
+  done
 }
 
 test_preflight_reports_plugin_agents_only_when_enabled() {
@@ -4502,20 +4539,21 @@ test_options_lists_off_features_with_reasons() {
   assert_contains "$out" "왜 기본은 꺼짐: Windows · WSL1"
   assert_contains "$out" "켜기: harness options on light"
   assert_contains "$out" "켜기: harness options on usage-budget 30" "(값이 필요한 기능은 예를 보여 준다)"
-  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,parallel,usage-budget,design-references,runtime"
+  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,parallel,usage-budget,tests-per-feature,design-references,runtime"
   assert_eq "$(h options --json | jq '[.[] | select(.enabled)] | length')" "0" "(기본은 모두 꺼짐)"
 }
 
 test_options_on_off_writes_project_config() {
   local before
-  before="$(jq -S . .harness/project.json)"
+  before="$(jq -S 'with_entries(select(.value != {}))' .harness/project.json)"
   h options on sandbox >/dev/null
   h options on light >/dev/null
   h options on parallel 3 >/dev/null
   h options on usage-budget 30 >/dev/null
   h options on design-references "~/a.md, docs/b.md" >/dev/null
-  assert_eq "$(jq -c '{s: .loop.headless.sandbox.enabled, m: .loop.mode, p: .loop.parallel, u: .loop.usageBudgetPercent, r: .design.references}' .harness/project.json)" \
-    '{"s":true,"m":"light","p":3,"u":30,"r":["~/a.md","docs/b.md"]}'
+  assert_contains "$(h options on tests-per-feature)" "⚠️ 켰지만 지금은 쓰이지 않는다: 전체 테스트 명령(build.testCommand)이 어디에도 없다"
+  assert_eq "$(jq -c '{s: .loop.headless.sandbox.enabled, m: .loop.mode, p: .loop.parallel, u: .loop.usageBudgetPercent, r: .design.references, t: .build.testCommandWhen}' .harness/project.json)" \
+    '{"s":true,"m":"light","p":3,"u":30,"r":["~/a.md","docs/b.md"],"t":"verify"}'
   assert_contains "$(h options)" "[켜짐] 병렬 구현 (parallel) — 지금: 3"
   assert_contains "$(h options)" "경량 모드가 켜져 있어 순차로 돈다" "(경량 모드가 켜져 있으면 병렬은 쓰이지 않는다고 알린다)"
   assert_exit 2 h options on parallel 1
@@ -4524,8 +4562,8 @@ test_options_on_off_writes_project_config() {
   assert_exit 2 h options on light extra
   assert_exit 2 h options on nope
   local id
-  for id in sandbox light parallel usage-budget design-references; do h options off "$id" >/dev/null; done
-  assert_eq "$(jq -S . .harness/project.json)" "$before" "(끄면 지운다 — 빈 껍데기를 남기지 않는다)"
+  for id in sandbox light parallel usage-budget design-references tests-per-feature; do h options off "$id" >/dev/null; done
+  assert_eq "$(jq -S 'with_entries(select(.value != {}))' .harness/project.json)" "$before" "(끄면 지운다 — 빈 껍데기를 남기지 않는다. init 이 둔 빈 build 도 함께 지워진다)"
   printf '%s\n' "$$" > .harness/loop.lock
   assert_exit 2 h options on light "(loop run 이 도는 중에는 바꾸지 않는다)"
   rm -f .harness/loop.lock
@@ -4547,6 +4585,39 @@ test_options_state_reaches_session_preflight_and_init() {
   assert_contains "$(h feature preflight --json | jq -r '.notes[0]')" "선택 기능 — 켜짐: 경량 모드" "(루프는 어떤 방식으로 도는지 첫 줄에 알린다)"
   rm -rf .harness .claude .gitignore
   assert_contains "$(h init --no-git-hooks 2>&1)" "선택 기능 — 기본은 꺼져 있다: 샌드박스 루프 · 경량 모드"
+}
+
+# 빌드 · 실행 렌즈 설정은 워크스페이스마다 따로다(루트 값을 물려받지 않는다). 선택 기능 안내도 워크스페이스마다 읽고 쓴다.
+#   경량 모드는 기능마다 검증자가 없어, 전체 테스트가 루프 끝에만 도는 곳이 있으면 알린다(현장 보고 X1: 다른 기능의 테스트를 깬
+#   변경 셋이 루프 끝 묶음 검증까지 숨었다 — 이미 있던 build.testCommandWhen 을 하네스가 알리지 않았다)
+test_options_per_workspace_settings_and_light_advice() {
+  make_workspace_project
+  ws_patch '.workspaces[1].overrides.build.testCommand = "npm run test"'
+  assert_eq "$(h options --json | jq -c '.[] | select(.id == "tests-per-feature") | {enabled, current, missing}')" \
+    '{"enabled":false,"current":[],"missing":["server","web"]}'
+  h options on light >/dev/null
+  local note
+  note="$(h feature preflight --json | jq -r '.notes[0]')"
+  assert_contains "$note" "⚠️ 경량 모드: 기능마다 검증자가 없는데 전체 테스트는 루프 끝에만 돈다"
+  assert_contains "$note" "꺼진 곳: server · web. 켜기: harness options on tests-per-feature server,web"
+  assert_contains "$(h options on tests-per-feature web)" "아직 꺼진 곳: server"
+  assert_eq "$(jq -c '[.workspaces[] | .overrides.build.testCommandWhen // null]' .harness/project.json)" '[null,"verify"]'
+  assert_eq "$(jq -c '.build.testCommandWhen // null' .harness/project.json)" 'null' "(루트에 적지 않는다 — 워크스페이스에 닿지 않는다)"
+  assert_contains "$(h options)" "[켜짐] 기능마다 전체 테스트 (tests-per-feature) — 켜진 곳: web / 꺼진 곳: server"
+  note="$(h feature preflight --json | jq -r '.notes[0]')"
+  assert_contains "$note" "켜짐: 경량 모드 · 기능마다 전체 테스트(web)" "(일부만 켜져 있으면 어디서 도는지 적는다)"
+  assert_contains "$note" "꺼진 곳: server. 켜기: harness options on tests-per-feature server"
+  h options on tests-per-feature >/dev/null   # 빼면 꺼진 곳 모두
+  assert_not_contains "$(h feature preflight --json | jq -r '.notes[0]')" "⚠️ 경량 모드"
+  assert_exit 2 h options on tests-per-feature "(켤 곳이 남지 않았다)"
+  assert_exit 2 h options on tests-per-feature nope "(없는 워크스페이스)"
+  h options off tests-per-feature server >/dev/null
+  assert_eq "$(jq -c '[.workspaces[] | .overrides.build.testCommandWhen // null]' .harness/project.json)" '[null,"verify"]'
+  # 실행 렌즈도 워크스페이스마다 — 찍을 화면이 있는 곳(nextjs 의 web)에만 켠다
+  h options on runtime >/dev/null
+  assert_eq "$(jq -c '[.workspaces[] | .overrides.runtime.enabled // null]' .harness/project.json)" '[null,true]'
+  h options off runtime >/dev/null
+  assert_eq "$(jq -c '[.workspaces[] | .overrides.runtime // null]' .harness/project.json)" '[null,null]' "(빈 껍데기를 남기지 않는다)"
 }
 
 # 입력창 위 band(hooks/harness-band.tsx)가 그리는 한 줄 — 통과/전체, 사람이 손댈 것, 켜진 선택 기능
@@ -4651,7 +4722,8 @@ test_preflight_stops_sandbox_loop_where_it_cannot_run() {
 
 # ── 실행 ────────────────────────────────────────────────────────────
 echo "harness tests"
-for name in $(declare -F | awk '{print $3}' | grep '^test_'); do
+# HARNESS_TEST_FILTER=정규식 이면 이름이 맞는 시험만 돈다(고치는 중에 한 무리만 다시 돌릴 때)
+for name in $(declare -F | awk '{print $3}' | grep '^test_' | grep -E "${HARNESS_TEST_FILTER:-.}"); do
   run_test "$name"
 done
 echo

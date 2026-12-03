@@ -6,12 +6,21 @@
 # 실패한 단계 이름과 요약을 FAILED_STEP / FAILED_DETAIL 에 남긴다.
 FAILED_STEP=""
 FAILED_DETAIL=""
+FAILED_LOG=""     # 실패한 단계의 전체 출력(.harness/runs/gate/<기능>.log). 크기 초과처럼 명령이 아닌 단계면 빈 값
+GATE_FEATURE=""   # run_gates 가 정한다 — 전체 출력을 그 기능 이름으로 남긴다
 
+# 요약(끝 몇십 줄) 뒤에 전체 출력 경로를 붙인다 — 구현자 지시문 · 사람이 보는 출력 · JSON 결과가 모두 이 요약을 쓴다.
+#   경로를 끝 줄에 두는 것은 사람이 출력을 tail 로 줄여 보아도 남게 하려는 것이다(현장 보고 X2 는 tail -3 으로 보았다).
 fail_gate() {  # fail_gate <단계> → 1
   FAILED_STEP="$1"
   FAILED_DETAIL="$STEP_OUTPUT"
+  FAILED_LOG="$(keep_step_log "${GATE_FEATURE:-gate}")"
+  [[ -n "$FAILED_LOG" ]] && FAILED_DETAIL+=$'\n'"(전체 출력: $FAILED_LOG)"
   return 1
 }
+
+# 실패 trace 에 전체 출력 경로를 싣는다 (없으면 그대로)
+with_failed_log() { jq -c --arg log "$FAILED_LOG" 'if $log != "" then . + {log: $log} else . end'; }
 
 # rules.sizePolicy 가 block-growth 면, 이번 변경으로 한도를 넘은 파일이 게이트를 막는다 (기본 warn: 검증 컨텍스트에만).
 #   워크스페이스 프로젝트면 한도와 정책을 파일마다 그 파일의 설정에서 읽는다.
@@ -43,6 +52,7 @@ run_build_step() {  # run_build_step <이름|-> <build 키> <단계> → 실패�
 #   → acceptance(저장소 루트에서 한 번) → 실행 렌즈(runtime.enabled 인 워크스페이스마다). 처음 실패에서 멈춘다.
 run_gates() {  # run_gates <id> → 0 이면 모두 통과
   local id="$1" acceptance guard workspace
+  GATE_FEATURE="$id"; FAILED_LOG=""
   acceptance="$(feature_field "$id" acceptance)"
   scope_of "$id"
   load_feature_workspaces "$id"
@@ -102,7 +112,7 @@ cmd_verify() {
   status="$(record_failure "$id" "$reason" "$FAILED_DETAIL")"
   set_aside_if_blocked "$id" "$status"
   trace_add verify "$(jq -cn --arg id "$id" --arg step "$FAILED_STEP" --arg status "$status" --arg detail "${FAILED_DETAIL:0:300}" \
-    '{feature: $id, result: "fail", step: $step, status: $status, detail: $detail}')"
+    '{feature: $id, result: "fail", step: $step, status: $status, detail: $detail}' | with_failed_log)"
   emit "$json_mode" "$(result_json "$id" fail "$reason" "$FAILED_DETAIL")" \
     "⛔ verify $id: $reason → $status"$'\n'"$FAILED_DETAIL"
   return "$EXIT_GATE_FAILED"
@@ -325,15 +335,17 @@ cmd_drift() {
 cmd_audit() {
   require_features_file
   # 검증 뒤에 바뀐 기능은 acceptance 를 돌리기 전에 다시 연다 — 통과해도 검증을 거치지 않은 변경이다
-  local id files regressed=() drifted=()
+  local id files log regressed=() drifted=()
   while IFS=$'\t' read -r id files; do
     [[ -n "$id" ]] && drifted+=("$id")
   done < <(reopen_drifted_features)
   while IFS= read -r id; do
     [[ -z "$id" ]] && continue
     run_locked_step "$(feature_field "$id" acceptance)" && continue
-    set_feature_fields "$id" "$(jq -cn --arg d "$STEP_OUTPUT" '{status: "pending", lastFailure: "audit 회귀", lastFailureDetail: $d}')"
-    trace_add audit "$(jq -cn --arg id "$id" '{feature: $id, result: "regressed"}')"
+    log="$(keep_step_log "$id")"
+    set_feature_fields "$id" "$(jq -cn --arg d "$STEP_OUTPUT" --arg log "$log" \
+      '{status: "pending", lastFailure: "audit 회귀", lastFailureDetail: ($d + (if $log != "" then "\n(전체 출력: \($log))" else "" end))}')"
+    trace_add audit "$(jq -cn --arg id "$id" --arg log "$log" '{feature: $id, result: "regressed"} + (if $log != "" then {log: $log} else {} end)')"
     regressed+=("$id")
   done < <(jq -r '.features[] | select(.status == "passing") | .id' "$(features_file)")
   local tests_failed=()
@@ -353,7 +365,7 @@ cmd_audit() {
 # testCommandWhen 이 audit 인 설정(루트 · 폴더가 있는 워크스페이스)마다 전체 테스트를 한 번 돌린다. 실패한 단계 이름을 한 줄씩.
 #   acceptance 는 기능마다 자기 것만 확인한다. 어느 acceptance 도 덮지 않는 기존 테스트가 깨져도 여기서 드러난다.
 audit_full_tests() {
-  local name command
+  local name command log
   load_config
   while IFS= read -r name; do
     [[ "$(workspace_cfg "$name" '.build.testCommandWhen')" == "audit" ]] || continue
@@ -361,8 +373,9 @@ audit_full_tests() {
     command="$(workspace_build_command "$name" testCommand)"
     [[ -z "$command" ]] && continue
     run_locked_step "$command" && continue
-    trace_add audit "$(jq -cn --arg step "$(step_label "테스트" "$name")" --arg d "$(tail -n 20 <<<"$STEP_OUTPUT")" \
-      '{result: "tests-failed", step: $step, detail: $d}')"
+    log="$(keep_step_log "audit-$(if [[ "$name" == "$ROOT_WORKSPACE" ]]; then echo root; else echo "$name"; fi)")"
+    trace_add audit "$(jq -cn --arg step "$(step_label "테스트" "$name")" --arg d "$(tail -n 20 <<<"$STEP_OUTPUT")" --arg log "$log" \
+      '{result: "tests-failed", step: $step, detail: $d} + (if $log != "" then {log: $log} else {} end)')"
     step_label "테스트" "$name"
   done < <(all_config_names)
 }

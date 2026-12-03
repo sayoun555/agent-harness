@@ -8,8 +8,9 @@
     "testPathPattern": "(^|/)(test|tests|androidTest|testDebug|testRelease|__tests__)/|[._-](test|spec)\\.[a-z]+$|Test\\.(kt|java)$"
   },
   "build": {
+    "_testCommandAbout": "testCommand 에 -q 를 붙이지 않는다. 조용히 모드의 Gradle 은 실패한 테스트 이름을 내지 않는다(spring 프리셋과 같은 이유, 현장 보고 X2). 컴파일 오류는 -q 에서도 나온다.",
     "compileCommand": "./gradlew compileDebugKotlin --console=plain -q",
-    "testCommand": "./gradlew testDebugUnitTest --console=plain -q"
+    "testCommand": "./gradlew testDebugUnitTest --console=plain"
   },
   "rules": {
     "maxFileLines": 300,

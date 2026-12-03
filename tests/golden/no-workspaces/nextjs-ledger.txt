@@ -42,8 +42,8 @@
       "attempts": 1,
       "repeats": 1,
       "lastFailure": "acceptance 실패",
-      "lastFailureDetail": "실패 1회",
-      "lastFailureFingerprint": "835e784fa707"
+      "lastFailureDetail": "실패 1회\n(전체 출력: .harness/runs/gate/always-fails.log)",
+      "lastFailureFingerprint": "4da70f9f9d9d"
     }
   ]
 }
