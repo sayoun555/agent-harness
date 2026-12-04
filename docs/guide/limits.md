@@ -22,7 +22,7 @@
 | Supabase · Terraform 애드온 | 패턴과 병합의 단위 테스트 |
 | Unreal 프리셋 | 가짜 `.uproject` · 가짜 엔진 스크립트로 감지 · 명령 작성 · 테스트 감시만. 실제 엔진으로는 아직 |
 | 경량 모드(`loop.mode: light`) | 단위 테스트 · 시뮬레이션까지. 실제 루프는 아직 |
-| 샌드박스 루프 | macOS 에서 실제 루프(작은 프로젝트, haiku)로 끝까지 확인했다. Linux · WSL2 와 프리셋의 빌드 도구 목록(Gradle · npm · uv 의 저장소 · 캐시)은 아직 — 빌드가 막히면 사전 점검이 보여 주는 목록에 더한다 |
+| 샌드박스 루프 | macOS 에서 실제 루프로 끝까지 확인했다(작은 프로젝트 · Claude Design 사본 기능). 현장에서 Java · Gradle · Testcontainers 서버 테스트가 샌드박스 안에서 통과했다(보고 Z8). macOS 에서 Playwright 의 Chromium 은 뜨지 않는다(T13). Linux · WSL2 는 아직 |
 | 실행기 모델(`loop.models.runner` = haiku) | 시뮬레이션이 모델 인자만 본다. 실제 루프에서 haiku 실행기가 명령 원문을 그대로 돌려주는지는 아직 — 응답을 잃으면 루프가 원장을 다시 읽고, 되풀이되면 `stuck` 으로 멈춘다 |
 | 원장 퍼즈 | 한 작업 트리의 원장 명령 조합만. 워크트리 병렬(adopt) · 루프 분기 · 실행 렌즈는 대상 밖(분기는 시뮬레이션이 본다) |
 

@@ -1,6 +1,7 @@
 # 기능 상세 설계: claude-design
 
 설명: 기능에 Claude Design 화면(링크 + 저장소 안 사본)을 붙여, 루프의 구현자가 사본을 읽고 만들고 검증자가 사본과 대조한다.
+실제로 어떻게 도는지: [workflows/claude-design.md](../workflows/claude-design.md)
 
 ## 목표
 

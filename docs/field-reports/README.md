@@ -1,7 +1,18 @@
 # 현장 보고와 반영
 
 실제 프로젝트에 하네스를 붙여 쓰면서 나온 문제와, 하네스가 어떻게 바뀌었는지 정리한다.
-보고 하나에 파일 하나다(`<보고 글자>-<영문 요약>.md`). 항목마다 소제목 아래에 보고 · 확인 · 반영을 문단으로 적는다. 하네스 스스로 · 퍼즈 · Windows 에서 찾은 것과 측정 · 남은 한계도 각자 파일이다.
+보고 하나에 파일 하나다(`<보고 글자>-<영문 요약>.md`). 300줄을 넘으면 `-2.md` 로 나눈다. 하네스 스스로 · 퍼즈 · Windows 에서 찾은 것과 측정 · 남은 한계도 각자 파일이다.
+
+항목마다 `## <ID> — <짧은 제목>` 아래 이 순서로 적는다.
+- **보고** — 현장이 보낸 내용(뜻을 바꾸지 않는다).
+- **확인** — 하네스 쪽이 코드로 확인한 것(그 칸이 있던 보고만).
+- **원인** — 어느 코드 · 어떤 동작 때문이었나.
+- **반영** — 무엇을 바꿨나(파일 · 설정 · 명령).
+- **왜 이렇게 고쳤나** — 이유와 버린 방법.
+- **시험** — 그 반영을 지키는 시험 이름과 커밋 해시.
+
+원인 · 이유는 그때의 커밋 메시지 · 고치기 전 코드 · 시험 주석 · 트러블슈팅 문서에서 확인한 것만 적었다. 근거가 없으면 "확인하지 못함" 이다.
+처음 기록이 지금 코드와 달라진 곳은 원문을 지우지 않고 "지금은 …" 으로 덧붙였다.
 
 아래 표는 처음 보고(A~E)의 적용 환경이다.
 
@@ -26,12 +37,14 @@
 | 보고 H — 레거시 리팩터링 현장 (8건) | [H-legacy-refactoring.md](H-legacy-refactoring.md) |
 | 보고 H 추가분 — 결제 단계를 돌린 뒤 (6건) | [H2-after-payment-stage.md](H2-after-payment-stage.md) |
 | 보고 I — 서버 · 웹 · 앱이 한 저장소에 있는 현장 (7건) | [I-monorepo-server-web-app.md](I-monorepo-server-web-app.md) |
-| 보고 J — 모노레포 첫 루프 (18건) | [J-monorepo-first-loop.md](J-monorepo-first-loop.md) |
+| 보고 J — 모노레포 첫 루프 (18건 중 J1~J9) | [J-monorepo-first-loop.md](J-monorepo-first-loop.md) |
+| 보고 J — 모노레포 첫 루프 (18건 중 J10~J18) | [J-monorepo-first-loop-2.md](J-monorepo-first-loop-2.md) |
 | 보고 K — 0.3.1 을 쓴 뒤 (7건) | [K-after-0-3-1.md](K-after-0-3-1.md) |
 | 보고 L — 판단 대기를 풀고 나서 (2건) | [L-after-decision-wait.md](L-after-decision-wait.md) |
 | 보고 M — 0.3.2 로 돌린 뒤 (4건) | [M-after-0-3-2.md](M-after-0-3-2.md) |
 | 보고 N — 0.3.2 운행 중 추가 (3건) | [N-during-0-3-2.md](N-during-0-3-2.md) |
 | 보고 O — Python 새 저장소, 설계부터 (12건) | [O-python-new-repo.md](O-python-new-repo.md) |
+| 보고 O 이어서 — O7~O12 | [O-python-new-repo-2.md](O-python-new-repo-2.md) |
 | 보고 P — 설계 전 자료 수집 저장소 (7건) | [P-research-repo-before-design.md](P-research-repo-before-design.md) |
 | 보고 Q — 모노레포 0.3.7 운행 (2026-11-21 ~ 23, 9건) | [Q-monorepo-0-3-7.md](Q-monorepo-0-3-7.md) |
 | 보고 R — Claude Code Code Mode (관찰 1건) | [R-code-mode.md](R-code-mode.md) |

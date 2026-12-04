@@ -27,6 +27,7 @@
 | `install.sh` · `.claude-plugin/` | 설치 스크립트, 플러그인 · 마켓플레이스 정보 |
 | `tests/` | 결정론 시험(`run.sh`) · 워크플로우 시뮬레이션 · 원장 퍼즈 · 골든 · mod 시험 |
 | [`docs/guide/`](docs/guide/README.md) | 기능마다 동작 · 설정 · 이유, 설치와 쓰기, 시험 · 알려진 한계 |
+| [`docs/workflows/`](docs/workflows/README.md) | 기능이 실제로 어떻게 도는지 — 그림 · 단계 · 갈림길 · 실제 예시 |
 | [`docs/design/`](docs/design/README.md) | 하네스 기능의 상세 설계 |
 | [`docs/research/`](docs/research/README.md) | 근거 — 논문 · 업계 자료 · 실측 |
 | [`docs/field-reports/`](docs/field-reports/README.md) | 실제 프로젝트에서 나온 문제와 반영 |
@@ -35,13 +36,13 @@
 
 ## 기능
 
-### 설계 — 요구에서 원장까지 ([안내](docs/guide/design.md))
+### 설계 — 요구에서 원장까지 ([안내](docs/guide/design.md) · [흐름](docs/workflows/design-to-ledger.md))
 - **설계 기준 · 양식** — 공통 · 스택 · 프로젝트 기준과 V-모델 기능 설계 양식(`design criteria` · `design new`).
 - **설계 묶음** — README(함께 쓰는 것) + 기능마다 상세 설계 파일 하나. 구현자 · 검증자는 자기 기능 파일만 읽는다.
 - **설계 검사** — 빈 절 · 요구 추적 · 인수 기준 · 케이스 표 · 공통 결정 일치를 검사하고, 통과한 설계만 원장에 넣는다(`design check` · `design import`).
-- **화면 기준** — 기능에 Figma 노드나 Claude Design 화면(저장소 안 사본)을 붙여 구현자가 따르고 검증자가 대조한다.
+- **화면 기준** — 기능에 Figma 노드나 Claude Design 화면(저장소 안 사본)을 붙여 구현자가 따르고 검증자가 대조한다([Claude Design 흐름](docs/workflows/claude-design.md)).
 
-### 게이트 — 결정론 검사 ([안내](docs/guide/gates.md))
+### 게이트 — 결정론 검사 ([안내](docs/guide/gates.md) · [흐름](docs/workflows/gate.md))
 - **check** — stub 마커 · 하드코딩 시크릿은 막고, 약한 마커 · 파일 크기 · 하드코딩 값은 경고한다.
 - **test-guard** — 테스트 케이스 · assertion 이 줄거나 skip 이 늘면 막는다.
 - **컴파일 · 포맷 · 전체 테스트** — 기능마다 또는 루프 끝에 스택의 빌드 명령을 돌린다.
@@ -49,19 +50,19 @@
 - **실행 렌즈 · Figma 렌즈** — 앱을 띄워 화면 · 로그를 검증자에게 주고, 렌더 결과를 디자인과 잰다(선택).
 - **CI 백스톱** — 전체 검사를 CI 에서 한 번 더.
 
-### 원장 — 기능의 상태와 소유권 ([안내](docs/guide/ledger.md))
+### 원장 — 기능의 상태와 소유권 ([안내](docs/guide/ledger.md) · [기록 흐름](docs/workflows/record.md))
 - **기능 원장** — 게이트 통과 → 독립 검증 → 기록의 상태 기계. 직접 편집은 훅이 막는다.
 - **앞 기능 · 사람 작업** — 의존하는 기능 · 사람이 줄 산출물이 끝날 때까지 기다린다.
 - **소유권 · 기준선 · drift** — 같은 트리의 여러 기능을 가르고, 커밋 없이도 기록하고, 검증 뒤 손으로 바뀐 파일을 찾아 다시 연다.
 - **사람이 하는 일** — 판단 요청 · 승인 · 사람 작업을 원장에 남겨 루프가 멈추지 않고 돈다.
 
-### 독립 검증 ([안내](docs/guide/review.md))
+### 독립 검증 ([안내](docs/guide/review.md) · [흐름](docs/workflows/review.md) · [보안 기준 흐름](docs/workflows/security-criteria.md))
 - **검증 문맥** — 기준 · 대조표 · footgun · 변경 diff · 게이트 경고를 구현자와 다른 검증자에게 준다.
 - **대조표 판정** — 빠진 항목이나 위반이 있으면 하네스가 반려한다.
 - **표준 프롬프트 · 검증 기준 관리** — 루프 · 스킬 · 사람이 같은 프롬프트를 쓰고, 프로젝트 기준을 더하고 고친다.
 - **보안 기준** — 보안이 필요한 기능(설계의 보안 칸 · 위험 파일을 바꾼 기능)에만 OWASP 기반 기준과 보안 시험을 붙인다. 다른 기능의 지시문은 그대로다.
 
-### 루프 — 사람 없이 돌리기 ([안내](docs/guide/loop.md))
+### 루프 — 사람 없이 돌리기 ([안내](docs/guide/loop.md) · [흐름](docs/workflows/loop.md) · [샌드박스 흐름](docs/workflows/sandbox-loop.md))
 - **루프 워크플로우** — 위 부품을 잇는 제한 루프. 순차 · 병렬, 같은 실패 반복이면 멈춘다.
 - **loop run** — 사람 없이 실행 · 떼어 띄우기 · 사용량 리셋 뒤 다시 돌기 · 상태 · 멈춤 · cron · GitHub 트리거.
 - **사용량 지키기** — 요금제 사용량을 바퀴마다 읽어 한도 · 루프 몫에서 멈춘다.

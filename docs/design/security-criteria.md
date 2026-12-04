@@ -1,6 +1,7 @@
 # 기능 상세 설계: security-criteria
 
 설명: 보안이 필요한 기능에만 보안 기준(OWASP 기반)과 보안 시험을 붙인다. 다른 기능의 지시문 · 대조표에는 실리지 않는다.
+실제로 어떻게 도는지: [workflows/security-criteria.md](../workflows/security-criteria.md)
 
 ## 목표
 

@@ -2835,7 +2835,8 @@ test_drift_absorbs_file_deleted_by_a_later_feature() {
   assert_contains "$(h feature drift)" "검증 후 바뀐 기능 없음" "(y 가 지운 파일은 검증된 변경이다)"
 }
 
-# 검증하며 띄운 도구가 바꾼 추적 파일 · 만든 파일은 판정을 제출할 때 게이트 때로 되돌린다(현장 보고 V2 — next dev 가 tsconfig.json 을 고쳤다)
+# 검증하며 띄운 도구가 바꾼 추적 파일 · 만든 파일은 판정을 제출할 때 검증자가 일을 시작한 때(prompt review)로 되돌린다
+#   (현장 보고 V2 — next dev 가 tsconfig.json 을 고쳤다. 처음에는 게이트 때와 비교해 다른 기능이 기록한 파일까지 치웠다 — 트러블슈팅 T7)
 test_review_undoes_side_effects_of_tools_the_reviewer_ran() {
   use_ledger_mode
   add_feature x "엑스" 'true'
