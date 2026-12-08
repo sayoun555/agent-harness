@@ -22,12 +22,12 @@
 | `design/` | 설계 기준(`criteria/`), 설계 양식(`templates/`), 설계 검토 프로토콜 |
 | `review/` | 독립 검증 프로토콜 |
 | `git-hooks/` · `guard/` | 커밋 · 푸시 전 게이트, 훅 건너뛰기를 막는 git 래퍼 |
-| `templates/` | 프로젝트에 둘 GitHub 워크플로우(CI 백스톱 · 루프 트리거) |
+| `templates/` | 프로젝트에 두는 양식 — GitHub 워크플로우(CI 백스톱 · 루프 트리거), 워크플로우 문서 · 흐름 정의 |
 | `adapters/` | 다른 에이전트 CLI(Codex)용 훅 어댑터 |
 | `install.sh` · `.claude-plugin/` | 설치 스크립트, 플러그인 · 마켓플레이스 정보 |
 | `tests/` | 결정론 시험(`run.sh`) · 워크플로우 시뮬레이션 · 원장 퍼즈 · 골든 · mod 시험 |
 | [`docs/guide/`](docs/guide/README.md) | 기능마다 동작 · 설정 · 이유, 설치와 쓰기, 시험 · 알려진 한계 |
-| [`docs/workflows/`](docs/workflows/README.md) | 기능이 실제로 어떻게 도는지 — 그림 · 단계 · 갈림길 · 실제 예시 |
+| [`docs/workflows/`](docs/workflows/README.md) | 기능이 실제로 어떻게 도는지 — 그림(개요 · 자세히) · 단계 · 코드 단위의 이유 · 갈림길 · 실제 예시 |
 | [`docs/design/`](docs/design/README.md) | 하네스 기능의 상세 설계 |
 | [`docs/research/`](docs/research/README.md) | 근거 — 논문 · 업계 자료 · 실측 |
 | [`docs/field-reports/`](docs/field-reports/README.md) | 실제 프로젝트에서 나온 문제와 반영 |
@@ -71,6 +71,7 @@
 ### 기록 ([안내](docs/guide/records.md))
 - **trace** — 노드마다 한 줄 JSONL. 반복 감지 · 비용 · 실험의 원천.
 - **보고서** — 기능별 문제와 해결, 시간 · 반려 수, 반복된 기준, 이상 신호, 사람이 할 일을 모델 없이 엮는다.
+- **워크플로우 문서** — 흐름 정의(JSON)에서 그림 두 장(개요 · 자세히)을 늘 같은 디자인으로 그리고, 문서의 절 · 번호 · 그림이 최신인지 검사한다(`flow`). 선택 기능 `flow-docs` 를 켜면 루프의 구현자가 기능마다 쓰고 게이트 · 검증자가 확인한다([안내](docs/guide/flow-docs.md) · [흐름](docs/workflows/flow-docs.md)).
 
 ### 설정과 운용 ([설정](docs/guide/configuration.md) · [전용 에이전트와 MCP](docs/guide/agents-and-mcp.md))
 - **선택 기능 안내** — 기본으로 꺼 둔 기능마다 무엇 · 왜 꺼짐 · 켜는 법을 알리고 켜고 끈다(`options`).

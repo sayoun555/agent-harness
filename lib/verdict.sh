@@ -17,8 +17,11 @@
 readonly FIXED_REVIEW_ITEMS=$'REQ\t요구 위반 없음 (기능 설명·acceptance·설계 결정·요구 원천)\nREG\t기존 동작 회귀 없음'
 
 # 검증자가 채워야 할 항목: "ID<TAB>제목"
+#   워크플로우 문서를 쓰는 기능(FLOW_DOC_NEEDED, lib/flowdocs.sh)이면 DOC 가 붙는다 — 게이트(harness flow check)는 모양만 본다.
+#   단계 · 코드 위치 · 왜가 실제 코드와 맞는지는 코드를 읽는 검증자만 판정할 수 있다.
 review_checklist() {
   printf '%s\n' "$FIXED_REVIEW_ITEMS"
+  [[ "${FLOW_DOC_NEEDED:-no}" == yes ]] && printf 'DOC\t%s\n' "$(flow_doc_check_title)"
   review_criterion_index
 }
 

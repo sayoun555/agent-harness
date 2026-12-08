@@ -1,15 +1,19 @@
 # 워크플로우 — 기능이 실제로 어떻게 도는가
 
-사람이 읽는 문서다. 기능마다 한 파일이고, 순서는 늘 같다: 한 줄 요약 → 그림 → 단계(코드 위치) → 갈림길 → 실제 예시 → 왜 이렇게 흐르나.
+사람이 읽는 문서다. 기능마다 한 파일이고, 순서는 늘 같다: 한 줄 요약 → 그림(개요 · 자세히) → 단계 → 코드 단위(함수마다 무엇을 왜) → 갈림길 → 실제 예시 → 왜 이렇게 흐르나.
+그림은 `flows/<이름>.json` 에서 하네스가 그린다(`harness flow render`). 아래 표는 `harness flow index` 가 문서의 제목 · 한 줄 요약으로 만든다.
 만드는 법(무엇을 · 왜)은 [설계](../design/README.md)와 [안내](../guide/README.md)에 있다.
 
+<!-- flow-index: harness flow index 가 만든다. 손으로 고치지 않는다 -->
 | 흐름 | 한 줄 요약 |
 |---|---|
-| [루프 한 바퀴](loop.md) | 대기 기능을 하나씩 골라 구현 → 게이트 → 독립 검증 → 기록하고, 끝에 회귀 점검과 보고서를 남긴다 |
-| [게이트](gate.md) | `feature verify` 가 크기 · check · 컴파일 · 포맷 · 시험 약화 · acceptance · 전체 테스트 · 실행 확인을 차례로 돌린다 |
-| [독립 검증](review.md) | 다른 에이전트가 대조표를 채우고, 하네스가 빠진 항목 · 위반을 보고 승인 · 반려를 정한다 |
-| [기록](record.md) | 검증을 통과한 기능을 커밋(또는 기준선)으로 남기고, 위험 파일이면 사람 승인을 기다린다 |
-| [설계 → 원장](design-to-ledger.md) | 설계 묶음을 쓰고 검사를 통과하면 기능 목록이 원장에 들어간다 |
-| [Claude Design 화면](claude-design.md) | 설계 단계의 Claude 가 화면을 만들고, 사본을 저장소에 두고, 루프는 사본을 읽는다 |
-| [보안 기준](security-criteria.md) | 보안이 필요한 기능에만 보안 기준과 보안 시험이 붙는다 |
-| [샌드박스 루프](sandbox-loop.md) | `loop run` 이 Claude Code 샌드박스 설정을 만들어 넘긴다 |
+| [루프 한 바퀴](loop.md) | 사람(또는 cron)이 `harness loop run` 을 부르면, 셸이 토큰 0 으로 점검한 뒤 headless claude 의 루프 워크플로우가 바퀴마다 사용량을 보고 대기 기능 하나를 골라 새 구현자 → 게이트 → 새 검증자 → 기록을 돌리고, 끝에 회귀 점검 · 보고서 · 원장 커밋을 남긴다. |
+| [게이트 — `feature verify`](gate.md) | 구현이 끝난 기능에 `harness feature verify ID` 를 부르면, 하네스가 그 기능의 변경에 결정론 검사(모델 없이 늘 같은 답을 내는 검사)를 싼 것부터 돌려 처음 실패한 곳에서 멈추고, 모두 통과하면 그때의 변경 지문과 함께 `verified` 로 적는다. |
+| [독립 검증 — 대조표와 판정](review.md) | 게이트를 통과한(verified) 기능을 구현하지 않은 검증자가 `harness prompt review ID` 로 지시문을 받아 대조표(`.harness/verdicts/ID.json`)를 쓰면, `harness feature review ID --verdict-file …` 이 빠진 항목 · 위반을 모델 없이 보고 승인(reviewed)이나 반려(pending — 사유는 다음 구현 지시문으로)를 원장에 적는다. |
+| [기록 — 커밋 · 기준선 · 승인](record.md) | 독립 검증을 통과한(reviewed) 기능에 `harness feature record ID` 를 부르면, 하네스가 검토 때 본 변경과 지금 트리가 같은지 다시 재고, 위험 파일이 없으면 원장에 `passing` 과 검증 파일 해시를 쓴 뒤 커밋(커밋 운용) 또는 기준선 갱신(커밋 없는 운용)으로 남기며, 위험 파일이면 변경을 보관한 채 사람 승인(`feature approve`)을 기다린다. |
+| [설계 → 원장](design-to-ledger.md) | 대화 세션의 Claude 가 `design new` 로 설계 묶음(README + 기능마다 상세 설계 파일)을 만들어 채우고, `design check` · 사람 결정 · 독립 설계 검토 · 사람 확인을 거치면, `design import` 가 검사를 다시 통과한 설계의 기능 분해를 원장에 넣는다 — 루프는 그 원장과 각 기능 파일만 읽는다. |
+| [Claude Design 화면](claude-design.md) | Figma 가 없는 화면은 설계 세션의 Claude 가 Claude Design 으로 만들고 사람은 고르기만 한다. 고른 화면의 파일 사본을 저장소 `screens/<기능 id>/` 에 두고 원장에 링크와 사본 폴더를 붙이면, 루프의 구현자는 그 사본을 `Read` 로 읽어 만들고 검증자는 사본과 대조한다. |
+| [보안 기준 — 필요한 기능에만](security-criteria.md) | 설계의 보안 칸 · 사람의 `--security` · 게이트의 안전망이 기능을 보안 대상으로 표시하면, 그 기능에만 고른 보안 항목(S1~S10)과 보안 시험이 구현 지시문 · 검증 지시문 · 대조표에 붙고, 다른 기능의 지시문은 한 바이트도 바뀌지 않는다. |
+| [샌드박스 루프](sandbox-loop.md) | 샌드박스를 켜고(`harness options on sandbox`) `loop run` 을 부르면, 하네스가 이 기계에서 켤 수 있는지 먼저 보고 Claude Code 샌드박스 설정(`--settings` JSON)을 만들어 사람 없는 claude 에 넘긴다. 그 안의 셸 명령은 작업 폴더 밖에 쓰지 못하고, 허용 주소 밖과 통신하지 못하고, 비밀 파일을 읽지 못한다. |
+| [워크플로우 문서 — 기능을 만들며 그림까지](flow-docs.md) | `flow-docs` 를 켜면, 상세 설계에 처리 흐름이 있는 기능의 구현자가 흐름 정의(JSON)와 문서를 쓰고, 하네스가 그 정의에서 그림 두 장(개요 · 자세히)을 그리며, 게이트가 모양을 · 검증자가 내용을 확인해 기능과 함께 기록한다. |
+<!-- /flow-index -->

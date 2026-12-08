@@ -1,0 +1,49 @@
+{
+  "title": "사본을 원장에 붙이기 — feature add · edit · design import",
+  "summary": "Claude Design 링크와 사본 폴더를 원장의 claudeDesign {link, screens} 로 붙일 때 하네스가 검사하는 순서. 하나라도 걸리면 이유 한 줄과 종료 2로 멈추고 원장은 그대로다.",
+  "lanes": [
+    {"id": "caller", "label": "부르는 쪽 (세션 · 사람 · import)", "color": "purple"},
+    {"id": "harness", "label": "하네스 검사", "color": "blue"},
+    {"id": "store", "label": "원장", "color": "cyan"}
+  ],
+  "steps": [
+    {"lane": "caller", "title": "붙이기 명령",
+     "text": "feature add --id ID … --claude-design 링크 [--screens 폴더] [--design 문서], feature edit ID --claude-design 링크 [--screens 폴더], 또는 design import 가 화면 칸의 링크 모양으로 --claude-design 을 고른다. --screens 만 주면 멈춘다.",
+     "why": "링크(사람이 보는 원본)와 사본(루프의 계약)은 함께 있어야 뜻이 있다(설계 D2). 그래서 사본 폴더만으로는 붙이지 않는다 — 시험 test_claude_design_attaches_screens_to_feature.",
+     "code": ["commands/feature/prepare.sh:cmd_add", "commands/feature/manage.sh:cmd_edit", "commands/design.sh:screen_flag"],
+     "out": "링크 · 폴더 · 설계 문서"},
+    {"lane": "harness", "title": "화면 기준은 하나",
+     "text": "add 는 --figma 와 함께 오면 바로 멈춘다. edit 는 3~6단계 뒤에 고친 뒤의 모양으로 본다 — --figma '' 로 지우면서 Claude Design 을 넣는 것은 된다. --claude-design '' 은 검사 없이 지운다.",
+     "why": "두 기준이 다르면 구현자 · 검증자가 무엇을 따를지 모른다(설계 D5). 시험: test_claude_design_attaches_screens_to_feature 의 \"화면 기준은 하나다\".",
+     "code": ["commands/feature/prepare.sh:cmd_add", "commands/feature/manage.sh:cmd_edit"],
+     "out": "통과"},
+    {"lane": "harness", "title": "링크 모양",
+     "text": "https://claude.ai/artifact/<id> 또는 …/code/artifact/<id> (끝 / 하나 허용)여야 한다. <id> 에 공백 · ? · # · / 가 없어야 한다. Figma 링크 · 스킴 없음 · 하위 경로(…/files)는 \"(Figma 면 --figma)\" 와 함께 멈춘다.",
+     "why": "링크 모양으로 Figma · Claude Design 을 가른다(설계 \"화면 칸 가르기\"). 받는 모양 둘과 케이스 5개는 설계 연산 명세에 있다. 하위 경로를 거절하는 이유를 적은 곳은 확인하지 못함.",
+     "code": ["lib/screens.sh:is_claude_design_link"],
+     "out": "링크"},
+    {"lane": "harness", "title": "사본 폴더 정하기",
+     "text": "--screens 가 있으면 그것, 없으면 설계 문서 폴더의 screens/<id>. edit 는 이번에 주는 --design, 없으면 원장의 designDoc 을 본다. 둘 다 없으면 \"--design 이나 --screens 를 준다\" 로 멈춘다.",
+     "why": "설계 문서 옆이면 설계 묶음의 기능 파일과 같은 곳이라 설계 검토 · 커밋이 함께 간다(설계 D3). design check 가 사본을 찾는 자리(<설계 폴더>/screens/<id>)와 같다.",
+     "code": ["lib/screens.sh:claude_design_json"],
+     "out": "폴더"},
+    {"lane": "harness", "title": "프로젝트 안인가",
+     "text": "./ 와 끝 / 를 뗀다. 절대 경로(C:\\ 같은 Windows 경로 포함)면 프로젝트 기준 상대 경로로 바꾼다. 프로젝트 밖이거나 .. 이 들어 있으면 멈춘다.",
+     "why": "사본은 저장소의 파일이어야 커밋 · diff 로 고정되고, 루프가 어느 OS · 샌드박스에서도 같은 경로로 읽는다(설계 목표 · D1). 절대 경로 변환은 설계 문서를 절대 경로로 준 경우를 위한 것이다(코드 주석).",
+     "code": ["lib/screens.sh:claude_design_json", "lib/features.sh:project_relative_path"],
+     "out": "프로젝트 기준 경로"},
+    {"lane": "harness", "title": "사본 파일이 있나",
+     "text": "폴더 안 일반 파일(하위 폴더 포함, 이름이 . 으로 시작하는 파일 제외)을 C 로캘 이름 순으로 센다. 하나도 없으면 \"Claude Design 사본이 없다: <폴더>\" 로 멈춘다.",
+     "why": "사본 없이 붙이면 구현자가 볼 것이 없다(설계 연산 명세 규칙 4). 숨김 파일을 빼는 이유와 C 로캘로 고정한 이유를 적은 곳은 확인하지 못함(이 문서 예시에서 .DS_Store 가 목록에서 빠지는 것은 보았다).",
+     "code": ["lib/screens.sh:screen_files"],
+     "out": "{link, screens}"},
+    {"lane": "store", "title": "원장에 적기 · 판정 무효",
+     "text": "claudeDesign {link, screens} 를 적는다. edit 이면 verified · reviewed 였던 기능을 pending 으로 돌리고 lastFailure 에 \"Claude Design 이(가) 바뀌어 게이트부터 다시\" 를 적는다. 값이 같아도 --claude-design 을 주면 다시 연다.",
+     "why": "사본이 계약이라 바뀌면 받은 판정의 근거가 사라진다(설계 D4). Figma 는 노드가 살아서 바뀌어 왔으니 다시 열지 않는다(manage.sh 주석). 시험: test_claude_design_change_reopens_judged_feature.",
+     "code": ["commands/feature/prepare.sh:cmd_add", "commands/feature/manage.sh:reopen_for_new_definition"]}
+  ],
+  "exits": [
+    {"from": [1, 2, 3, 4, 5, 6], "label": "멈춤", "title": "원장 그대로",
+     "text": "이유 한 줄과 종료 2(사용법). 검사에 걸린 기능은 원장에 들어가지 않는다"}
+  ]
+}

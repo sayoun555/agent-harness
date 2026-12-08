@@ -145,11 +145,11 @@ print_recorded_change() {  # print_recorded_change <id>
   to="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | .recordedChange.to' "$(features_file)")"
   limit="$(cfg '.review.maxDiffLines')"
   echo "## 바뀐 파일 (기록한 변경 — 게이트만 통과하고 검토 전으로 기록됐다)"
-  diff_trees "$from" "$to" "--name-status" | sed 's/^/- /'
+  diff_trees "$from" "$to" "-M --name-status" | sed 's/^/- /'
   echo
   echo "## diff (기록한 변경)"
   diff_file="$(temp_file)"
-  diff_trees "$from" "$to" "--no-color" > "$diff_file"
+  diff_trees "$from" "$to" "-M --no-color" > "$diff_file"   # 옮긴 파일은 rename 으로 짧게 — 검증자의 diff 한도(review.maxDiffLines)를 아낀다
   total="$(wc -l < "$diff_file" | tr -d ' ')"
   echo '```diff'; head -n "$limit" "$diff_file"; echo '```'
   rm -f "$diff_file"

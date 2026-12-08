@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1783" viewBox="0 0 960 1783">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6F6E69"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#AF3029"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#100F0F" flood-opacity="0.10"/></filter></defs>
+<rect x="0" y="0" width="960" height="1783" rx="14" fill="#FFFCF0"/>
+<text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="22" font-weight="700" fill="#100F0F" text-anchor="start">보안 안전망 — 게이트 통과 때</text>
+<text x="36" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">feature verify 가 통과한 직후, 보안 표시가 없는 기능이 보안 파일(review.securityGlobs)을 바꿨으면 보안 대상으로 표시한다. 그 뒤의 검증</text>
+<text x="36" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">지시문 · 대조표에 보안 기준이 들어가고, 구현 뒤에 늘어난 항목을 검증자에게 알린다.</text>
+<rect x="36" y="138" width="12" height="12" rx="3" fill="#205EA6"/>
+<text x="54" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">하네스 게이트</text>
+<rect x="151.6" y="138" width="12" height="12" rx="3" fill="#24837B"/>
+<text x="169.6" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">원장</text>
+<rect x="215.6" y="138" width="12" height="12" rx="3" fill="#5E409D"/>
+<text x="233.6" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">검증자</text>
+<line x1="58" y1="206" x2="58" y2="470.5" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="470.5" x2="58" y2="715" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="715" x2="58" y2="1051" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="1051" x2="58" y2="1277" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="1277" x2="58" y2="1560" stroke="#CECDC3" stroke-width="2"/>
+<circle cx="58" cy="206" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="210.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">1</text>
+<rect x="88" y="176" width="836" height="248.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="176" width="5" height="248.5" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="194" width="92.5" height="22" rx="11" fill="#C6DDE8"/>
+<text x="152.2" y="209" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 게이트</text>
+<text x="210.5" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">이미 표시?</text>
+<text x="106" y="244.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="244.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">게이트를 모두 통과해 verified 로 적은 뒤에 돈다. 원장에 security 가 이미 있으면(설계 · 사람 · 앞 시도의 안전망) 아무것도</text>
+<text x="170" y="264.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">하지 않는다.</text>
+<rect x="100" y="278" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="106" y="296.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="296.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">설계 · 사람이 고른 항목과 이유를 덮지 않는다(설계 문서 안전망 케이스 &quot;이미 표시 → 그대로&quot;). 통과한 뒤에 도는 것은 바뀐</text>
+<text x="170" y="316.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">파일이 구현이 끝나야 정해지기 때문이다.</text>
+<text x="106" y="347.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="347.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:cmd_verify</text>
+<text x="170" y="365.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/workspaces.sh:feature_security_state</text>
+<text x="106" y="397.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="397.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 2. 볼 파일 — 표시 없음</text>
+<circle cx="58" cy="470.5" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="475" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">2</text>
+<rect x="88" y="440.5" width="836" height="228.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="440.5" width="5" height="228.5" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="458.5" width="92.5" height="22" rx="11" fill="#C6DDE8"/>
+<text x="152.2" y="473.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 게이트</text>
+<text x="210.5" y="474.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">볼 파일</text>
+<text x="106" y="509.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="509.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">범위(claim)가 있으면 그 파일, 없으면 기준 대비 바뀐 파일(추가 · 수정 · 이름 변경 — 삭제는 빼고).</text>
+<rect x="100" y="522.5" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="106" y="541.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="541.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">게이트의 check 와 같은 대상이다. 범위가 없을 때는 앞 단계(require_sole_owner)가 이 기능이 트리의 유일한 소유자임을</text>
+<text x="170" y="561.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">이미 확인했다(gate.sh 주석).</text>
+<text x="106" y="591.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="591.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:mark_security_by_risk</text>
+<text x="170" y="610.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/changes.sh:changed_files</text>
+<text x="106" y="641.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="641.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 3. 보안 글롭 맞추기 — 파일 목록</text>
+<circle cx="58" cy="715" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="719.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">3</text>
+<rect x="88" y="685" width="836" height="320" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="685" width="5" height="320" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="703" width="92.5" height="22" rx="11" fill="#C6DDE8"/>
+<text x="152.2" y="718" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 게이트</text>
+<text x="210.5" y="719" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">보안 글롭 맞추기</text>
+<text x="106" y="753.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="753.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">review.securityGlobs 로 맞춘다. 워크스페이스 프로젝트면 파일마다 그 파일이 속한 워크스페이스 설정의 글롭으로 본다.</text>
+<text x="170" y="773.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">프리셋 예: spring *auth* · *security* · *Jwt* · *payment*, nextjs *auth* · *middleware.ts · *proxy.ts · *session*,</text>
+<text x="170" y="793.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">python *auth* · *security* · *permission* · *payment*. spring · nextjs 에는 *Auth* 같은 대문자 꼴도 있다.</text>
+<rect x="100" y="807" width="812" height="68" rx="8" fill="#F2F0E5"/>
+<text x="106" y="825.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="825.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">사람 승인용 approval.riskGlobs 와 따로 둔다 — 그쪽에는 마이그레이션처럼 되돌리기 어려울 뿐 보안과 무관한 것이 섞여</text>
+<text x="170" y="845.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">있다(lib/risk.sh 주석). 파일 이름 · 키워드로 자동 판단하는 길은 버렸다 — 이름이 보안을 말해 주지 않는다(설계 문서 버린</text>
+<text x="170" y="865.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">선택지).</text>
+<text x="106" y="896.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="896.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/risk.sh:security_changed_files</text>
+<text x="170" y="914.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/risk.sh:changed_files_matching</text>
+<text x="106" y="946.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="946.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 4. 표시 · 알림 — 보안 파일</text>
+<text x="106" y="977.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
+<text x="170" y="977.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">✕ 걸리는 파일 없음 → 표시하지 않음 — 마이그레이션만 바꾼 기능 등 — 위험 파일이면 기록 때 승인 대기는 따로 걸린다</text>
+<circle cx="58" cy="1051" r="14" fill="#24837B" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="1055.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">4</text>
+<rect x="88" y="1021" width="836" height="210" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1021" width="5" height="210" rx="2.5" fill="#24837B"/>
+<rect x="106" y="1039" width="43" height="22" rx="11" fill="#BFE8D9"/>
+<text x="127.5" y="1054" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1C6C66" text-anchor="middle">원장</text>
+<text x="161" y="1055" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">표시 · 알림</text>
+<text x="106" y="1089.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="1089.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">security = {by: &quot;보안 파일&quot;, reason: &quot;src/auth.js, …&quot;}. 항목(items)은 없다 — 그 스택의 S 모두. &quot;🔒 ID: 보안 파일(…)을</text>
+<text x="170" y="1109.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">바꿔 보안 대상으로 표시했다 — 검증 대조표에 보안 기준이 들어간다&quot; 를 출력한다(--json 이면 stderr).</text>
+<rect x="100" y="1123" width="812" height="28" rx="8" fill="#F2F0E5"/>
+<text x="106" y="1141.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1C6C66" text-anchor="start">왜</text>
+<text x="170" y="1141.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">reason 에 파일을 남겨 검증자 · 사람이 왜 표시됐는지 본다. 안전망이 항목을 고르지 않는 이유를 적은 기록은 확인하지 못함.</text>
+<text x="106" y="1172.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="1172.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1C6C66" text-anchor="start">commands/feature/gate.sh:mark_security_by_risk</text>
+<text x="106" y="1203.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="1203.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 5. 기준 바뀜 경고 — security</text>
+<circle cx="58" cy="1277" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="1281.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">5</text>
+<rect x="88" y="1247" width="836" height="267" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1247" width="5" height="267" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="1265" width="92.5" height="22" rx="11" fill="#C6DDE8"/>
+<text x="152.2" y="1280" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 게이트</text>
+<text x="210.5" y="1281" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">기준 바뀜 경고</text>
+<text x="106" y="1315.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="1315.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">표시한 뒤 보안 범위를 다시 정하고, 구현을 시작할 때 남긴 기준 버전(implementedUnder)과 지금이 다르면 &quot;구현 뒤에 추가된</text>
+<text x="170" y="1335.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">항목: S1, … — 구현자는 이 항목을 모르고 구현했다&quot; 를 알린다(--json 이 아닐 때). 구현 기록이 없으면 알리지 않는다.</text>
+<rect x="100" y="1349" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="106" y="1367.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="1367.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">구현자는 보안 기준 없이 구현했다 — 그래서 설계에서 적으라고 한다(SKILL.md). 기준이 구현 뒤에 바뀐 것을 알리는 장치는</text>
+<text x="170" y="1387.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">원래 기준 버전 비교였다(f4745da, test_review_warns_when_criteria_changed_after_implementation).</text>
+<text x="106" y="1418.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="1418.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:cmd_verify</text>
+<text x="170" y="1436.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/workspaces.sh:set_feature_security_scope</text>
+<text x="170" y="1455.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/prompts.sh:criteria_change_notice</text>
+<text x="106" y="1486.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="1486.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 6. 검증 지시문 — 경고</text>
+<circle cx="58" cy="1560" r="14" fill="#5E409D" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="1564.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
+<rect x="88" y="1530" width="836" height="217" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1530" width="5" height="217" rx="2.5" fill="#5E409D"/>
+<rect x="106" y="1548" width="54.5" height="22" rx="11" fill="#E2D9E9"/>
+<text x="133.3" y="1563" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#4F3685" text-anchor="middle">검증자</text>
+<text x="172.5" y="1564" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">검증 지시문</text>
+<text x="106" y="1598.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="1598.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">prompt review 의 머리에 같은 경고가 붙고, 기준 본문과 대조표 항목에 S1~S6(서버) · S7~S10(웹)이 들어간다. 대조표를 S</text>
+<text x="170" y="1618.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">항목까지 채워야 승인된다.</text>
+<rect x="100" y="1632" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="106" y="1650.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#4F3685" text-anchor="start">왜</text>
+<text x="170" y="1650.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">검증 지시문과 판정이 같은 범위 함수를 써서 안전망이 붙인 항목이 판정에도 그대로</text>
+<text x="170" y="1670.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">들어간다(test_gate_marks_security_when_risky_files_change 가 &quot;- S1:&quot; 을 본다).</text>
+<text x="106" y="1701.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="1701.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#4F3685" text-anchor="start">lib/prompts.sh:review_prompt_header</text>
+<text x="170" y="1719.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#4F3685" text-anchor="start">lib/verdict.sh:review_checklist</text>
+</svg>

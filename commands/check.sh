@@ -41,7 +41,7 @@ load_check_rules
 candidate_files() {
   case "${1:-}" in
     --all)    git ls-files -co --exclude-standard -- . "$HARNESS_PATHSPEC" ;;
-    --staged) git diff --cached --name-only --diff-filter=ACM ;;
+    --staged) git diff --cached --name-only --no-renames --diff-filter=ACM ;;   # 옮긴 파일도 새 경로로 검사한다(R 은 ACM 에 들지 않는다)
     "")       changed_files ;;
     *)     printf '%s\n' "$@" ;;
   esac

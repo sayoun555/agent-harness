@@ -1,0 +1,53 @@
+{
+  "title": "사전 점검 — 이 기계에서 샌드박스를 켤 수 있나",
+  "summary": "loop run 은 모델을 부르기 전에 사전 점검을 돈다. 샌드박스를 켰으면 이 OS 에서 켤 수 있는지 보고, 안 되면 멈춘다. 되면 연 통신 · 쓰기 · 더 연 것 · 샌드박스 밖 명령 · 이 OS 에서 효과 없는 설정을 알린다(막지 않는다).",
+  "lanes": [
+    {"id": "loop", "label": "loop run", "color": "purple"},
+    {"id": "pre", "label": "feature preflight", "color": "blue"},
+    {"id": "human", "label": "사람", "color": "orange", "human": true}
+  ],
+  "steps": [
+    {"lane": "loop", "title": "점검 부르기",
+     "text": "loop run 이 모델을 부르기 전에 feature preflight --json 을 부른다. --dry-run 도 거친다.",
+     "why": "사전 점검이 실패하거나 할 일이 없으면 토큰을 쓰지 않고 끝난다(loop.sh 머리 주석).",
+     "code": ["commands/loop.sh:ready_or_exit"],
+     "out": "preflight --json"},
+    {"lane": "pre", "title": "선택 기능 첫 줄",
+     "text": "알림 첫 줄에 켜짐 · 꺼짐 선택 기능을 적는다(\"선택 기능 — 켜짐: 샌드박스 루프 / 꺼짐: …\").",
+     "why": "켜져 있는 줄 · 꺼져 있는 줄 모르고 돌리지 않게(cmd_preflight 주석, 현장 보고 U1). 시험: test_options_state_reaches_session_preflight_and_init.",
+     "code": ["commands/feature/prepare.sh:cmd_preflight", "lib/options.sh:options_summary_line"],
+     "out": "notes[0]"},
+    {"lane": "pre", "title": "이 OS 에서 켤 수 있나",
+     "text": "켜져 있을 때만 본다. uname -s 로 가른다 — Darwin: /usr/bin/sandbox-exec 실행 가능? Linux: bwrap · socat 이 PATH 에? 그 밖(MINGW64 · CYGWIN …): 켤 수 없음. 안 되면 설치 명령이 든 한 줄이 problems 에 들어간다.",
+     "why": "Claude Code 샌드박스가 macOS 는 Seatbelt, Linux · WSL2 는 bubblewrap 을 쓴다(lib/sandbox.sh 머리 주석). WSL1 은 uname 이 Linux 라 따로 알아보지 않는다 — 문구에만 \"WSL1 은 안 된다\" 가 있다. 시험: test_preflight_stops_sandbox_loop_where_it_cannot_run.",
+     "code": ["commands/feature/prepare.sh:check_sandbox_ready", "lib/sandbox.sh:sandbox_enabled", "lib/sandbox.sh:sandbox_platform_problem"],
+     "out": "문제 없음"},
+    {"lane": "pre", "title": "연 것 알리기",
+     "text": "설정 JSON 을 만들어 \"샌드박스 루프(loop run): 통신 … · 쓰기 작업 폴더 · …만 연다 · 더 연 것: 로컬 포트 · 소켓 · Mach 조회 · 넘기는 환경 변수: …\" 한 줄을 notes 에 넣는다.",
+     "why": "빌드가 막히면 여기에 더한다(prepare.sh 주석). 더 연 것까지 알리는 것은 현장 보고 W1 반영이다 — 그때 하네스가 넘기는 설정이 셋뿐이라 프로젝트가 풀 길이 없었다. 시험: test_sandbox_passes_toolchain_allowances.",
+     "code": ["commands/feature/prepare.sh:check_sandbox_ready", "lib/sandbox.sh:sandbox_settings_json"],
+     "out": "notes"},
+    {"lane": "pre", "title": "샌드박스 밖 명령",
+     "text": "excludedCommands 가 있으면 \"샌드박스 밖에서 도는 명령(… — 격리되지 않는다): …\" 를 따로 알린다.",
+     "why": "그 명령은 격리되지 않는다 — 대가를 사람이 보게 한다(lib/sandbox.sh 주석 \"사전 점검이 목록을 보여 준다\").",
+     "code": ["commands/feature/prepare.sh:check_sandbox_ready"],
+     "out": "notes"},
+    {"lane": "pre", "title": "이 OS 에서 효과 없는 것",
+     "text": "Linux: allowLocalBinding · allowUnixSockets(allowAllUnixSockets 없이) · allowMachLookup 이 효과 없음을 한 줄씩. macOS: 저장소(깊이 3, node_modules 제외)에 playwright.config.* 가 있으면 Chromium 이 뜨지 않는다고 알린다. 막지는 않는다.",
+     "why": "Chromium 은 Mach 서비스 등록이 거부돼 뜨지 않고 설정으로 풀 수 없다(T13, 현장 보고 Z8). 막지 않는 것은 e2e 가 acceptance 가 아닌 기능은 샌드박스 안에서 정상으로 돌기 때문이다(T13 해결 2). find 출력을 받은 뒤 보는 것은 파이프를 일찍 닫으면 SIGPIPE 로 결과가 뒤집혀서다(T11).",
+     "code": ["lib/sandbox.sh:sandbox_platform_notes", "lib/sandbox.sh:project_has_playwright_config"],
+     "out": "notes"},
+    {"lane": "pre", "title": "판정",
+     "text": "problems 가 있으면 ok: false. loop run 은 \"⛔ preflight 실패\" 와 문제들을 찍고 \"사전 점검 실패 — 모델을 부르지 않았다\" 로 끝난다(종료 1). --wait-for-reset 이어도 기다리는 것은 막은 문제가 사용량 하나뿐일 때만이다.",
+     "why": "기다려서 풀리는 것은 요금제 사용량뿐이다 — ready_or_exit 은 problems 가 사용량 한 줄일 때만 USAGE_WAIT 를 돌려준다(코드). 샌드박스 문제가 섞이면 바로 끝난다.",
+     "code": ["commands/feature/prepare.sh:cmd_preflight", "commands/loop.sh:ready_or_exit"],
+     "out": "ok · problems · notes"},
+    {"lane": "human", "title": "읽고 고치기",
+     "text": "사람은 ℹ️ 줄로 연 것 · 주의를, ⛔ 줄로 멈춘 이유를 본다. 빌드가 막히면 project.json 의 loop.headless.sandbox 목록에 더한다(프리셋 것도 함께).",
+     "why": "프리셋은 스택의 공통 저장소 · 캐시만 적는다. 그 밖(사내 저장소 · Docker 소켓)은 프로젝트가 대가를 알고 고른다(guide/loop.md, T8 버린 방법)."}
+  ],
+  "exits": [
+    {"from": 7, "label": "problems", "title": "멈춤",
+     "text": "⛔ preflight 실패 — 모델을 부르지 않았다(종료 1)"}
+  ]
+}

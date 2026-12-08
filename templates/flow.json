@@ -1,0 +1,15 @@
+{
+  "title": "{{TITLE}}",
+  "summary": "누가 · 언제 · 무엇을 하면 · 무엇이 남는가 (그림 머리에 들어간다)",
+  "lanes": [
+    {"id": "user", "label": "사용자", "color": "orange", "human": true},
+    {"id": "app", "label": "앱", "color": "blue"},
+    {"id": "store", "label": "저장소 · DB", "color": "cyan"}
+  ],
+  "steps": [
+    {"lane": "user", "title": "첫 단계 제목", "text": "누가 무엇을 하고 무엇이 남는가", "why": "왜 이렇게 하는가 — 근거(시험 · 설계 결정 · 측정)", "out": "다음 단계로 넘기는 것"},
+    {"lane": "app", "title": "둘째 단계 제목", "text": "…", "why": "…", "code": ["경로/파일:함수"]}
+  ],
+  "edges": [],
+  "exits": []
+}

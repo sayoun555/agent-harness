@@ -532,6 +532,9 @@ phase('Audit')
 const auditSkipped = stopReason === 'stopped'
 if (auditSkipped) log('멈춤 요청 — 끝 점검(audit)을 건너뛴다. 따로 돌리려면 harness feature audit')
 const audit = auditSkipped ? null : await runHarness('feature audit --json', 'audit')
+// 한꺼번에 너무 많이 깨졌으면 하네스가 다시 열지 않았다(loop.auditReopenLimit) — 트리 · 환경 문제로 보고 사람에게 넘긴다(현장 보고 AA7)
+const auditSuspect = audit && Array.isArray(audit.suspect) ? audit.suspect : []
+if (auditSuspect.length > 0) log(`끝 점검: 통과 기능 ${auditSuspect.length}개가 한꺼번에 깨져 다시 열지 않았다 — 트리 · 환경을 고친 뒤 harness feature audit`)
 const ledger = await runHarness(`feature list --json --fields ${SUMMARY_FIELDS}`, '원장')
 const features = Array.isArray(ledger) ? ledger : []
 // 고를 기능이 없어 끝났어도 앞 기능(막힘 · 승인 대기 등)을 기다리는 기능이 남았으면 완료가 아니다
@@ -583,6 +586,7 @@ return {
   auditRegressions: audit && Array.isArray(audit.regressed) ? audit.regressed : [],
   auditSkipped,                                       // 멈춤 요청으로 끝 점검을 건너뛰었다 — 사람: 필요하면 harness feature audit
   auditTestsFailed: audit && Array.isArray(audit.testsFailed) ? audit.testsFailed : [],   // 사람: 전체 테스트가 깨졌다 — 어느 기능인지는 모른다
+  auditSuspect,                                       // 사람: 한꺼번에 깨져 다시 열지 않은 통과 기능 — 트리 · 환경을 고친 뒤 harness feature audit
   mcpSuggestions,                                     // 사람: 설치할지 결정 (하네스는 설치하지 않는다)
   report: report && report.path ? report.path : null, // 사람: 기능별 문제와 해결 · 시간 · 할 일
   steps,

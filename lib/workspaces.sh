@@ -44,7 +44,7 @@ readonly JQ_WORKSPACE_ROWS='
     else empty end;
   def project_wide:
     . as $o
-    | [ ("loop", "state", "guard", "governingDoc", "figma", "designDocsDir", "preset", "addons", "workspaces")
+    | [ ("loop", "state", "guard", "governingDoc", "figma", "designDocsDir", "flowDocs", "preset", "addons", "workspaces")
         | select(. as $k | $o | has($k)) ]
       + [ (["rules", "driftIgnore"], ["design", "docsDir"], ["review", "maxDiffLines"])
           | select(. as $p | ($o[$p[0]] | type) == "object" and ($o[$p[0]] | has($p[1]))) | join(".") ];
@@ -285,7 +285,7 @@ touched_workspaces() {  # touched_workspaces <id>
     [[ -z "$path" ]] && continue
     locate_workspace "$path"
     [[ "$hit" == *" $FOUND_WORKSPACE "* ]] || hit="$hit$FOUND_WORKSPACE "
-  done < <(diff_with_base "--no-renames --name-only" ${scope[@]+"${scope[@]}"})
+  done < <(diff_with_base "--name-only" ${scope[@]+"${scope[@]}"})
   for name in ${WS_NAMES[@]+"${WS_NAMES[@]}"}; do [[ "$hit" == *" $name "* ]] && echo "$name"; done
   [[ "$hit" == *" $ROOT_WORKSPACE "* ]] && echo "$ROOT_WORKSPACE"
   return 0
@@ -331,10 +331,11 @@ CRITERIA_SECURITY_ITEMS=""   # 고른 보안 항목(빈칸으로) — 비면 그
 
 set_criteria_scope() { CRITERIA_SCOPE=("$@"); prepare_workspaces "$@"; }   # set_criteria_scope <이름|->...
 
-set_feature_criteria_scope() {  # set_feature_criteria_scope <id> → FEATURE_WORKSPACES 와 기준 범위 · 보안 기준 여부
+set_feature_criteria_scope() {  # set_feature_criteria_scope <id> → FEATURE_WORKSPACES 와 기준 범위 · 보안 기준 여부 · 워크플로우 문서 여부
   load_feature_workspaces "$1"
   set_criteria_scope "${FEATURE_WORKSPACES[@]}"
   set_feature_security_scope "$1"
+  set_feature_flow_doc_scope "$1"   # lib/flowdocs.sh — 구현 지시문 · 게이트 · 대조표(DOC)가 같은 값을 본다
 }
 
 set_feature_security_scope() {  # set_feature_security_scope <id> → CRITERIA_SECURITY · CRITERIA_SECURITY_ITEMS

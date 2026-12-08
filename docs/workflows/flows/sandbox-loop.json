@@ -1,0 +1,157 @@
+{
+  "title": "샌드박스 루프",
+  "summary": "샌드박스를 켜고 loop run 을 부르면, 하네스가 이 기계에서 켤 수 있는지 먼저 보고 Claude Code 샌드박스 설정(--settings JSON)을 만들어 headless claude 에 넘긴다. 그 안의 셸 명령은 작업 폴더 밖에 쓰지 못하고, 허용 주소 밖과 통신하지 못하고, 비밀 파일을 읽지 못한다.",
+  "lanes": [
+    {
+      "id": "human",
+      "label": "사람",
+      "color": "orange",
+      "human": true
+    },
+    {
+      "id": "harness",
+      "label": "하네스 CLI (loop run)",
+      "color": "blue"
+    },
+    {
+      "id": "claude",
+      "label": "Claude Code (headless)",
+      "color": "purple",
+      "human": true
+    },
+    {
+      "id": "shell",
+      "label": "격리 안의 셸 명령",
+      "color": "green",
+      "human": true
+    }
+  ],
+  "steps": [
+    {
+      "lane": "human",
+      "title": "켜기",
+      "text": "harness options on sandbox 가 .harness/project.json 의 loop.headless.sandbox.enabled 를 true 로 적는다. 이 기계에서 켤 수 없으면 \"켰지만 지금은 쓰이지 않는다: …\" 를 덧붙인다.",
+      "why": "기본은 꺼짐이다: Windows · WSL1 · bubblewrap 없는 Linux 에서는 루프가 시작하지 않고, 허용 목록에 없는 저장소를 쓰는 빌드는 막힌다(presets/_options.json whyOff). 꺼진 줄 모르고 쓰던 일이 있어 options 명령이 생겼다(현장 보고 U1).",
+      "code": [
+        "commands/options.sh:cmd_on",
+        "lib/options.sh:option_problem"
+      ],
+      "out": "enabled: true"
+    },
+    {
+      "lane": "human",
+      "title": "loop run",
+      "text": "사람(또는 cron · --detach)이 harness loop run 을 부른다. 대화 세션에서 스킬로 도는 루프는 이 길을 거치지 않는다 — 세션의 /sandbox 로 켠다.",
+      "why": "하네스가 샌드박스 설정을 넘기는 곳은 loop run 이 claude 를 띄우는 인자 하나다(claude_command). 이미 떠 있는 대화 세션에는 넘길 자리가 없다(lib/sandbox.sh 머리 주석).",
+      "code": [
+        "commands/loop.sh:cmd_run"
+      ],
+      "out": "run [--max N] [--dry-run]"
+    },
+    {
+      "lane": "harness",
+      "title": "사전 점검",
+      "text": "모델을 부르기 전에 feature preflight --json 을 돈다(--dry-run 도). 이 OS 에서 샌드박스를 켤 수 없으면 \"사전 점검 실패 — 모델을 부르지 않았다\" 로 끝난다(종료 1). 되면 연 것 · 주의를 알린다(딸린 흐름).",
+      "why": "claude 도 failIfUnavailable 로 멈추지만, 모델을 부르기 전에 알린다(prepare.sh 주석). 시험: test_preflight_stops_sandbox_loop_where_it_cannot_run.",
+      "code": [
+        "commands/loop.sh:ready_or_exit",
+        "commands/feature/prepare.sh:check_sandbox_ready"
+      ],
+      "out": "ok: true"
+    },
+    {
+      "lane": "harness",
+      "title": "설정 JSON 만들기",
+      "text": "프리셋 · 프로젝트 · 워크스페이스의 loop.headless.sandbox 를 합쳐 Claude Code --settings JSON 한 줄을 만든다: 고정 값 넷 · api.anthropic.com · 합친 목록 · 샌드박스 밖에서 계산한 env(딸린 흐름).",
+      "why": "규칙(프롬프트 · 훅의 문자열 검사)이 아니라 운영체제가 막아, 스크립트로 감싸도 빠져나가지 못한다(lib/sandbox.sh 머리 주석). 사전 점검도 같은 함수로 만든 JSON 을 읽어 알린다.",
+      "code": [
+        "lib/sandbox.sh:sandbox_settings_json"
+      ],
+      "out": "--settings JSON"
+    },
+    {
+      "lane": "harness",
+      "title": "claude 인자",
+      "text": "claude -p --output-format json + loop.headless.claudeArgs(--permission-mode acceptEdits · 허용 도구) + --plugin-dir + --settings <JSON>. --dry-run 이면 이 명령줄과 프롬프트를 출력하고 끝난다(모델 호출 없음).",
+      "why": "--dry-run 으로 넘길 설정을 사람이 먼저 본다(loop.sh 머리 주석). 현장은 이 --settings 그대로 시험해 macOS 의 Chromium 문제를 찾았다(현장 보고 Z8). 시험: test_loop_run_passes_sandbox_settings(끄면 --settings 를 넘기지 않음).",
+      "code": [
+        "commands/loop.sh:claude_command",
+        "commands/loop.sh:cmd_run"
+      ],
+      "out": "CLAUDE_ARGS"
+    },
+    {
+      "lane": "harness",
+      "title": "headless claude 띄우기",
+      "text": "잠금(.harness/loop.lock)을 잡고, 기록 파일을 정하고, 프롬프트를 표준 입력으로 claude 에 넘긴다(exec — claude 의 pid 가 잠금에 남는다). 끝나면 trace 에 loop-run(종료 코드 · 끝까지 돌았나 · 비용)을 남긴다.",
+      "why": "잠금: 두 번째 loop run 은 시작하지 않는다(종료 4). exec: loop stop --now 가 끝낼 대상이다(run_once 주석). 끝까지 돌았는지는 claude 종료 코드가 아니라 loop-end 기록 수로 본다 — 워크플로우가 끊겨도 0 으로 끝난다(loop_end_count 주석).",
+      "code": [
+        "commands/loop.sh:run_once"
+      ],
+      "out": "claude 프로세스"
+    },
+    {
+      "lane": "claude",
+      "title": "샌드박스 켜기",
+      "text": "Claude Code 가 설정대로 운영체제 격리를 건다 — macOS Seatbelt(sandbox-exec), Linux · WSL2 bubblewrap. 켜지 못하면 failIfUnavailable 로 돌지 않는다.",
+      "why": "샌드박스 없이 조용히 돌면 켰다고 믿는 사람이 속는다 — 그래서 설정으로 풀지 않는 고정 값이다(lib/sandbox.sh 머리 주석, _options.json whyOff).",
+      "code": [
+        "lib/sandbox.sh:sandbox_settings_json"
+      ],
+      "out": "격리된 Bash"
+    },
+    {
+      "lane": "shell",
+      "title": "격리 안의 셸 명령",
+      "text": "구현자 · 검증자 · 실행기의 Bash 와 그 자식(빌드 · 테스트 · 게이트 · loop tick 의 사용량 읽기)이 작업 폴더 밖에 쓰지 못하고, 허용 주소 밖과 통신하지 못하고, denyRead 를 읽지 못한다. 막힌 명령을 샌드박스 밖에서 다시 돌리지 못한다.",
+      "why": "서브에이전트의 셸도 같은 샌드박스에 갇힌다(T1 조사 4). 하네스 명령도 이 안에서 돌아, 임시 파일은 TMPDIR 아래에 만든다 — macOS 의 템플릿 없는 mktemp 가 막혀 게이트가 사유 없이 실패했다(T3, 시험 test_temp_files_follow_tmpdir).",
+      "code": [
+        "lib/common.sh:temp_file",
+        "commands/loop.sh:cmd_tick"
+      ],
+      "next": false
+    },
+    {
+      "lane": "claude",
+      "title": "격리 밖: 파일 도구 · MCP · 훅",
+      "text": "Read · Edit · Write · MCP 서버 · 훅 · 모델 호출은 샌드박스 밖이다. 권한 규칙(acceptEdits · 허용 도구 · 사용자의 ask 규칙)이 맡는다. 사용자의 Bash(rm *) 확인 규칙은 샌드박스 안에서도 걸려, 루프 구현자는 harness rm 을 쓴다.",
+      "why": "Claude Code 의 범위다(lib/sandbox.sh 머리 주석). 권한과 격리는 다른 층이라 autoAllowBashIfSandboxed 가 ask 규칙을 풀지 않는다(T2). MCP 가 밖이라 검증자의 Playwright MCP 화면 확인은 macOS 샌드박스에서도 된다(T13).",
+      "code": [
+        "lib/sandbox.sh"
+      ]
+    }
+  ],
+  "exits": [
+    {
+      "from": 3,
+      "label": "못 켬",
+      "title": "멈춤 — 모델을 부르지 않음",
+      "text": "⛔ preflight 실패 · loop.headless.sandbox: 이 OS 에서는 샌드박스를 켤 수 없다 — 종료 1"
+    },
+    {
+      "from": 5,
+      "label": "--dry-run",
+      "title": "보여 주고 끝",
+      "text": "넘길 명령줄 · 설정 · 프롬프트를 출력하고 종료 0"
+    },
+    {
+      "from": 7,
+      "label": "켜지 못함",
+      "title": "claude 가 멈춤",
+      "text": "failIfUnavailable 로 워크플로우가 돌지 않으면 loop-end 기록이 없다 — \"워크플로우가 끝나기 전에 끊겼다(claude 종료 코드 N, 로그 …)\", 보고서를 대신 남기고 종료 1"
+    },
+    {
+      "from": 8,
+      "label": "막힘",
+      "title": "명령 실패 → 게이트 실패",
+      "text": "허용 밖 통신 · 쓰기는 operation not permitted. 사전 점검이 보여 준 목록에 allowedDomains · allowWrite 를 더한다"
+    }
+  ],
+  "edges": [
+    {
+      "from": 7,
+      "to": 9,
+      "label": "파일 도구 · MCP · 훅"
+    }
+  ]
+}

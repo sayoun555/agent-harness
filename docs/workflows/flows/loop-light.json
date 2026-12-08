@@ -1,0 +1,59 @@
+{
+  "title": "경량 모드 — 검증은 루프 끝에 한 번",
+  "summary": "loop.mode 가 light 면 기능마다 구현자 하나가 게이트까지 스스로 돌리며 고치고, 루프는 게이트를 통과한 기능을 검토 전으로 기록한다. 바퀴가 끝나면 검증자 하나가 검토 전 기능을 한꺼번에 보고, 반려는 다시 연다.",
+  "lanes": [
+    {"id": "wf", "label": "루프 워크플로우", "color": "purple"},
+    {"id": "agent", "label": "구현자 · 묶음 검증자", "color": "green"},
+    {"id": "harness", "label": "하네스 CLI (실행기가 부름)", "color": "blue"}
+  ],
+  "steps": [
+    {"lane": "wf", "title": "경량으로 정하기",
+     "text": "사전 점검 결과의 mode 가 light 면 loop.parallel 을 무시하고 순차로 돈다. 바퀴의 사용량 확인 · 다음 기능 고르기는 표준과 같다.",
+     "why": "기능마다 구현자 1 + 실행기 2~3, 검증자는 루프에 하나다(feature-loop.js 머리 주석). 구현자가 강한 모델 · 높은 추론 노력이라 기능마다 에이전트를 여럿 띄울 필요가 적을 때 쓴다(guide/loop.md). 순차로만 도는 이유는 확인하지 못함.",
+     "code": ["workflows/feature-loop.js", "commands/feature/prepare.sh:check_mode_config"],
+     "out": "기능 id"},
+    {"lane": "agent", "title": "구현자가 게이트까지",
+     "text": "feature start ID --mode light 의 지시대로 구현하고 feature verify ID 를 스스로 돌린다. 실패하면 사유를 원인부터 고쳐 다시 돌리고, 통과하면 끝낸다. 시도 한도 · 같은 실패 반복은 원장이 그대로 센다. 테스트 코드는 acceptance · 핵심 규칙 · 회귀 위험이 큰 곳에만.",
+     "why": "표준은 실패마다 새 구현자를 띄운다. 경량은 한 구현자가 실패 출력을 보고 바로 고친다 — 기능 2개 시뮬레이션에서 구현자 2 · 묶음 검증자 1 · 실행기 14(guide/loop.md, workflow-sim-recovery 실행 11). 시험: test_light_mode_ledger_records_with_files_and_prompt_rules.",
+     "code": ["workflows/feature-loop.js:runLight", "lib/prompts.sh:implement_mode_rules"],
+     "out": "filesChanged"},
+    {"lane": "harness", "title": "기록 — 검토 전으로",
+     "text": "루프가 feature record ID [--files 바꾼 파일] --json 을 한 번 부른다. 커밋 없는 운용이면 그 파일을 먼저 claim 하고, 아직 pending 이면(구현자가 게이트를 안 돌렸으면) 여기서 verify 를 돌린다. 통과면 기록하고 unreviewed 와 기록 전후 기준 트리(recordedChange)를 남긴다.",
+     "why": "범위 적기와 기록을 실행기 한 번에 한다(feature-loop.js 주석). 기록 전후 트리를 남겨 루프 끝 검증자가 그 diff 를 본다(record.sh 주석). 시험: test_light_mode_records_gated_feature_and_batch_review_settles_it.",
+     "code": ["commands/feature/record.sh:cmd_record", "lib/features.sh:light_mode"],
+     "out": "passing (검토 전)"},
+    {"lane": "wf", "title": "바퀴 결과",
+     "text": "passing 이면 다음 바퀴. 게이트 실패 답(result: fail)이면 gate 노드로 남긴다. 답을 잃었는데 원장이 passing 이면 이어 간다. 판단 요청이면 표준처럼 claim → ask. 반복 감지도 표준과 같다.",
+     "why": "복구 규칙을 표준과 같게 둔다 — 잃은 답은 원장을 다시 읽고, 원장이 세지 않는 반복은 루프가 센다(현장 보고 E4).",
+     "code": ["workflows/feature-loop.js:runLight", "workflows/feature-loop.js:reached", "workflows/feature-loop.js:claimThenAsk"],
+     "out": "바퀴 끝"},
+    {"lane": "wf", "title": "검토 전 목록",
+     "text": "바퀴가 끝나면 feature list --json --fields id,unreviewed 로 검토 전 기능을 모은다. usage-limit · budget · stopped 로 끝났으면 묶음 검증을 다음 실행 끝으로 미룬다(검토 전 표시가 남는다).",
+     "why": "멈춤 요청은 '손을 돌려 달라' 는 뜻이다(현장 보고 V1). 사용량 · 예산으로 끝났을 때 미루는 이유를 적은 기록은 확인하지 못함 — 코드 주석은 '다음 실행 끝에 본다' 만 적는다.",
+     "code": ["workflows/feature-loop.js"],
+     "out": "검토 전 id 들"},
+    {"lane": "agent", "title": "묶음 검증자 하나",
+     "text": "새 검증자 하나가 prompt review --batch --mode loop 를 실행해 기능마다 대조표를 .harness/verdicts/ID.json 에 저장하고 saved · summary 를 돌려준다. 연결된 런타임 MCP 가 있으면 화면 확인 정의로 띄워 앱을 실제로 본다.",
+     "why": "경량도 구현자와 검증자는 나눈다 — 같은 에이전트는 자기 구현의 빈틈을 못 본다(research/autonomous-coding.md '검증'). 테스트 코드를 줄인 대신 화면 동작은 끝에서 실제로 본다(batch_review_header).",
+     "code": ["workflows/feature-loop.js:batchReviewPrompt", "lib/prompts.sh:emit_batch_review_prompt", "lib/prompts.sh:batch_review_header"],
+     "out": "verdicts/*.json"},
+    {"lane": "harness", "title": "묶음 제출",
+     "text": "feature review-batch --json 이 검토 전 기능마다 대조표 파일로 판정한다. 승인이면 unreviewed 를 지운다. 반려면 시도 +1 로 pending 으로 다시 연다 — 코드는 기록된 채다. 파일이 없으면 missing, 검토 전으로 남는다.",
+     "why": "기록 뒤라 보관할 변경이 없다. 다음 루프가 지금 코드 위에서 사유를 고친다. 반려된 기록을 되돌려 보관하지 않는 것은 같은 루프의 뒤 기능이 그 위에 쌓였을 수 있어서다(현장 보고 Z2).",
+     "code": ["commands/feature/gate.sh:cmd_review_batch", "commands/feature/gate.sh:review_recorded", "lib/features.sh:record_failure"],
+     "out": "approve · reject · missing"},
+    {"lane": "harness", "title": "끝 점검 · 보고서",
+     "text": "표준과 같이 feature audit 과 trace report --mode light. 보고서의 루프 종료 줄에 '(경량)' 이, 남은 검토 전 기능이 요약에 나온다.",
+     "why": "기능마다 검증자가 없어, 자기 acceptance 는 통과하고 다른 기능의 테스트를 깬 변경이 끝까지 숨었다 — 8개 중 3개(현장 보고 X1). 그래서 경량 모드는 tests-per-feature 를 함께 켜기를 권한다.",
+     "code": ["commands/feature/gate.sh:cmd_audit", "commands/trace.sh:cmd_report"]}
+  ],
+  "edges": [
+    {"from": 4, "to": 1, "label": "다음 바퀴"},
+    {"from": 5, "to": 8, "label": "검토 전 없음 · 미룸"}
+  ],
+  "exits": [
+    {"from": 2, "label": "판단 요청", "title": "needs-decision", "text": "claim → ask, 변경 보관 — 표준과 같다"},
+    {"from": 3, "label": "게이트 실패", "title": "pending · blocked", "text": "시도 +1. 같은 실패 2 · 시도 3 이면 막힘"},
+    {"from": 7, "label": "반려", "title": "다시 열림 (pending)", "text": "코드는 기록된 채. 다음 루프가 사유를 들고 고친다"}
+  ]
+}

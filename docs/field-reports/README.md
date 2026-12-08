@@ -55,6 +55,7 @@
 | 보고 X — 경량 모드 첫 운행 (2026-12-03) | [X-light-mode-first-run.md](X-light-mode-first-run.md) |
 | 보고 Y — Claude Design 연동 제안 (2026-12-03) | [Y-claude-design.md](Y-claude-design.md) |
 | 보고 Z — 경량 모드 두 번째 운행과 묶음 옮기기 (2026-12-03) | [Z-light-mode-second-run.md](Z-light-mode-second-run.md) |
+| 보고 AA — 경량 모드 세 번째 운행: 묶음 검증 밀림 · 공용 목차 충돌 · 옮긴 파일 반쪽 보관(긴급) (7건) | [AA-light-mode-third-run.md](AA-light-mode-third-run.md) |
 | 측정 | [measurements.md](measurements.md) |
 | 남은 한계 | [limits.md](limits.md) |
 

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="808" height="1249" viewBox="0 0 808 1249">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6F6E69"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#AF3029"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#100F0F" flood-opacity="0.10"/></filter></defs>
+<rect x="0" y="0" width="808" height="1249" rx="14" fill="#FFFCF0"/>
+<text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="22" font-weight="700" fill="#100F0F" text-anchor="start">설정 JSON 만들기 — 프리셋 · 프로젝트 · 워크스페이스</text>
+<text x="36" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">loop.headless.sandbox 를 설정 층마다 쌓고, 워크스페이스마다 읽어 합치고, 시작 때 샌드박스 밖에서 환경 변수를</text>
+<text x="36" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">계산해 Claude Code --settings JSON 한 줄로 만든다. 고정 값과 api.anthropic.com 은 설정으로 빼지 못한다.</text>
+<rect x="36" y="138" width="12" height="12" rx="3" fill="#24837B"/>
+<text x="54" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">설정 층</text>
+<rect x="115.6" y="138" width="12" height="12" rx="3" fill="#205EA6"/>
+<text x="133.6" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">lib/sandbox.sh</text>
+<rect x="241" y="138" width="12" height="12" rx="3" fill="#AD8301"/>
+<text x="259" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">샌드박스 밖 셸 (loop run)</text>
+<rect x="106" y="168" width="212" height="1053" rx="12" fill="#DDF1E4" fill-opacity="0.55"/>
+<rect x="106" y="168" width="212" height="36" rx="10" fill="#BFE8D9"/>
+<text x="212" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1C6C66" text-anchor="middle">설정 층</text>
+<rect x="330" y="168" width="212" height="1053" rx="12" fill="#E1ECEB" fill-opacity="0.55"/>
+<rect x="330" y="168" width="212" height="36" rx="10" fill="#C6DDE8"/>
+<text x="436" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1A4F8C" text-anchor="middle">lib/sandbox.sh</text>
+<rect x="554" y="168" width="212" height="1053" rx="12" fill="#FAEEC6" fill-opacity="0.55"/>
+<rect x="554" y="168" width="212" height="36" rx="10" fill="#F6E2A0"/>
+<text x="660" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#8E6B01" text-anchor="middle">샌드박스 밖 셸 (loop run)</text>
+<path d="M212,304 L212,324 L436,324 L436,342" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,482 L436,502 L660,502 L660,520" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M660,626 L660,646 L436,646 L436,664" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,755 L436,793" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,884 L436,922" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,1013 L436,1051" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="114" y="230" width="196" height="74" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="114" y="230" width="5" height="74" rx="2.5" fill="#24837B"/>
+<circle cx="139" cy="255" r="11" fill="#24837B"/>
+<text x="139" y="259.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">1</text>
+<text x="158" y="260" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">층 쌓기</text>
+<text x="128" y="286" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">common.sh:load_config</text>
+<rect x="338" y="344" width="196" height="138" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="344" width="5" height="138" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="369" r="11" fill="#205EA6"/>
+<text x="363" y="373.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">2</text>
+<text x="382" y="374" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">워크스페이스마다</text>
+<text x="382" y="393" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">읽기</text>
+<text x="352" y="419" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox.sh:sandbox_lists_</text>
+<text x="352" y="434" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">json</text>
+<text x="352" y="449" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">workspaces.sh:use_</text>
+<text x="352" y="464" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">workspace</text>
+<rect x="562" y="522" width="196" height="104" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="562" y="522" width="5" height="104" rx="2.5" fill="#AD8301"/>
+<circle cx="587" cy="547" r="11" fill="#AD8301"/>
+<text x="587" y="551.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">3</text>
+<text x="606" y="552" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">env 계산</text>
+<text x="576" y="578" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">sandbox.sh:sandbox_env_</text>
+<text x="576" y="593" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">json</text>
+<text x="576" y="608" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">usage.sh:with_timeout</text>
+<rect x="338" y="666" width="196" height="89" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="666" width="5" height="89" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="691" r="11" fill="#205EA6"/>
+<text x="363" y="695.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">4</text>
+<text x="382" y="696" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">고정 값 넷</text>
+<text x="352" y="722" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox.sh:sandbox_</text>
+<text x="352" y="737" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">settings_json</text>
+<rect x="338" y="795" width="196" height="89" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="795" width="5" height="89" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="820" r="11" fill="#205EA6"/>
+<text x="363" y="824.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">5</text>
+<text x="382" y="825" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">통신</text>
+<text x="352" y="851" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox.sh:sandbox_</text>
+<text x="352" y="866" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">settings_json</text>
+<rect x="338" y="924" width="196" height="89" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="924" width="5" height="89" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="949" r="11" fill="#205EA6"/>
+<text x="363" y="953.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
+<text x="382" y="954" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">파일 · 밖 명령 · env</text>
+<text x="352" y="980" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox.sh:sandbox_</text>
+<text x="352" y="995" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">settings_json</text>
+<rect x="338" y="1053" width="196" height="134" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="1053" width="5" height="134" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="1078" r="11" fill="#205EA6"/>
+<text x="363" y="1082.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
+<text x="382" y="1083" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">JSON 한 줄</text>
+<text x="352" y="1109" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox.sh:sandbox_</text>
+<text x="352" y="1124" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">settings_json</text>
+<text x="352" y="1139" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">loop.sh:claude_command</text>
+<text x="352" y="1154" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">prepare.sh:check_sandbox_</text>
+<text x="352" y="1169" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">ready</text>
+<rect x="263.6" y="314" width="120.7" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="324" y="328" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">RESOLVED_CONFIG</text>
+<rect x="486" y="492" width="124" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="548" y="506" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">[루트, 워크스페이스…]</text>
+<rect x="498.8" y="636" width="98.5" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="548" y="650" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">{JAVA_HOME: …}</text>
+<rect x="398.2" y="765" width="75.6" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="436" y="779" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">sandbox {…}</text>
+<rect x="398.2" y="894" width="75.6" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="436" y="908" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">network {…}</text>
+<rect x="390.3" y="1023" width="91.5" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="436" y="1037" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">{sandbox, env}</text>
+</svg>

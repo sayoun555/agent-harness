@@ -173,6 +173,21 @@ is_feature_design_file() {  # <설계 문서 경로 — 프로젝트 기준 또�
   is_design_group_index "$(dirname "$path")/README.md"
 }
 
+# section_body <doc> <제목> [prefix] → 주석(<!-- -->)을 뺀 "## 제목" 절 본문
+#   제목 비교에 awk 의 == 를 쓰지 않는다. == 는 로케일 정렬 규칙을 따라서, 한글 정렬이
+#   없는 로케일(CI 의 macOS 등)에서는 서로 다른 한글 제목이 모두 "같다" 로 나온다.
+#   index·length 는 바이트로 비교한다. prefix 를 주면 제목이 그 글로 시작하기만 하면 된다
+#   ("## 코드 단위 — 무엇을 왜" 처럼 제목 뒤에 덧붙이는 워크플로우 문서).
+section_body() {
+  awk -v want="## $2" -v prefix="${3:-}" '
+    /^## / { inside = (index($0, want) == 1 && (prefix != "" || length($0) == length(want))); next }
+    !inside { next }
+    /<!--/ { in_comment = 1 }
+    in_comment { if (/-->/) in_comment = 0; next }
+    { print }
+  ' "$1"
+}
+
 # ── 경로 매칭 ───────────────────────────────────────────────────────
 # path_matches_any <path> <glob...> — [[ == ]] 의 * 는 / 도 매칭한다.
 # ! 로 시작하는 글롭은 빼는 글롭이다(gitignore 처럼). 어디에 있든 맞으면 그 경로는 맞지 않은 것으로 본다 —
@@ -218,3 +233,4 @@ utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # 폴더마다 스택이 다른 저장소(워크스페이스). 설정 해석(load_config)이 쓰므로 여기서 함께 읽는다.
 source "$HARNESS_HOME/lib/workspaces.sh"
+source "$HARNESS_HOME/lib/flowdocs.sh"

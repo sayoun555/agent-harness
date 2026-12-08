@@ -11,9 +11,16 @@ GATE_FEATURE=""   # run_gates 가 정한다 — 전체 출력을 그 기능 이�
 
 # 요약(끝 몇십 줄) 뒤에 전체 출력 경로를 붙인다 — 구현자 지시문 · 사람이 보는 출력 · JSON 결과가 모두 이 요약을 쓴다.
 #   경로를 끝 줄에 두는 것은 사람이 출력을 tail 로 줄여 보아도 남게 하려는 것이다(현장 보고 X2 는 tail -3 으로 보았다).
+#   명령이 아무것도 내지 않고 실패하면(grep -q 로 쓴 acceptance 가 흔하다) 빈 로그를 남기지 않고 종료 코드를 사유로 쓴다 —
+#   빈 요약 + 빈 로그 경로만 넘기면 다음 구현자가 무엇이 틀렸는지 모른다(워크플로우 문서의 실제 예시를 돌리다 보았다).
 fail_gate() {  # fail_gate <단계> → 1
   FAILED_STEP="$1"
   FAILED_DETAIL="$STEP_OUTPUT"
+  if [[ -n "$STEP_LOG" && -z "$(tr -d '[:space:]' < "$STEP_LOG")" ]]; then
+    FAILED_DETAIL="(명령이 아무것도 출력하지 않고 종료 코드 ${STEP_CODE:-?} 로 끝났다)"
+    drop_step_log; FAILED_LOG=""
+    return 1
+  fi
   FAILED_LOG="$(keep_step_log "${GATE_FEATURE:-gate}")"
   [[ -n "$FAILED_LOG" ]] && FAILED_DETAIL+=$'\n'"(전체 출력: $FAILED_LOG)"
   return 1
@@ -48,7 +55,7 @@ run_build_step() {  # run_build_step <이름|-> <build 키> <단계> → 실패�
 }
 
 # 게이트는 이 기능의 워크스페이스(FEATURE_WORKSPACES = 선언 ∪ 건드린 곳)마다 돈다. 워크스페이스가 없으면 루트 하나다.
-#   크기 → check(바뀐 파일) → 컴파일(워크스페이스마다, 그 폴더에서) → 포맷(워크스페이스마다) → 테스트 약화(전체, 워크스페이스별 패턴)
+#   크기 → check(바뀐 파일) → 워크플로우 문서(쓰는 기능만) → 컴파일(워크스페이스마다, 그 폴더에서) → 포맷(워크스페이스마다) → 테스트 약화(전체, 워크스페이스별 패턴)
 #   → acceptance(저장소 루트에서 한 번) → 실행 렌즈(runtime.enabled 인 워크스페이스마다). 처음 실패에서 멈춘다.
 run_gates() {  # run_gates <id> → 0 이면 모두 통과
   local id="$1" acceptance guard workspace
@@ -65,6 +72,12 @@ run_gates() {  # run_gates <id> → 0 이면 모두 통과
   #   차단 항목에서만 실패하고 경고는 지나간다 — 훅 · git 훅과 같은 기준이다.
   run_step "bash \"$HARNESS_HOME/commands/check.sh\"$([[ ${#SCOPE[@]} -gt 0 ]] && printf ' %q' "${SCOPE[@]}")" \
     || { fail_gate "check"; return; }
+  # 워크플로우 문서(flowDocs.enabled 이고 설계에 처리 흐름이 있는 기능) — 정의 · 그림이 최신인지 · 문서의 절 · 단계 번호.
+  #   몇 초짜리라 빌드 앞에 둔다. 내용이 코드와 맞는지는 검증자가 대조표 DOC 로 본다(docs/design/flow-docs.md).
+  set_feature_flow_doc_scope "$id"
+  if [[ "$FLOW_DOC_NEEDED" == yes ]]; then
+    run_step "bash \"$HARNESS_HOME/commands/flow.sh\" check $(printf '%q' "$id")" || { fail_gate "워크플로우 문서"; return; }
+  fi
   for workspace in "${FEATURE_WORKSPACES[@]}"; do run_build_step "$workspace" compileCommand "컴파일" || return; done
   for workspace in "${FEATURE_WORKSPACES[@]}"; do run_build_step "$workspace" formatCheckCommand "포맷" || return; done
   run_step "$guard" || { fail_gate "테스트 약화"; return; }
@@ -294,7 +307,7 @@ cmd_review() {
 
 cmd_reject() { local id="${1:-}"; shift || true; cmd_review "$id" --reject "$@"; }
 
-# 검증 중에 생긴 부작용을 게이트 때로 되돌린다. 검증자는 코드를 고치지 않는다(편집 도구가 없다). 그래도 검증하며 띄운 서버 ·
+# 검증 중에 생긴 부작용을 검증자가 일을 시작한 때로 되돌린다. 검증자는 코드를 고치지 않는다(편집 도구가 없다). 그래도 검증하며 띄운 서버 ·
 #   도구가 추적 파일을 바꾼다 — next dev 를 다른 distDir 로 띄우면 tsconfig.json 의 include 에 그 폴더 줄을 더한다. 그대로 두면
 #   그 파일을 검증한 통과 기능이 drift 로 다시 열리고 포맷 검사가 회귀로 잡혔다(현장 보고 V2).
 #   검증자가 지시문을 받아 간 때(prompt review — 검증자가 일을 시작한 때)의 트리와 판정을 제출하는 지금을 비교한다. 그 사이는 검증자가
@@ -338,7 +351,7 @@ undo_review_side_effects() {  # undo_review_side_effects <id>
   [[ ${#moved[@]} -gt 0 ]] || return 0
   trace_add review-side-effects "$(jq -cn --arg id "$id" --arg f "$(IFS=,; echo "${moved[*]}")" --arg b "${backup#"$PROJECT_ROOT"/}" \
     '{feature: $id, result: "restored", files: $f, backup: $b}')"
-  info "↩️ review $id: 검증 중 바뀐 파일 ${#moved[@]}개를 게이트 때로 되돌렸다(검증하며 띄운 도구의 부작용): $(IFS=,; echo "${moved[*]}" | cut -c1-300) — 바뀐 내용은 ${backup#"$PROJECT_ROOT"/}"
+  info "↩️ review $id: 검증 중 바뀐 파일 ${#moved[@]}개를 검증자가 일을 시작한 때로 되돌렸다(검증하며 띄운 도구의 부작용): $(IFS=,; echo "${moved[*]}" | cut -c1-300) — 바뀐 내용은 ${backup#"$PROJECT_ROOT"/}"
 }
 
 # ── 검증 후 변경 ────────────────────────────────────────────────────
@@ -356,19 +369,34 @@ cmd_drift() {
 cmd_audit() {
   require_features_file
   # 검증 뒤에 바뀐 기능은 acceptance 를 돌리기 전에 다시 연다 — 통과해도 검증을 거치지 않은 변경이다
-  local id files log regressed=() drifted=()
+  local id files log regressed=() drifted=() failures=() limit
   while IFS=$'\t' read -r id files; do
     [[ -n "$id" ]] && drifted+=("$id")
   done < <(reopen_drifted_features)
+  # 먼저 모두 돌려 실패를 모은다. 다시 여는 것은 그 뒤에 — 한꺼번에 많이 깨졌으면 기능 탓이 아니라 트리 · 환경 탓이다.
   while IFS= read -r id; do
     [[ -z "$id" ]] && continue
     run_locked_step "$(feature_field "$id" acceptance)" && continue
     log="$(keep_step_log "$id")"
-    set_feature_fields "$id" "$(jq -cn --arg d "$STEP_OUTPUT" --arg log "$log" \
-      '{status: "pending", lastFailure: "audit 회귀", lastFailureDetail: ($d + (if $log != "" then "\n(전체 출력: \($log))" else "" end))}')"
-    trace_add audit "$(jq -cn --arg id "$id" --arg log "$log" '{feature: $id, result: "regressed"} + (if $log != "" then {log: $log} else {} end)')"
-    regressed+=("$id")
+    failures+=("$(jq -cn --arg id "$id" --arg d "$STEP_OUTPUT" --arg log "$log" '{id: $id, detail: $d, log: $log}')")
   done < <(jq -r '.features[] | select(.status == "passing") | .id' "$(features_file)")
+  limit="$(cfg '.loop.auditReopenLimit')"
+  local suspect_json='[]' suspect_text=""
+  if [[ "${limit:-0}" -gt 0 && ${#failures[@]} -gt "$limit" ]]; then
+    # 다시 열지 않는다 — 열면 기능마다 구현 · 검증을 다시 돈다(현장 보고 AA7: 74개). 사람이 트리를 고친 뒤 audit 을 다시 돌린다.
+    suspect_json="$(printf '%s\n' "${failures[@]}" | jq -sc 'map(.id)')"
+    suspect_text="$(printf '%s\n' "${failures[0]}" | jq -r --argjson n "${#failures[@]}" --arg limit "$limit" \
+      '"⛔ audit: 통과 기능 \($n)개가 한꺼번에 깨졌다(한도 \($limit)) — 기능이 아니라 트리 · 환경(남은 파일 · 컴파일 · 테스트 DB)이 깨진 것으로 보여 다시 열지 않았다. 원인을 고친 뒤 harness feature audit 를 다시 돌린다.\n   첫 실패 \(.id): \(.detail | split("\n") | map(select(length > 0)) | last // "출력 없음")" + (if .log != "" then " (전체 출력: \(.log))" else "" end)')"
+    trace_add audit "$(jq -cn --argjson ids "$suspect_json" --arg limit "$limit" '{result: "suspect", features: $ids, count: ($ids | length), limit: ($limit | tonumber)}')"
+  else
+    local failure
+    for failure in ${failures[@]+"${failures[@]}"}; do
+      id="$(jq -r .id <<<"$failure")"
+      set_feature_fields "$id" "$(jq -c '{status: "pending", lastFailure: "audit 회귀", lastFailureDetail: (.detail + (if .log != "" then "\n(전체 출력: \(.log))" else "" end))}' <<<"$failure")"
+      trace_add audit "$(jq -c '{feature: .id, result: "regressed"} + (if .log != "" then {log: .log} else {} end)' <<<"$failure")"
+      regressed+=("$id")
+    done
+  fi
   local tests_failed=()
   while IFS= read -r id; do [[ -n "$id" ]] && tests_failed+=("$id"); done < <(audit_full_tests)
 
@@ -376,11 +404,12 @@ cmd_audit() {
   [[ ${#regressed[@]} -gt 0 ]] && { regressed_json="$(printf '%s\n' "${regressed[@]}" | lines_to_json)"; text+=("⛔ audit: 회귀 → pending 으로 되돌림: ${regressed[*]}"); }
   [[ ${#drifted[@]} -gt 0 ]] && { drifted_json="$(printf '%s\n' "${drifted[@]}" | lines_to_json)"; text+=("⛔ audit: 검증 후 변경 → pending 으로 되돌림: ${drifted[*]}"); }
   [[ ${#tests_failed[@]} -gt 0 ]] && { tests_json="$(printf '%s\n' "${tests_failed[@]}" | lines_to_json)"; text+=("⛔ audit: 전체 테스트 실패: ${tests_failed[*]} — 어느 기능이 깨뜨렸는지는 모른다 (build.testCommandWhen 을 verify 로 두면 기능마다 잡힌다)"); }
+  [[ -n "$suspect_text" ]] && text+=("$suspect_text")
   [[ ${#text[@]} -eq 0 ]] && text=("✅ audit: 회귀 없음")
-  emit "$(json_mode_of "$@")" "$(jq -cn --argjson r "$regressed_json" --argjson d "$drifted_json" --argjson t "$tests_json" \
-      '{regressed: $r, drifted: $d, testsFailed: $t}')" \
+  emit "$(json_mode_of "$@")" "$(jq -cn --argjson r "$regressed_json" --argjson d "$drifted_json" --argjson t "$tests_json" --argjson s "$suspect_json" \
+      '{regressed: $r, drifted: $d, testsFailed: $t, suspect: $s}')" \
     "$(printf '%s\n' "${text[@]}")"
-  [[ ${#regressed[@]} -eq 0 && ${#drifted[@]} -eq 0 && ${#tests_failed[@]} -eq 0 ]]
+  [[ ${#regressed[@]} -eq 0 && ${#drifted[@]} -eq 0 && ${#tests_failed[@]} -eq 0 && -z "$suspect_text" ]]
 }
 
 # testCommandWhen 이 audit 인 설정(루트 · 폴더가 있는 워크스페이스)마다 전체 테스트를 한 번 돌린다. 실패한 단계 이름을 한 줄씩.

@@ -175,6 +175,7 @@ implement_prompt() {  # implement_prompt <id> <mode>
   printf '\n'
   implement_rules
   implement_mode_rules "$1" "$2"
+  flow_doc_rules "$1"
   format_rule "$2"
   printf '\n# 품질 기준 (검증 대조표 항목 · 기준 버전 %s)\n\n' "$(criteria_version)"
   print_review_criteria

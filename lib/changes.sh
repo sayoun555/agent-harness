@@ -152,16 +152,20 @@ base_label() {
 # 모든 비교는 이 함수를 거친다. 경로를 주지 않으면 전체, 주면 그 경로만.
 # .harness/ 는 양쪽에서 뺀다 — 커밋 운용에서 HEAD 트리에는 원장이 있지만 현재 트리에는 없어서,
 # 빼지 않으면 원장이 "삭제됨" 으로 나온다.
+#   이름 변경 감지는 늘 끈다(--no-renames). 켜 두면 옮긴 파일이 R 한 줄로 나와 --diff-filter=A(새 파일) · D(지운 파일) 어디에도
+#   들지 않는다 — 보관(park)이 옮긴 파일의 옛 경로를 되살리지 않고 새 경로를 치우지 않아 트리가 컴파일되지 않았다(현장 보고 AA7,
+#   docs/troubleshooting/T17). 사용자의 git 설정(diff.renames)과 상관없이 같은 답을 내려는 것이기도 하다.
+#   사람 · 검증자에게 보이는 diff 처럼 옮김을 짧게 보이고 싶은 곳만 옵션에 -M 을 준다(뒤에 오는 옵션이 이긴다).
 diff_trees() {  # diff_trees <base> <current> <git diff 옵션> [paths...]
   local base="$1" current="$2" options="$3"; shift 3
   [[ $# -eq 0 ]] && set -- .
   # shellcheck disable=SC2086  # 옵션은 공백 없는 단어들이다
-  git diff $options "$base" "$current" -- "$@" "$HARNESS_PATHSPEC"
+  git diff --no-renames $options "$base" "$current" -- "$@" "$HARNESS_PATHSPEC"
 }
 
 diff_with_base() { local options="$1"; shift; diff_trees "$(base_tree)" "$(current_tree)" "$options" "$@"; }
 
-changed_files() { diff_with_base "--name-only --diff-filter=ACMR" "$@"; }  # 추가·수정·이름 변경 (삭제 제외)
+changed_files() { diff_with_base "--name-only --diff-filter=ACM" "$@"; }  # 추가·수정 (삭제 제외, 옮긴 파일은 새 경로가 추가로 나온다)
 deleted_files() { diff_with_base "--name-only --diff-filter=D" "$@"; }
 print_change_diff() { diff_with_base "--no-color" "$@"; }                    # 새 파일·삭제·바이너리 포함
 
@@ -180,7 +184,12 @@ restore_from_base() {  # restore_from_base [paths...] — 범위 안의 작업 �
   current="$(current_tree)"
   added="$(diff_trees "$base" "$current" "--name-only --diff-filter=A" "$@")"
   with_temp_index checkout_tree_paths "$base" "$current" "$@"
-  [[ -n "$added" ]] && while IFS= read -r path; do rm -f -- "$path"; done <<<"$added"
+  # 새로 만든 파일을 지우고, 그 때문에 비게 된 폴더도 지운다 — 옮긴 파일의 새 폴더가 빈 채 남지 않게(현장 보고 AA7).
+  #   rmdir -p 는 비지 않은 폴더에서 멈춘다. git 은 빈 폴더를 추적하지 않아 기준에 있던 폴더를 지우는 일은 없다.
+  [[ -n "$added" ]] && while IFS= read -r path; do
+    rm -f -- "$path"
+    [[ "$path" == */* ]] && rmdir -p -- "${path%/*}" 2>/dev/null
+  done <<<"$added"
   return 0
 }
 

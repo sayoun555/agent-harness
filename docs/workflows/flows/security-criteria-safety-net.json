@@ -1,0 +1,43 @@
+{
+  "title": "보안 안전망 — 게이트 통과 때",
+  "summary": "feature verify 가 통과한 직후, 보안 표시가 없는 기능이 보안 파일(review.securityGlobs)을 바꿨으면 보안 대상으로 표시한다. 그 뒤의 검증 지시문 · 대조표에 보안 기준이 들어가고, 구현 뒤에 늘어난 항목을 검증자에게 알린다.",
+  "lanes": [
+    {"id": "harness", "label": "하네스 게이트", "color": "blue"},
+    {"id": "store", "label": "원장", "color": "cyan"},
+    {"id": "agent", "label": "검증자", "color": "purple"}
+  ],
+  "steps": [
+    {"lane": "harness", "title": "이미 표시?",
+     "text": "게이트를 모두 통과해 verified 로 적은 뒤에 돈다. 원장에 security 가 이미 있으면(설계 · 사람 · 앞 시도의 안전망) 아무것도 하지 않는다.",
+     "why": "설계 · 사람이 고른 항목과 이유를 덮지 않는다(설계 문서 안전망 케이스 \"이미 표시 → 그대로\"). 통과한 뒤에 도는 것은 바뀐 파일이 구현이 끝나야 정해지기 때문이다.",
+     "code": ["commands/feature/gate.sh:cmd_verify", "lib/workspaces.sh:feature_security_state"],
+     "out": "표시 없음"},
+    {"lane": "harness", "title": "볼 파일",
+     "text": "범위(claim)가 있으면 그 파일, 없으면 기준 대비 바뀐 파일(추가 · 수정 · 이름 변경 — 삭제는 빼고).",
+     "why": "게이트의 check 와 같은 대상이다. 범위가 없을 때는 앞 단계(require_sole_owner)가 이 기능이 트리의 유일한 소유자임을 이미 확인했다(gate.sh 주석).",
+     "code": ["commands/feature/gate.sh:mark_security_by_risk", "lib/changes.sh:changed_files"],
+     "out": "파일 목록"},
+    {"lane": "harness", "title": "보안 글롭 맞추기",
+     "text": "review.securityGlobs 로 맞춘다. 워크스페이스 프로젝트면 파일마다 그 파일이 속한 워크스페이스 설정의 글롭으로 본다. 프리셋 예: spring *auth* · *security* · *Jwt* · *payment*, nextjs *auth* · *middleware.ts · *proxy.ts · *session*, python *auth* · *security* · *permission* · *payment*. spring · nextjs 에는 *Auth* 같은 대문자 꼴도 있다.",
+     "why": "사람 승인용 approval.riskGlobs 와 따로 둔다 — 그쪽에는 마이그레이션처럼 되돌리기 어려울 뿐 보안과 무관한 것이 섞여 있다(lib/risk.sh 주석). 파일 이름 · 키워드로 자동 판단하는 길은 버렸다 — 이름이 보안을 말해 주지 않는다(설계 문서 버린 선택지).",
+     "code": ["lib/risk.sh:security_changed_files", "lib/risk.sh:changed_files_matching"],
+     "out": "보안 파일"},
+    {"lane": "store", "title": "표시 · 알림",
+     "text": "security = {by: \"보안 파일\", reason: \"src/auth.js, …\"}. 항목(items)은 없다 — 그 스택의 S 모두. \"🔒 ID: 보안 파일(…)을 바꿔 보안 대상으로 표시했다 — 검증 대조표에 보안 기준이 들어간다\" 를 출력한다(--json 이면 stderr).",
+     "why": "reason 에 파일을 남겨 검증자 · 사람이 왜 표시됐는지 본다. 안전망이 항목을 고르지 않는 이유를 적은 기록은 확인하지 못함.",
+     "code": ["commands/feature/gate.sh:mark_security_by_risk"],
+     "out": "security"},
+    {"lane": "harness", "title": "기준 바뀜 경고",
+     "text": "표시한 뒤 보안 범위를 다시 정하고, 구현을 시작할 때 남긴 기준 버전(implementedUnder)과 지금이 다르면 \"구현 뒤에 추가된 항목: S1, … — 구현자는 이 항목을 모르고 구현했다\" 를 알린다(--json 이 아닐 때). 구현 기록이 없으면 알리지 않는다.",
+     "why": "구현자는 보안 기준 없이 구현했다 — 그래서 설계에서 적으라고 한다(SKILL.md). 기준이 구현 뒤에 바뀐 것을 알리는 장치는 원래 기준 버전 비교였다(f4745da, test_review_warns_when_criteria_changed_after_implementation).",
+     "code": ["commands/feature/gate.sh:cmd_verify", "lib/workspaces.sh:set_feature_security_scope", "lib/prompts.sh:criteria_change_notice"],
+     "out": "경고"},
+    {"lane": "agent", "title": "검증 지시문",
+     "text": "prompt review 의 머리에 같은 경고가 붙고, 기준 본문과 대조표 항목에 S1~S6(서버) · S7~S10(웹)이 들어간다. 대조표를 S 항목까지 채워야 승인된다.",
+     "why": "검증 지시문과 판정이 같은 범위 함수를 써서 안전망이 붙인 항목이 판정에도 그대로 들어간다(test_gate_marks_security_when_risky_files_change 가 \"- S1:\" 을 본다).",
+     "code": ["lib/prompts.sh:review_prompt_header", "lib/verdict.sh:review_checklist"]}
+  ],
+  "exits": [
+    {"from": 3, "label": "걸리는 파일 없음", "title": "표시하지 않음", "text": "마이그레이션만 바꾼 기능 등 — 위험 파일이면 기록 때 승인 대기는 따로 걸린다"}
+  ]
+}

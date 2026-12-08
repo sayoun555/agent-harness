@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1256" height="1684" viewBox="0 0 1256 1684">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6F6E69"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#AF3029"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#100F0F" flood-opacity="0.10"/></filter></defs>
+<rect x="0" y="0" width="1256" height="1684" rx="14" fill="#FFFCF0"/>
+<text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="22" font-weight="700" fill="#100F0F" text-anchor="start">게이트 — feature verify</text>
+<text x="36" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">구현이 끝난 기능에 결정론 검사를 싼 것부터 차례로 돌린다. 처음 실패한 단계에서 멈추고, 모두 통과하면 그때의 변경 지문과 함께 verified 로 적는다. 모델은 부르지 않는다.</text>
+<rect x="36" y="118" width="12" height="12" rx="3" fill="#5E409D"/>
+<text x="54" y="128.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">루프 · 구현자</text>
+<rect x="147" y="118" width="12" height="12" rx="3" fill="#205EA6"/>
+<text x="165" y="128.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">하네스 게이트</text>
+<rect x="262.6" y="118" width="12" height="12" rx="3" fill="#66800B"/>
+<text x="280.6" y="128.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">프로젝트 빌드 도구</text>
+<rect x="405.8" y="118" width="12" height="12" rx="3" fill="#24837B"/>
+<text x="423.8" y="128.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">원장 · 기록</text>
+<rect x="504.9" y="118" width="12" height="12" rx="3" fill="#AF3029"/>
+<text x="522.9" y="128.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">실패 · 멈춤</text>
+<rect x="106" y="148" width="212" height="1508" rx="12" fill="#F0EAEC" fill-opacity="0.55"/>
+<rect x="106" y="148" width="212" height="36" rx="10" fill="#E2D9E9"/>
+<text x="212" y="171" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#4F3685" text-anchor="middle">루프 · 구현자</text>
+<rect x="330" y="148" width="212" height="1508" rx="12" fill="#E1ECEB" fill-opacity="0.55"/>
+<rect x="330" y="148" width="212" height="36" rx="10" fill="#C6DDE8"/>
+<text x="436" y="171" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 게이트</text>
+<rect x="554" y="148" width="212" height="1508" rx="12" fill="#EDEECF" fill-opacity="0.55"/>
+<rect x="554" y="148" width="212" height="36" rx="10" fill="#DDE2B2"/>
+<text x="660" y="171" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#536907" text-anchor="middle">프로젝트 빌드 도구</text>
+<rect x="778" y="148" width="212" height="1508" rx="12" fill="#DDF1E4" fill-opacity="0.55"/>
+<rect x="778" y="148" width="212" height="36" rx="10" fill="#BFE8D9"/>
+<text x="884" y="171" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1C6C66" text-anchor="middle">원장 · 기록</text>
+<rect x="1002" y="148" width="212" height="1508" rx="12" fill="#FFE1D5" fill-opacity="0.55"/>
+<rect x="1002" y="148" width="212" height="36" rx="10" fill="#FFCABB"/>
+<text x="1108" y="171" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#942822" text-anchor="middle">실패 · 멈춤</text>
+<path d="M212,348 L212,368 L436,368 L436,386" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,507 L436,545" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,636 L436,674" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,799 L436,837" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,928 L436,948 L660,948 L660,966" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M660,1072 L660,1092 L436,1092 L436,1110" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M436,1186 L436,1206 L660,1206 L660,1224" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M660,1300 L660,1338" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M660,1448 L660,1468 L884,1468 L884,1486" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M534,447.5 L994,447.5" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M534,591.5 L994,591.5" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M994,447.5 L994,591.5" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M994,512 L1008,512" fill="none" stroke="#AF3029" stroke-width="1.6" marker-end="url(#arrow-red)"/>
+<path d="M534,883.5 L994,883.5" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M758,1020 L994,1020" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M534,1149 L994,1149" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M758,1263 L994,1263" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M758,1394 L994,1394" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M994,883.5 L994,1394" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M994,1143.5 L1008,1143.5" fill="none" stroke="#AF3029" stroke-width="1.6" marker-end="url(#arrow-red)"/>
+<rect x="114" y="210" width="196" height="138" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="114" y="210" width="5" height="138" rx="2.5" fill="#5E409D"/>
+<circle cx="139" cy="235" r="11" fill="#5E409D"/>
+<text x="139" y="239.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">1</text>
+<text x="158" y="240" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">feature verify ID</text>
+<text x="158" y="259" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">부르기</text>
+<text x="128" y="285" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#4F3685" text-anchor="start">feature-loop.js:</text>
+<text x="128" y="300" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#4F3685" text-anchor="start">gateReviewRecord</text>
+<text x="128" y="315" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#4F3685" text-anchor="start">prompts.sh:implement_</text>
+<text x="128" y="330" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#4F3685" text-anchor="start">mode_rules</text>
+<rect x="338" y="388" width="196" height="119" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="388" width="5" height="119" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="413" r="11" fill="#205EA6"/>
+<text x="363" y="417.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">2</text>
+<text x="382" y="418" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">상태 · 소유권 확인</text>
+<text x="352" y="444" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">features.sh:require_</text>
+<text x="352" y="459" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">status</text>
+<text x="352" y="474" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">record.sh:require_sole_</text>
+<text x="352" y="489" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">owner</text>
+<rect x="338" y="547" width="196" height="89" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="547" width="5" height="89" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="572" r="11" fill="#205EA6"/>
+<text x="363" y="576.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">3</text>
+<text x="382" y="577" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">기준선 맞추기</text>
+<text x="352" y="603" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">drift.sh:absorb_accepted_</text>
+<text x="352" y="618" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">into_baseline</text>
+<rect x="338" y="676" width="196" height="123" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="676" width="5" height="123" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="701" r="11" fill="#205EA6"/>
+<text x="363" y="705.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">4</text>
+<text x="382" y="706" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">범위 · 워크스페이스</text>
+<text x="382" y="725" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">정하기</text>
+<text x="352" y="751" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">record.sh:scope_of</text>
+<text x="352" y="766" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">workspaces.sh:feature_</text>
+<text x="352" y="781" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">workspaces</text>
+<rect x="338" y="839" width="196" height="89" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="839" width="5" height="89" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="864" r="11" fill="#205EA6"/>
+<text x="363" y="868.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">5</text>
+<text x="382" y="869" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">크기 · check</text>
+<text x="352" y="895" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">gate.sh:size_blocks_gate</text>
+<text x="352" y="910" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">check.sh</text>
+<rect x="562" y="968" width="196" height="104" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="562" y="968" width="5" height="104" rx="2.5" fill="#66800B"/>
+<circle cx="587" cy="993" r="11" fill="#66800B"/>
+<text x="587" y="997.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
+<text x="606" y="998" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">컴파일 · 포맷</text>
+<text x="576" y="1024" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#536907" text-anchor="start">gate.sh:run_build_step</text>
+<text x="576" y="1039" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#536907" text-anchor="start">gate.sh:run_locked_step</text>
+<text x="576" y="1054" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#536907" text-anchor="start">lock.sh</text>
+<rect x="338" y="1112" width="196" height="74" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="338" y="1112" width="5" height="74" rx="2.5" fill="#205EA6"/>
+<circle cx="363" cy="1137" r="11" fill="#205EA6"/>
+<text x="363" y="1141.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
+<text x="382" y="1142" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">시험 약화 감시</text>
+<text x="352" y="1168" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">test-guard.sh</text>
+<rect x="562" y="1226" width="196" height="74" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="562" y="1226" width="5" height="74" rx="2.5" fill="#66800B"/>
+<circle cx="587" cy="1251" r="11" fill="#66800B"/>
+<text x="587" y="1255.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">8</text>
+<text x="606" y="1256" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">acceptance</text>
+<text x="576" y="1282" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#536907" text-anchor="start">gate.sh:run_gates</text>
+<rect x="562" y="1340" width="196" height="108" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="562" y="1340" width="5" height="108" rx="2.5" fill="#66800B"/>
+<circle cx="587" cy="1365" r="11" fill="#66800B"/>
+<text x="587" y="1369.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">9</text>
+<text x="606" y="1370" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">전체 테스트 · 실행</text>
+<text x="606" y="1389" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">확인</text>
+<text x="576" y="1415" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#536907" text-anchor="start">gate.sh:run_gates</text>
+<text x="576" y="1430" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#536907" text-anchor="start">run.sh</text>
+<rect x="786" y="1488" width="196" height="134" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="786" y="1488" width="5" height="134" rx="2.5" fill="#24837B"/>
+<circle cx="811" cy="1513" r="11" fill="#24837B"/>
+<text x="811" y="1517.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">10</text>
+<text x="830" y="1518" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">verified 로 적기</text>
+<text x="800" y="1544" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">gate.sh:cmd_verify</text>
+<text x="800" y="1559" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">record.sh:change_</text>
+<text x="800" y="1574" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">fingerprint</text>
+<text x="800" y="1589" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">gate.sh:mark_security_by_</text>
+<text x="800" y="1604" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">risk</text>
+<rect x="1010" y="440" width="196" height="144" rx="10" fill="#FFE1D5" stroke="#FFCABB"/>
+<rect x="1024" y="454" width="46" height="19" rx="9.5" fill="#FFCABB"/>
+<text x="1047" y="467.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#942822" text-anchor="middle">✕ 멈춤</text>
+<text x="1024" y="495" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#942822" text-anchor="start">판정하지 않고 멈춤</text>
+<text x="1024" y="518" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">상태 · 소유권이 맞지 않거나</text>
+<text x="1024" y="534" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">기준선을 맞추지 못함. 원장을</text>
+<text x="1024" y="550" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">바꾸지 않고 고치는 길만</text>
+<text x="1024" y="566" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">출력한다(시도 수에 세지 않음)</text>
+<rect x="1010" y="1071.5" width="196" height="144" rx="10" fill="#FFE1D5" stroke="#FFCABB"/>
+<rect x="1024" y="1085.5" width="46" height="19" rx="9.5" fill="#FFCABB"/>
+<text x="1047" y="1099" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#942822" text-anchor="middle">✕ 실패</text>
+<text x="1024" y="1126.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#942822" text-anchor="start">실패 처리로</text>
+<text x="1024" y="1149.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">처음 실패한 단계에서 멈춘다.</text>
+<text x="1024" y="1165.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">사유 · 끝 40줄 · 전체 출력을</text>
+<text x="1024" y="1181.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">남기고 시도 +1 — 실패 처리</text>
+<text x="1024" y="1197.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">그림</text>
+<rect x="272.7" y="358" width="102.7" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="324" y="372" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">기능 ID (--json)</text>
+<rect x="398.9" y="517" width="74.3" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="436" y="531" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">검사할 기능</text>
+<rect x="386.2" y="646" width="99.6" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="436" y="660" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">깨끗한 비교 기준</text>
+<rect x="342.4" y="809" width="187.2" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="436" y="823" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">SCOPE · FEATURE_WORKSPACES</text>
+<rect x="529" y="938" width="38" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="548" y="952" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">통과</text>
+<rect x="529" y="1082" width="38" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="548" y="1096" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">통과</text>
+<rect x="529" y="1196" width="38" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="548" y="1210" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">통과</text>
+<rect x="641" y="1310" width="38" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="660" y="1324" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">통과</text>
+<rect x="740.4" y="1458" width="63.3" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="772" y="1472" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">모두 통과</text>
+</svg>

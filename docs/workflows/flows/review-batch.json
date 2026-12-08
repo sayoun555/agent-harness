@@ -1,0 +1,58 @@
+{
+  "title": "경량 모드 — 루프 끝 묶음 검증",
+  "summary": "경량 모드(loop.mode: light)에서는 게이트를 통과한 기능을 검증 없이 검토 전(unreviewed)으로 기록한다. 루프 끝에 검증자 하나가 검토 전 기능을 한꺼번에 보고, feature review-batch 가 기능마다 같은 대조표 판정을 한다. 반려된 기능은 다시 연다.",
+  "lanes": [
+    {"id": "harness", "label": "하네스 CLI", "color": "blue"},
+    {"id": "loop", "label": "루프", "color": "orange"},
+    {"id": "reviewer", "label": "묶음 검증자", "color": "purple"},
+    {"id": "store", "label": "원장", "color": "cyan"}
+  ],
+  "steps": [
+    {"lane": "harness", "title": "검토 전으로 기록",
+     "text": "경량 모드의 feature record 는 게이트를 통과한 기능을 독립 검증 없이 기록한다(구현자가 verify 를 돌리지 않았으면 여기서 돌린다). unreviewed: true 와 기록 전후의 기준 트리 recordedChange{from, to} 를 남긴다.",
+     "why": "기능마다 검증자를 띄우는 시간 · 사용량을 줄인다 — 구현 모델이 강할 때 쓴다(presets/_options.json light). 기능 2개 시뮬레이션에서 에이전트는 구현자 2 · 묶음 검증자 1 이었다(docs/guide/loop.md). 코드가 이미 기준에 들어가니 기준 대비 diff 는 비어, 기록 전후 트리를 남겨야 검증자가 본다.",
+     "code": ["commands/feature/record.sh:cmd_record"],
+     "out": "unreviewed · recordedChange"},
+    {"lane": "loop", "title": "묶음 검증 할지",
+     "text": "루프가 끝나면 feature list --json --fields id,unreviewed 로 검토 전 기능을 센다. 사용량 한도 · 예산 · 사람의 멈춤으로 끝났으면 건너뛴다 — 검토 전 표시가 남아 다음 실행 끝에 본다.",
+     "why": "사람의 멈춤은 \"손을 돌려 달라\" 는 뜻이다(보고 V1, feature-loop.js 주석). 사용량 · 예산으로 끝났을 때 건너뛰는 이유를 따로 적은 기록은 확인하지 못함. 미뤄도 검토 전 표시가 세션 요약 · 보고서에 남는다(docs/guide/loop.md). 필요한 필드만 읽는 것은 원장 전체 출력이 걸러져 루프가 멈춘 일에서 왔다(보고 E9).",
+     "code": ["workflows/feature-loop.js"],
+     "out": "검토 전 ID 목록"},
+    {"lane": "loop", "title": "묶음 검증자 띄우기",
+     "text": "검증자 하나를 띄운다. 연결된 MCP 의 화면 확인 지시가 있으면 harness-browser-reviewer, 없으면 harness-reviewer. 지시는 \"prompt review --batch --mode loop 를 실행하고 기능마다 대조표를 낸다\".",
+     "why": "화면 확인 검증자는 Playwright MCP 만 가져 켜진 MCP 를 모두 물려받는 기본 에이전트보다 시작 토큰이 작다(24,120 → 12,138, 1eb9036).",
+     "code": ["workflows/feature-loop.js:batchReviewPrompt"],
+     "out": "prompt review --batch"},
+    {"lane": "harness", "title": "묶음 지시문",
+     "text": "프로토콜은 한 번. 기능마다 \"# 기능 ID\" 아래 기준 묶음(앞 기능과 같으면 \"위 기준 묶음 N 과 같다\") · 대조표 항목 · 기록한 변경의 diff(recordedChange from → to).",
+     "why": "같은 기준을 기능마다 다시 싣지 않는다 — 이 문서의 예시에서 기능 1개 지시문이 15,016바이트, 기능 2개 묶음이 16,207바이트였다. 보안 기준 여부가 기능마다 달라 워크스페이스가 없어도 기능마다 범위를 정한다(commands/review.sh 주석). 시험: test_light_mode_records_gated_feature_and_batch_review_settles_it.",
+     "code": ["lib/prompts.sh:emit_batch_review_prompt", "commands/review.sh:print_batch_context", "commands/review.sh:print_recorded_change"],
+     "out": "지시문"},
+    {"lane": "reviewer", "title": "기능마다 대조표",
+     "text": "기능마다 .harness/verdicts/ID.json 하나를 저장한다. 화면을 바꾼 기능은 MCP 로 앱을 띄워 실제 화면으로 본다. 루프에는 저장한 id 와 한 줄 요약만 돌려준다.",
+     "why": "경량 모드의 구현자는 테스트 코드를 인수 기준 · 핵심 규칙에만 쓴다 — 화면 동작은 끝의 검증이 실제로 본다(docs/guide/loop.md 표). 파일로 내는 까닭은 표준과 같다(보고 J10).",
+     "code": ["lib/prompts.sh:batch_review_header"],
+     "out": "saved · summary"},
+    {"lane": "harness", "title": "review-batch 판정",
+     "text": "검토 전 기능마다: 대조표 파일이 없으면 missing, 있으면 표준과 같은 대조표 판정(judge_checklist). 기능마다 따로(subshell) 돌려 결과를 모으고, 판정하지 못한 기능은 error 로 남긴다.",
+     "why": "판정 규칙을 표준과 하나로 둬 모드마다 기준이 갈리지 않는다. 기능마다 subshell 로 나눈 이유를 적은 주석 · 기록은 확인하지 못함 — 코드상으로는 한 기능의 오류가 다음 기능의 판정을 막지 않는다.",
+     "code": ["commands/feature/gate.sh:cmd_review_batch", "commands/feature/gate.sh:review_recorded"],
+     "out": "approve"},
+    {"lane": "store", "title": "승인",
+     "text": "unreviewed · recordedChange 를 지운다. trace 에 review approve(recorded: true)와 기준별 결과.",
+     "why": "코드는 이미 기록돼 있으니 검토 전 표시만 지우면 표준의 passing 과 같아진다(review_recorded 머리 주석).",
+     "code": ["commands/feature/gate.sh:review_recorded"],
+     "next": false},
+    {"lane": "store", "title": "반려 → 다시 열기",
+     "text": "\"리뷰 반려(기록 뒤 검증): 사유\" 로 시도 +1 → pending(한도면 blocked). 검토 전 표시를 지운다. 코드는 기준에 그대로 두고 보관(park)하지 않는다 — 다음 루프의 구현자가 사유를 들고 그 위에서 고친다.",
+     "why": "기록된 코드를 되돌리지 않는다 — 같은 루프의 뒤 기능이 그 위에 쌓였을 수 있어 되돌리기가 안전하지 않다(보고 Z2). 현장 첫 운행에서 8개 중 4개가 여기서 반려됐다(보고 X1).",
+     "code": ["commands/feature/gate.sh:review_recorded", "lib/features.sh:record_failure"]}
+  ],
+  "edges": [
+    {"from": 6, "to": 8, "label": "reject"}
+  ],
+  "exits": [
+    {"from": 2, "label": "한도 · 예산 · 멈춤", "title": "다음 실행 끝으로", "text": "검토 전 표시가 남는다 — 세션 요약 · 보고서에 보인다"},
+    {"from": 6, "label": "파일 없음", "title": "missing — 검토 전으로 남음", "text": "다음 묶음 검증에서 다시 본다"}
+  ]
+}

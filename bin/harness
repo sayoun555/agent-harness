@@ -36,6 +36,7 @@ usage() {
   ci                          CI 한 번에: check --all + compile + format + test (건너뛴 단계가 있으면 통과가 아니다)
   hook <session|pre-edit|post-edit|stop>   에디터 훅 어댑터 (Claude·Codex)
   path <home|project|workflow>   하네스 · 프로젝트 루트 · 워크플로우 사본 경로 출력
+  flow <spec|new|render|check|index>   워크플로우 문서의 흐름 정의 → 그림(개요 · 자세히), 문서 검사, 목차
   rm 경로...                  파일 · 폴더를 지운다 (.harness/runs/removed/ 로 옮긴다 — 되살릴 수 있다)
   help [명령]                 명령의 사용법 (harness <명령> [하위명령] --help 와 같다)
 EOF

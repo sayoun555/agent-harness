@@ -169,6 +169,16 @@ park_as_patch() {  # park_as_patch <id> [paths...] → 패치 경로 (변경이 
   patch_against_base "$@" > "$patch" || { rm -f "$patch"; return 1; }   # 패치를 못 만들면 되돌리지 않는다
   [[ -s "$patch" ]] || { rm -f "$patch"; return 0; }
   restore_from_base "$@" || return 1
+  # 되돌린 뒤 범위 안이 기준과 같은지 확인한다 — 반만 되돌린 트리로 다음 단계(drift · audit)가 돌면, 컴파일이 깨진 트리에서
+  #   통과 기능 전부가 회귀로 열렸다(현장 보고 AA7: 옮긴 파일의 옛 경로가 지워진 채 남아 74개). 남았으면 보관본은 두고 멈춘다.
+  #   이 함수는 $( ) 안에서 불려 변수로는 사유를 넘기지 못한다 — 표준 오류로 낸다. 목록은 awk 로 줄인다(head 는 파이프를 일찍 닫는다 — T11).
+  local left
+  left="$(diff_with_base "--name-only" "$@" | awk 'NR <= 5' | paste -sd, - | sed 's/,/, /g')"
+  if [[ -n "$left" ]]; then
+    printf '보관한 뒤에도 트리가 기준과 다르다: %s — 보관본(%s)은 그대로 두었다. 남은 파일을 기준대로 돌린 뒤 다시 한다\n' \
+      "$left" "${patch#"$PROJECT_ROOT"/}" >&2
+    return 1
+  fi
   printf '%s\n' "${patch#"$PROJECT_ROOT"/}"
 }
 
@@ -186,7 +196,7 @@ set_aside_changes() {
   else
     absorb_accepted_into_baseline >/dev/null   # 받아들인 내용(커밋 · 통과 기능이 검증한 것)을 보관하고 되돌리지 않게
     ref="$(park_as_patch "$id" ${SCOPE[@]+"${SCOPE[@]}"})" \
-      || die "$EXIT_CONFIG" "$id 의 변경을 보관하지 못했다 — 트리 · 원장을 그대로 두었다"
+      || die "$EXIT_CONFIG" "$id 의 변경을 보관하지 못했다 — 원장을 그대로 두었다(사유는 위 줄)"
     parked='{"kind":"patch"}'
   fi
   set_feature_fields "$id" '{"implementedUnder": null, "scope": null}'

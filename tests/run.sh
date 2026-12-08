@@ -448,7 +448,8 @@ test_approve_runs_gates_before_committing() {
   verify_and_review pay; h feature record pay >/dev/null 2>&1
   assert_eq "$(status_of pay)" "awaiting-approval"
   local before
-  echo 'test ! -e src/payment.js' > guard.sh   # 승인 시점의 컴파일이 결제 코드를 거부한다고 치자
+  # 승인 시점의 컴파일이 결제 코드를 거부한다고 치자. 한 줄을 출력한다 — 출력 없는 실패는 로그 대신 종료 코드를 남긴다(T15)
+  printf 'echo "compile: payment rejected"\ntest ! -e src/payment.js\n' > guard.sh
   jq '.build.compileCommand = "bash guard.sh"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
   git add -A && git commit -qm "컴파일 조건"
   before="$(git rev-parse HEAD)"
@@ -2851,7 +2852,7 @@ test_review_undoes_side_effects_of_tools_the_reviewer_ran() {
   mkdir -p .next-check && echo built > .next-check/out.txt
   local out
   out="$(h feature review x --approve 2>&1)"
-  assert_contains "$out" "검증 중 바뀐 파일 2개를 게이트 때로 되돌렸다"
+  assert_contains "$out" "검증 중 바뀐 파일 2개를 검증자가 일을 시작한 때로 되돌렸다"
   assert_eq "$(cat tsconfig.json)" '{"include":["src"]}'
   assert_eq "$(test -e .next-check/out.txt && echo left || echo moved)" "moved"
   assert_eq "$(status_of x)" "reviewed"
@@ -2859,7 +2860,7 @@ test_review_undoes_side_effects_of_tools_the_reviewer_ran() {
   backup="$(jq -r 'select(.event == "review-side-effects") | .backup' .harness/trace.jsonl | tail -1)"
   assert_eq "$(cat "$backup/tsconfig.json")" '{"include":["src",".next-check/types/**/*.ts"]}' "(바뀐 내용은 잃지 않는다)"
   h trace report >/dev/null 2>&1
-  assert_contains "$(cat .harness/runs/report.md)" "x 검증 중 바뀐 파일을 게이트 때로 되돌렸다"
+  assert_contains "$(cat .harness/runs/report.md)" "x 검증 중 바뀐 파일을 검증자가 일을 시작한 때로 되돌렸다"
   # 다른 기능이 같은 트리에서 진행 중이면 누구 변경인지 가를 수 없다 — 되돌리지 않는다
   h feature record x >/dev/null 2>&1
   h feature start y >/dev/null; echo 'export const y = 1;' > src/y.js; h feature claim y --files src/y.js >/dev/null
@@ -4706,7 +4707,7 @@ test_options_lists_off_features_with_reasons() {
   assert_contains "$out" "왜 기본은 꺼짐: Windows · WSL1"
   assert_contains "$out" "켜기: harness options on light"
   assert_contains "$out" "켜기: harness options on usage-budget 30" "(값이 필요한 기능은 예를 보여 준다)"
-  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,parallel,usage-budget,tests-per-feature,design-references,runtime"
+  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,parallel,usage-budget,tests-per-feature,flow-docs,design-references,runtime"
   assert_eq "$(h options --json | jq '[.[] | select(.enabled)] | length')" "0" "(기본은 모두 꺼짐)"
 }
 
@@ -4820,7 +4821,7 @@ test_security_criteria_only_for_marked_features() {
   assert_exit 2 h feature add --id x --desc x --acceptance true --security "" "(이유 없이 표시하지 않는다)"
 }
 
-# 표시를 빠뜨려도, 사람이 정해 둔 위험 파일(approval.riskGlobs)을 바꾼 기능은 게이트 통과 때 보안 대상이 된다
+# 표시를 빠뜨려도, 보안 파일(review.securityGlobs)을 바꾼 기능은 게이트 통과 때 보안 대상이 된다
 test_gate_marks_security_when_risky_files_change() {
   # 안전망은 보안 글롭(review.securityGlobs)을 본다 — 사람 승인용 위험 파일(approval.riskGlobs)에는 마이그레이션처럼
   #   되돌리기 어려울 뿐 보안과 무관한 것이 섞여 있다
@@ -4856,6 +4857,8 @@ test_security_items_limit_criteria() {
   assert_contains "$review" "- S2:"
   assert_not_contains "$review" "- S3:"
   assert_exit 2 h feature add --id x --desc x --acceptance true --security "S99 — 없는 항목"
+  # 있는 항목을 알려 준다 — BSD paste 는 - 가 없으면 표준 입력을 읽지 않아 macOS 에서 목록이 비었다
+  assert_contains "$(h feature add --id x --desc x --acceptance true --security "S99 — 없는 항목" 2>&1)" "있는 것: S1 S2"
   # 항목을 적지 않으면 그 스택의 보안 항목 모두
   h feature add --id all --desc "모두" --acceptance true --security "인증" >/dev/null
   assert_contains "$(h prompt review all)" "- S6:"
@@ -4989,6 +4992,234 @@ test_preflight_stops_sandbox_loop_where_it_cannot_run() {
   assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "이 OS(MINGW64_NT-10.0)에서는 샌드박스를 켤 수 없다"
   out="$(PATH="$(fake_platform Linux with-tools):$PATH" h feature preflight --json)"
   assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "샌드박스"
+}
+
+# ── 워크플로우 문서 (harness flow, docs/design/flow-docs.md) ─────────
+# 흐름 정의 하나와 그 정의를 싣는 문서를 쓴다: write_flow_doc <폴더> <이름> <단계 수>
+write_flow_doc() {
+  local dir="$1" name="$2" n="$3" i steps="" list=""
+  mkdir -p "$dir/flows"
+  for i in $(seq 1 "$n"); do
+    steps+="${steps:+,}{\"lane\":\"a\",\"title\":\"단계 $i\",\"text\":\"하는 일 $i\",\"why\":\"근거 $i\",\"code\":[\"src/math.js:add\",\"lib/workspaces.sh:set_feature_security_scope\"],\"out\":\"넘김 $i\"}"
+    list+="$i. 단계 $i"$'\n'
+  done
+  local more='"edges":[],"exits":[{"from":1,"title":"멈춤","text":"실패하면","label":"실패"}]'
+  [[ "$n" -ge 2 ]] && more="\"edges\":[{\"from\":$n,\"to\":1,\"label\":\"다시\"}],\"exits\":[{\"from\":[1,2],\"title\":\"멈춤\",\"text\":\"실패하면\",\"label\":\"실패\"}]"
+  printf '{"title":"%s 흐름","summary":"요약","lanes":[{"id":"a","label":"앱","color":"blue"},{"id":"u","label":"사람","color":"orange","human":true}],"steps":[%s],%s}\n' "$name" "$steps" "$more" > "$dir/flows/$name.json"
+  printf '# %s 흐름\n\n## 한 줄 요약\n\n%s 를 하면 무엇이 남는다.\n\n## 그림\n\n![개요](img/%s.svg)\n![자세히](img/%s.detail.svg)\n\n## 단계\n\n%s\n## 코드 단위 — 무엇을 왜\n\n### `src/math.js:add`\n\n왜.\n\n## 갈림길\n\n| 상황 | 어떻게 | 다음 |\n|---|---|---|\n| 실패 | 종료 코드 | 멈춤 |\n\n## 실제 예시\n\n```\n$ 명령\n출력\n```\n\n## 왜 이렇게 흐르나\n\n- 이유.\n' \
+    "$name" "$name" "$name" "$name" "$list" > "$dir/$name.md"
+}
+
+# 정의에서 그림 두 장이 늘 같은 바이트로 나온다 — 게이트의 "그림이 최신인가" 는 다시 그려 견주는 것이라 이것이 깨지면 늘 실패한다
+test_flow_render_draws_two_figures_deterministically() {
+  write_flow_doc docs/workflows pay 3
+  local out first
+  out="$(h flow render pay)"
+  assert_contains "$out" "✅ img/pay.svg · img/pay.detail.svg"
+  assert_contains "$(head -1 docs/workflows/img/pay.svg)" '<svg xmlns="http://www.w3.org/2000/svg"'
+  assert_contains "$(cat docs/workflows/img/pay.detail.svg)" ">왜</text>" "(자세히 그림에 왜 줄)"
+  assert_contains "$(cat docs/workflows/img/pay.detail.svg)" "근거 2"
+  assert_contains "$(cat docs/workflows/img/pay.svg)" ">넘김 1</text>" "(넘기는 것은 화살표 이름표)"
+  first="$(cat docs/workflows/img/pay.svg docs/workflows/img/pay.detail.svg)"
+  h flow render pay >/dev/null
+  assert_eq "$(cat docs/workflows/img/pay.svg docs/workflows/img/pay.detail.svg)" "$first" "(다시 그려도 같다)"
+  # 개요의 코드 위치는 폴더를 빼고, 긴 이름은 글자 가운데가 아니라 _ 뒤에서 끊는다
+  assert_contains "$(cat docs/workflows/img/pay.svg)" ">workspaces.sh:set_</text>"
+  assert_not_contains "$(cat docs/workflows/img/pay.svg)" ">lib/workspaces.sh"
+  assert_contains "$(h flow check pay)" "✅ 워크플로우 문서: pay"
+}
+
+test_flow_check_requires_why_code_and_fresh_figures() {
+  write_flow_doc docs/workflows pay 2
+  jq '.steps[0].why = "" | .steps[1].code = [] | .lanes[0].color = "pink"' docs/workflows/flows/pay.json > t.json && mv t.json docs/workflows/flows/pay.json
+  local out
+  out="$(h flow render pay)"; assert_contains "$out" "그리지 않았다"
+  assert_contains "$out" "단계 1: why 가 없다"
+  assert_contains "$out" "단계 2: code 가 없다"
+  assert_contains "$out" "color 는"
+  assert_eq "$(ls docs/workflows/img 2>/dev/null | wc -l | tr -d ' ')" "0" "(문제가 있으면 그리지 않는다)"
+  write_flow_doc docs/workflows pay 2
+  h flow render pay >/dev/null
+  jq '.steps[0].text = "바뀐 설명"' docs/workflows/flows/pay.json > t.json && mv t.json docs/workflows/flows/pay.json
+  out="$(h flow check pay)"; assert_contains "$out" "img/pay.detail.svg 가 flows/pay.json 과 다르다"
+  assert_not_contains "$out" "img/pay.svg 가" "(개요에는 설명이 없어 그대로다)"
+  assert_exit 1 h flow check pay
+  # 사람 역할의 단계는 code 가 없어도 된다
+  jq '.steps[0].lane = "u" | .steps[0].code = null' docs/workflows/flows/pay.json > t.json && mv t.json docs/workflows/flows/pay.json
+  h flow render pay >/dev/null
+  assert_exit 0 h flow check pay
+}
+
+test_flow_check_matches_doc_sections_and_step_numbers() {
+  write_flow_doc docs/workflows pay 3
+  h flow render pay >/dev/null
+  delete_lines "^3\. " docs/workflows/pay.md
+  delete_lines "^## 실제 예시" docs/workflows/pay.md
+  delete_lines "img/pay.detail.svg" docs/workflows/pay.md
+  local out
+  out="$(h flow check pay)"
+  assert_contains "$out" "## 단계 의 번호 목록이 2줄인데 흐름(flows/pay.json)은 3단계다"
+  assert_contains "$out" "절이 없다: ## 실제 예시"
+  assert_contains "$out" "그림 img/pay.detail.svg 를 싣지 않았다"
+  # 딸린 흐름(pay-refund)도 같은 문서가 싣는다. 단계 절의 ### 아래 번호는 본 흐름의 수에 세지 않는다
+  write_flow_doc docs/workflows pay 3
+  write_flow_doc /tmp/unused-$$ pay-refund 2; mv /tmp/unused-$$/flows/pay-refund.json docs/workflows/flows/; rm -rf /tmp/unused-$$
+  h flow render pay >/dev/null
+  assert_contains "$(h flow check pay)" "그림 img/pay-refund.svg 를 싣지 않았다"
+  awk '/^## 코드 단위/ { print "### 환불\n\n1. 환불 접수\n2. 환불 완료\n\n![환불](img/pay-refund.svg) ![환불](img/pay-refund.detail.svg)\n" } { print }' docs/workflows/pay.md > t.md && mv t.md docs/workflows/pay.md
+  assert_exit 0 h flow check pay
+}
+
+test_flow_index_keeps_order_and_adds_new_docs() {
+  write_flow_doc docs/workflows zeta 1
+  write_flow_doc docs/workflows alpha 1
+  h flow render >/dev/null
+  printf '# 목차\n\n머리말은 그대로 둔다.\n\n<!-- flow-index: harness flow index 가 만든다. 손으로 고치지 않는다 -->\n| 흐름 | 한 줄 요약 |\n|---|---|\n| [zeta 흐름](zeta.md) | 옛 줄 |\n<!-- /flow-index -->\n\n꼬리말.\n' > docs/workflows/README.md
+  assert_contains "$(h flow check)" "README.md 의 목차가 문서와 다르다"
+  h flow index >/dev/null
+  local readme
+  readme="$(cat docs/workflows/README.md)"
+  assert_contains "$readme" "머리말은 그대로 둔다."
+  assert_contains "$readme" "꼬리말."
+  assert_contains "$readme" "| [zeta 흐름](zeta.md) | zeta 를 하면 무엇이 남는다. |"$'\n'"| [alpha 흐름](alpha.md) |" "(지금 순서를 지키고 새 문서는 뒤에)"
+  assert_exit 0 h flow check
+  # 어느 문서에도 실리지 않은 흐름
+  write_flow_doc /tmp/unused-$$ lone 1; mv /tmp/unused-$$/flows/lone.json docs/workflows/flows/; rm -rf /tmp/unused-$$
+  h flow render lone >/dev/null 2>&1
+  assert_contains "$(h flow check)" "flows/lone.json: 어느 문서도 이 그림을 싣지 않았다"
+}
+
+# 선택 기능(flow-docs)을 켜면, 상세 설계에 처리 흐름이 있는 기능만 구현 지시문 · 게이트 · 대조표가 워크플로우 문서를 요구한다
+test_flow_docs_option_covers_prompt_gate_and_checklist() {
+  mkdir -p docs/design/g
+  printf '# 설계 묶음: g\n' > docs/design/g/README.md
+  printf '# order\n\n## 처리 흐름\n\n사용자 → 주문 API → 저장\n' > docs/design/g/order.md
+  printf '# conf\n\n## 처리 흐름\n\n없음 — 설정 파일 하나\n' > docs/design/g/conf.md
+  git add -A && git commit -qm design
+  h feature add --id order --desc "주문" --acceptance 'grep -q order src/math.js' --design docs/design/g/order.md >/dev/null 2>&1
+  h feature add --id conf --desc "설정" --acceptance 'true' --design docs/design/g/conf.md >/dev/null 2>&1
+  git add -A && git commit -qm ledger
+  assert_not_contains "$(h prompt implement order 2>/dev/null)" "[워크플로우 문서" "(꺼져 있으면 아무 기능에도 없다)"
+  h options on flow-docs >/dev/null 2>&1; git commit -qam "flow-docs"
+  assert_contains "$(h prompt implement order 2>/dev/null)" "[워크플로우 문서"
+  assert_contains "$(h prompt implement order 2>/dev/null)" "flow render order"
+  assert_not_contains "$(h prompt implement conf 2>/dev/null)" "[워크플로우 문서" "(처리 흐름이 없음 — 이유)"
+  echo '// order' >> src/math.js
+  local out
+  out="$(h feature verify order 2>&1)"
+  assert_contains "$out" "워크플로우 문서 실패"
+  assert_contains "$out" "flows/order.json 이 없다"
+  write_flow_doc docs/workflows order 2
+  h flow render order >/dev/null
+  assert_exit 0 h feature verify order
+  assert_contains "$(h prompt review order 2>/dev/null)" "- DOC: 워크플로우 문서"
+  assert_not_contains "$(h prompt review conf 2>/dev/null)" "- DOC:"
+  # 대조표 판정도 같은 항목을 요구한다 — DOC 를 빼면 빠진 항목으로 반려
+  h feature review order --verdict-json '{"checks":[{"id":"REQ","result":"kept"},{"id":"REG","result":"kept"}],"summary":"x"}' >/dev/null 2>&1
+  assert_contains "$(field_of order lastFailure)$(field_of order lastReview)" "DOC"
+}
+
+# jq 1.6(Ubuntu 22.04 기본)은 예약어를 변수 · 함수 이름으로 받지 않는다 — $label 하나로 그림 도구 전체가 컴파일되지 않았다
+#   (docs/troubleshooting/T14). 1.7 에서만 시험하면 드러나지 않으니 이름을 직접 본다. .label 같은 필드 접근은 1.6 에서도 된다.
+test_jq_programs_avoid_names_jq16_rejects() {
+  local hits
+  hits="$(grep -nE '\$(label|if|then|elif|else|end|as|def|reduce|foreach|try|catch|import|include|and|or|not)\b|def (label|if|then|else|end|reduce|foreach|try|catch|and|or|not)\b' "$ROOT"/lib/*.jq || true)"
+  assert_eq "$hits" "" "(jq 1.6 이 거부하는 이름)"
+}
+
+# ── 옮긴 파일 · 끝 점검의 한꺼번에 깨짐 (현장 보고 AA7, docs/troubleshooting/T17) ─────
+# 보관(park)이 옮긴 파일을 되돌릴 때 옛 경로를 되살리고 새 경로(와 빈 폴더)를 치운다. 승인하면 옮김이 다시 적용된다.
+#   git diff 의 이름 변경 감지가 켜져 있으면 옮긴 파일이 R 로 나와 A · D 어디에도 들지 않아 반만 되돌렸다.
+test_park_restores_moved_file_in_ledger_mode() {
+  use_ledger_mode
+  mkdir -p src/old && printf 'export const pay = 1;\n// a\n// b\n// c\n' > src/old/payment.js
+  git add -A && git commit -qm "옛 자리" && h baseline save >/dev/null 2>&1
+  add_feature mv "옮기기" 'test -f src/shared/payment.js'
+  mkdir -p src/shared && mv src/old/payment.js src/shared/payment.js
+  verify_and_review mv; h feature record mv >/dev/null 2>&1
+  assert_eq "$(status_of mv)" "awaiting-approval"
+  assert_eq "$(cat src/old/payment.js 2>/dev/null | head -1)" "export const pay = 1;" "(옛 경로를 되살린다)"
+  assert_eq "$(ls src/shared 2>/dev/null)" "" "(새 경로를 치운다)"
+  assert_eq "$([[ -d src/shared ]] && echo 남음)" "" "(비게 된 폴더도 치운다)"
+  assert_exit 0 h feature approve mv
+  assert_eq "$(status_of mv)" "passing"
+  assert_eq "$([[ -f src/shared/payment.js && ! -e src/old/payment.js ]] && echo 옮김)" "옮김" "(승인하면 옮김이 다시 적용된다)"
+}
+
+test_park_restores_moved_file_in_commit_mode() {
+  mkdir -p src/old && printf 'export const pay = 1;\n// a\n// b\n// c\n' > src/old/payment.js
+  git add -A && git commit -qm "옛 자리"
+  add_feature mv "옮기기" 'test -f src/shared/payment.js'
+  mkdir -p src/shared && git mv src/old/payment.js src/shared/payment.js
+  verify_and_review mv; h feature record mv >/dev/null 2>&1
+  assert_eq "$(status_of mv)" "awaiting-approval"
+  assert_eq "$(git status --porcelain -- src)" "" "(커밋 운용은 트리 전체를 되돌린다)"
+  assert_exit 0 h feature approve mv
+  assert_eq "$([[ -f src/shared/payment.js && ! -e src/old/payment.js ]] && echo 옮김)" "옮김"
+}
+
+# 보관 뒤 범위 안이 기준과 다르면(되돌리지 못한 파일) 보관본을 두고 멈춘다 — 반만 되돌린 트리로 drift · audit 이 돌지 않게
+test_park_stops_when_tree_is_not_restored() {
+  [[ "$WINDOWS_SHELL" -eq 1 ]] && return 0   # 폴더 쓰기 금지(chmod)가 Git Bash 에서 듣지 않는다
+  use_ledger_mode
+  add_feature pay "결제" 'grep -q ok src/locked/payment.js'
+  mkdir -p src/locked && echo 'export const ok = 1;' > src/locked/payment.js
+  verify_and_review pay
+  chmod a-w src/locked   # 새 파일을 지우지 못하게 한다
+  local out
+  out="$(h feature record pay 2>&1)"
+  chmod u+w src/locked
+  assert_contains "$out" "보관한 뒤에도 트리가 기준과 다르다: src/locked/payment.js"
+  assert_contains "$out" "pay 의 변경을 보관하지 못했다"
+  assert_eq "$(parked_ref_of pay)" "" "(원장에 보관을 적지 않는다)"
+  assert_contains "$(cat .harness/parked/pay.patch)" "+export const ok = 1;" "(보관본은 남긴다)"
+}
+
+# 끝 점검에서 한도(loop.auditReopenLimit)보다 많은 통과 기능이 한꺼번에 깨지면 다시 열지 않고 사람에게 넘긴다
+test_audit_does_not_reopen_mass_failures() {
+  jq '.loop.auditReopenLimit = 2' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "한도 2"
+  local id
+  for id in a b c; do
+    add_feature "$id" "기능 $id" 'test ! -e .git/BROKEN'
+    echo "// $id" >> src/math.js
+    verify_and_review "$id"; h feature record "$id" >/dev/null 2>&1
+  done
+  touch .git/BROKEN   # 트리 · 환경이 깨진 것처럼 — 셋 다 깨진다
+  local out
+  out="$(h feature audit --json 2>/dev/null)"
+  assert_eq "$(jq -c .suspect <<<"$out")" '["a","b","c"]'
+  assert_eq "$(jq -c .regressed <<<"$out")" '[]'
+  assert_eq "$(status_of a)$(status_of b)$(status_of c)" "passingpassingpassing" "(다시 열지 않는다)"
+  assert_exit 1 h feature audit
+  assert_contains "$(h feature audit 2>&1)" "통과 기능 3개가 한꺼번에 깨졌다(한도 2)"
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "통과 기능 3개가 한꺼번에 깨져 다시 열지 않았다"
+  # 한도 안이면 예전처럼 다시 연다
+  jq '.loop.auditReopenLimit = 5' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  h feature audit >/dev/null 2>&1
+  assert_eq "$(status_of a)" "pending"
+  rm .git/BROKEN
+}
+
+# 커밋 전 check(--staged)가 옮긴 파일도 새 경로로 본다 — R 은 --diff-filter=ACM 에 들지 않았다
+test_check_staged_covers_renamed_files() {
+  mkdir -p src/old && { echo 'export const a = 1;'; for i in $(seq 1 30); do echo "export const v$i = $i;"; done; } > src/old/a.js
+  git add -A && git commit -qm "옛 자리"
+  mkdir -p src/new && git mv src/old/a.js src/new/a.js
+  echo 'const API_KEY = "sk-live-1234567890abcdef1234567890abcdef";' >> src/new/a.js
+  git add -A
+  assert_contains "$(git -c diff.renames=true diff --cached --name-status)" "R" "(git 이 이름 변경으로 본다 — 이 시험의 전제)"
+  assert_exit 1 h check --staged
+}
+
+# 출력 없이 실패한 단계(grep -q 로 쓴 acceptance)는 빈 요약 · 빈 로그 대신 종료 코드를 사유로 남긴다
+test_gate_failure_without_output_reports_exit_code() {
+  add_feature sub "빼기" 'grep -q "sub" src/math.js'
+  local out
+  out="$(h feature verify sub 2>&1)"
+  assert_contains "$out" "(명령이 아무것도 출력하지 않고 종료 코드 1 로 끝났다)"
+  assert_eq "$(field_of sub lastFailureDetail)" "(명령이 아무것도 출력하지 않고 종료 코드 1 로 끝났다)"
+  assert_eq "$(ls .harness/runs/gate 2>/dev/null | wc -l | tr -d ' ')" "0" "(빈 로그를 남기지 않는다)"
 }
 
 # ── 실행 ────────────────────────────────────────────────────────────

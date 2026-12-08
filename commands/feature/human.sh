@@ -107,7 +107,7 @@ park_preview() {  # park_preview <id>
   while IFS=$'\t' read -r kind path; do
     [[ -z "$path" ]] && continue
     rows=$((rows + 1))
-    stat="$(diff_with_base "--numstat --no-renames" "$path")"   # IFS 를 바꾼 read 와 한 줄에 두면 옵션이 나뉘지 않는다
+    stat="$(diff_with_base "--numstat" "$path")"   # IFS 를 바꾼 read 와 한 줄에 두면 옵션이 나뉘지 않는다
     added="$(cut -f1 <<<"$stat")"; deleted="$(cut -f2 <<<"$stat")"
     owners="$(jq -r --arg id "$id" --arg p "$path" \
       '[.features[] | select(.id != $id and .status == "passing" and ((.verifiedFiles // {}) | has($p))) | .id] | join(", ")' "$(features_file)")"
@@ -116,7 +116,7 @@ park_preview() {  # park_preview <id>
     [[ -n "$owners" ]] && printf '\t⚠️ 통과한 %s 도 이 파일을 검증했다 — 그 기능이 기록한 내용은 남고 이 시도가 바꾼 부분만 빠진다' "$owners"
     grep -qxF -- "$path" <<<"$committed" && printf '\t⚠️ HEAD 와 같다 — 하네스 밖에서 커밋된 내용이다. park 는 기준선을 먼저 HEAD 로 맞춰 이 파일을 되돌리지 않는다'
     printf '\n'
-  done < <(diff_with_base "--name-status --no-renames" ${SCOPE[@]+"${SCOPE[@]}"})
+  done < <(diff_with_base "--name-status" ${SCOPE[@]+"${SCOPE[@]}"})
   [[ "$rows" -eq 0 ]] && echo "  (되돌릴 변경이 없다)"
   return 0
 }

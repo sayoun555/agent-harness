@@ -1,0 +1,63 @@
+{
+  "title": "Claude Design 화면",
+  "summary": "Figma 가 없는 화면은 설계 세션의 Claude 가 Claude Design 으로 만들고 사람은 고르기만 한다. 고른 화면의 파일 사본을 저장소 screens/<id>/ 에 두고 원장에 링크와 사본 폴더를 붙인다. 루프의 구현자는 사본을 Read 로 읽어 만들고, 검증자는 사본과 대조한다.",
+  "lanes": [
+    {"id": "human", "label": "사람", "color": "orange", "human": true},
+    {"id": "claude", "label": "설계 세션의 Claude", "color": "purple"},
+    {"id": "design", "label": "Claude Design (claude.ai)", "color": "magenta", "human": true},
+    {"id": "harness", "label": "하네스 CLI", "color": "blue"},
+    {"id": "loop", "label": "루프 구현자 · 검증자", "color": "cyan"}
+  ],
+  "steps": [
+    {"lane": "claude", "title": "화면 만들기",
+     "text": "Figma 가 없는 화면이면 만들 화면 목록(화면마다 결과물 하나)을 사람에게 한 번 확인받고, Artifact 도구로 Design 유형 결과물을 만든다(/design <브리프> 와 같은 일). 브리프: 기능 설명 · 화면 상태(정상 · 빈 · 로딩 · 오류) · design criteria 에서 고른 팔레트.",
+     "why": "사용자: \"클로드 디자인을 왜 사람이 해?\"(설계 R2 · D6). 시험에서 사람 없는 실행도 /design 으로 390×844 화면을 만들었다 — 6턴 · 36.5초 · 0.25달러(research §2). 처음에는 \"사람이 할 일\" 이라고 답했다가 시험으로 틀린 것을 확인했다(현장 보고 Y1).",
+     "code": ["skills/harness/SKILL.md", "lib/criteria.sh:print_design_references"],
+     "out": "브리프"},
+    {"lane": "design", "title": "결과물 · 링크",
+     "text": "claude.ai 에 결과물이 생긴다. 링크(https://claude.ai/artifact/…)는 만든 사람 본인만 연다. 결과물은 파일 48개다 — 화면 내용은 project/*.dc.html · project/canvas.json 둘이고, 나머지 46개는 Design 유형의 고정 파일이다.",
+     "why": "하네스가 정하는 모양이 아니라 Claude Design 의 모양이다. 화면 내용이 파일 둘뿐이라는 실측(research §3)이 사본에 무엇을 담을지(4단계)의 근거다.",
+     "out": "링크"},
+    {"lane": "human", "title": "고르기 · 고칠 점",
+     "text": "사람이 링크를 열어 보고 고른다. 고칠 점은 말로 전하고 Claude 가 고친다(1단계로). 고친 것은 같은 링크에 새 버전으로 저장된다.",
+     "why": "고르기는 취향 · 제품 결정이라 사람 몫이다(설계 D6). 고치기는 시험에서 버튼 문구를 바꿔 같은 링크에 저장하고 다시 읽어 확인했다(2290 → 2294바이트, research §3).",
+     "out": "고른 결과물"},
+    {"lane": "claude", "title": "사본 저장",
+     "text": "고른 결과물의 화면 · 캔버스 파일(project/*.dc.html · canvas.json)만 Artifact 로 읽어 설계 문서 옆 screens/<기능 id>/ 에 바이트 그대로 저장한다. 설계 README 기능 분해의 화면 칸에 링크를 적는다.",
+     "why": "사본이 루프의 계약이다(설계 D1) — 저장소에 고정되고 diff 로 보인다. 화면 파일은 크기 · 색 · 글꼴 · 문구 · 배치를 인라인 스타일로 담아 충분하다(2,294바이트 HTML + 294바이트 캔버스). 고정 파일 46개는 모든 디자인에 같아 뺀다. 설계 문서 옆이면 설계 검토 · 커밋이 함께 간다(D3).",
+     "code": ["skills/harness/SKILL.md"],
+     "out": "screens/<id>/ · 화면 칸 링크"},
+    {"lane": "harness", "title": "design check",
+     "text": "기능 분해의 화면 칸이 Claude Design 링크면 <설계 문서 폴더>/screens/<id> 에 일반 파일이 하나라도 있는지 본다. 없으면 \"Claude Design 사본이 없다\" 로 검사가 실패한다(종료 1).",
+     "why": "사본 없이 원장에 넣으면 구현자가 볼 것이 없다(lib/design.sh 주석). 시험: test_design_import_routes_claude_design_screens.",
+     "code": ["lib/design.sh:check_feature_breakdown", "lib/screens.sh:is_claude_design_link", "lib/screens.sh:screen_files"],
+     "out": "통과"},
+    {"lane": "harness", "title": "design import → 원장",
+     "text": "check 를 다시 통과해야 넣는다. 화면 칸이 Claude Design 링크면 feature add --claude-design 링크 --design <기능 설계> 로 넣고, 사본 폴더 · 링크를 검사해 원장에 claudeDesign {link, screens} 를 적는다(딸린 흐름 \"사본을 원장에 붙이기\"). 그 밖의 https 링크는 figma 로 간다.",
+     "why": "설계 묶음이 원장의 원천이다(설계 R5). 링크(사람이 보는 원본)와 사본(루프의 계약)을 한 필드에 두는 것은, 따로 두면 하나만 남는 상태가 생기기 때문이다(D2).",
+     "code": ["commands/design.sh:cmd_import", "commands/design.sh:screen_flag", "commands/feature/prepare.sh:cmd_add"],
+     "out": "claudeDesign {link, screens}"},
+    {"lane": "loop", "title": "구현자: 사본 읽고 만들기",
+     "text": "구현자가 feature start ID 로 받은 지시문에 [화면 기준 — Claude Design 사본] 절과 사본 파일 목록이 있다. Read 로 읽어 그대로 만든다. 원본 링크는 열지 않고 사본을 고치지 않는다(딸린 흐름 \"루프가 사본을 받는 길\").",
+     "why": "루프에 Artifact 도구를 주지 않는다: 에이전트마다 시작 비용 약 23,500토큰(실측 39,470 → 63,013), 쓸 조건(로그인 · 요금제 · 조직 정책 · SDK 진입점은 기본 꺼짐)이 많고, 원본은 사람이 고쳐 기준이 움직인다(설계 D1, research).",
+     "code": ["lib/prompts.sh:feature_brief_block", "lib/screens.sh:screens_list_text"],
+     "out": "구현 → 게이트 통과"},
+    {"lane": "loop", "title": "검증자: 사본과 대조",
+     "text": "검증 문맥에 ## 화면 기준 (Claude Design 사본) 절이 붙는다. 검증자는 사본 · 실행 확인 스크린샷 · 화면 확인 MCP 와 구현을 견준다. 다르거나 구현이 사본을 고쳤으면 REQ 위반이다.",
+     "why": "현장 제안의 \"검증자가 대조\"(설계 R1, 현장 보고 Y1). 사본은 설계 단계에서만 바뀐다 — 구현이 사본을 고친 것은 위반으로 친다(commands/review.sh 문구). 시험: test_claude_design_reaches_brief_and_review.",
+     "code": ["commands/review.sh:print_claude_design_reference"]}
+  ],
+  "edges": [
+    {"from": 3, "to": 1, "label": "고칠 점"}
+  ],
+  "exits": [
+    {"from": 1, "label": "도구 없음", "title": "팔레트 길로",
+     "text": "Artifact 도구가 없는 세션(SDK 세션 · /config 의 Artifacts 꺼짐 · 조직 정책): 사람에게 알리고 디자인 참고 자료(팔레트) 길로 간다"},
+    {"from": 5, "label": "사본 없음", "title": "check 실패",
+     "text": "Claude Design 사본이 없다: <폴더> — 종료 1, import 도 원장에 넣지 않는다"},
+    {"from": 7, "label": "목록 빔", "title": "판단 요청",
+     "text": "루프 중 사본이 지워졌으면 추측해서 만들지 않고 needsDecision 으로 알린다"},
+    {"from": 8, "label": "목록 빔", "title": "REQ violated",
+     "text": "kept 로 적지 않고 \"사본이 없어 화면을 확인하지 못함\" 으로 적는다"}
+  ]
+}

@@ -13,7 +13,7 @@ security_json() {  # security_json <[항목들 — ]이유> [설계|사람]
     items="${BASH_REMATCH[1]}"; text="${BASH_REMATCH[4]}"
     known="$(security_criterion_ids)"
     while IFS= read -r id; do
-      grep -qxF "$id" <<<"$known" || die "$EXIT_USAGE" "보안 항목 $id 가 이 프로젝트의 보안 기준에 없다 (있는 것: $(paste -sd ' ' <<<"$known"))"
+      grep -qxF "$id" <<<"$known" || die "$EXIT_USAGE" "보안 항목 $id 가 이 프로젝트의 보안 기준에 없다 (있는 것: $(paste -sd ' ' - <<<"$known"))"
     done < <(split_commas "$items")
   fi
   jq -cn --arg r "$text" --arg by "${2:-사람}" --arg items "$items" \

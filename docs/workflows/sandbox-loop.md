@@ -1,53 +1,226 @@
 # 샌드박스 루프
 
-[목차](README.md) · 안내: [guide/loop.md](../guide/loop.md) · 경위: [T1~T4](../troubleshooting/sandbox-loop.md) · [T8](../troubleshooting/T08-sandbox-build-toolchains.md) · [T13](../troubleshooting/T13-macos-sandbox-chromium-and-file-watch.md)
+[목차](README.md) · 안내: [guide/loop.md](../guide/loop.md) "샌드박스 루프" · 경위: [T1~T4](../troubleshooting/sandbox-loop.md) · [T8](../troubleshooting/T08-sandbox-build-toolchains.md) · [T13](../troubleshooting/T13-macos-sandbox-chromium-and-file-watch.md) · 현장 보고: [W](../field-reports/W-sandbox-toolchains.md) · [Z8](../field-reports/Z-light-mode-second-run.md)
 
 ## 한 줄 요약
 
-샌드박스를 켜면(`harness options on sandbox`) `loop run` 이 Claude Code 샌드박스 설정을 만들어 사람 없는 claude 에 넘긴다. 그러면 셸 명령이 작업 폴더 밖에 쓰지 못하고, 허용 주소 밖과 통신하지 못하고, 비밀 폴더를 읽지 못한다.
+샌드박스를 켜고(`harness options on sandbox`) `loop run` 을 부르면, 하네스가 이 기계에서 켤 수 있는지 먼저 보고 Claude Code 샌드박스 설정(`--settings` JSON)을 만들어 사람 없는 claude 에 넘긴다. 그 안의 셸 명령은 작업 폴더 밖에 쓰지 못하고, 허용 주소 밖과 통신하지 못하고, 비밀 파일을 읽지 못한다.
 
 ## 그림
 
-```mermaid
-flowchart LR
-  A["1 loop run"] --> B["2 사전 점검: 이 OS 에서 켜지나"]
-  B --> C["3 설정 모으기: 루트 + 워크스페이스"]
-  C --> D["4 JAVA_HOME 같은 값 샌드박스 밖에서 계산"]
-  D --> E["5 claude -p --settings 샌드박스"]
-  E --> F["6 셸 명령은 격리 · 파일 도구 · MCP 는 권한 규칙"]
-```
+**전체 흐름** — 켜기부터 격리 안 · 밖으로 갈리는 곳까지.
+
+![샌드박스 루프 — 개요](img/sandbox-loop.svg)
+
+![샌드박스 루프 — 자세히](img/sandbox-loop.detail.svg)
+
+**사전 점검** — 모델을 부르기 전에 이 기계에서 켤 수 있는지, 무엇을 열었는지.
+
+![사전 점검 — 개요](img/sandbox-loop-preflight.svg)
+
+![사전 점검 — 자세히](img/sandbox-loop-preflight.detail.svg)
+
+**설정 JSON 만들기** — 프리셋 · 프로젝트 · 워크스페이스의 목록이 `--settings` 한 줄이 되기까지.
+
+![설정 JSON 만들기 — 개요](img/sandbox-loop-settings.svg)
+
+![설정 JSON 만들기 — 자세히](img/sandbox-loop-settings.detail.svg)
+
+그림은 `flows/sandbox-loop.json` · `flows/sandbox-loop-preflight.json` · `flows/sandbox-loop-settings.json` 에서 그린다(`harness flow render sandbox-loop`).
 
 ## 단계
 
-1. **사람 → `loop run`.** `commands/loop.sh:cmd_run`
-2. **사전 점검.** OS 를 본다(macOS 는 sandbox-exec, Linux · WSL2 는 bubblewrap · socat). 안 되면 멈춘다. 켠 설정과 OS 별 주의를 알린다. `lib/sandbox.sh:sandbox_platform_problem` · `sandbox_platform_notes`, `commands/feature/prepare.sh:check_sandbox_ready`
-3. **설정 모으기.** `loop.headless.sandbox` 의 목록(허용 주소 · 쓰기 폴더 · 읽기 금지 · 로컬 포트 · 소켓 · Mach 조회 · 샌드박스 밖 명령)을 루트와 워크스페이스에서 합친다. `lib/sandbox.sh:sandbox_lists_json` · `sandbox_settings_json`
-4. **값 계산.** `envFromCommands`(예: `JAVA_HOME` ← `/usr/libexec/java_home`)를 샌드박스 밖에서 돌려 설정의 `env` 로 넘긴다. 이미 값이 있으면 그대로 둔다. `sandbox_env_json`
-5. **claude 실행.** `--settings` 에 샌드박스 설정을 넣는다. 샌드박스 밖으로 다시 실행하는 길은 닫는다(`allowUnsandboxedCommands: false`).
-6. **실행 중.** 셸 명령과 그 자식은 격리된다. Read · Edit · Write · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다.
+1. **사람 → 켜기** → `options on sandbox` 가 `loop.headless.sandbox.enabled = true` 를 적는다. 못 켜는 기계면 경고. `commands/options.sh:cmd_on` · `lib/options.sh:option_problem`
+2. **사람 → loop run** → 대화 세션의 루프는 이 길이 아니다(세션의 `/sandbox`). `commands/loop.sh:cmd_run`
+3. **하네스 → 사전 점검** → 못 켜면 모델을 부르지 않고 종료 1. `commands/loop.sh:ready_or_exit` · `commands/feature/prepare.sh:check_sandbox_ready`
+4. **하네스 → 설정 JSON 만들기** → 고정 값 넷 · api.anthropic.com · 합친 목록 · env. `lib/sandbox.sh:sandbox_settings_json`
+5. **하네스 → claude 인자** → `--settings <JSON>` 을 더한다. `--dry-run` 이면 출력하고 끝. `commands/loop.sh:claude_command`
+6. **하네스 → headless claude 띄우기** → 잠금 · 기록 · exec · trace. `commands/loop.sh:run_once`
+7. **Claude Code → 샌드박스 켜기** → Seatbelt · bubblewrap. 못 켜면 `failIfUnavailable` 로 멈춘다. (Claude Code)
+8. **셸 명령 → 격리 안에서** → Bash 와 그 자식(빌드 · 테스트 · 게이트 · 사용량 읽기). `lib/common.sh:temp_file` · `commands/loop.sh:cmd_tick`
+9. **Claude Code → 격리 밖: 파일 도구 · MCP · 훅** → 권한 규칙이 맡는다. (Claude Code)
+
+### 사전 점검 — 이 기계에서 샌드박스를 켤 수 있나
+
+1. **loop run → 점검 부르기** → 모델 전에 `feature preflight --json`. `commands/loop.sh:ready_or_exit`
+2. **사전 점검 → 선택 기능 첫 줄** → "켜짐: 샌드박스 루프 / 꺼짐: …". `lib/options.sh:options_summary_line`
+3. **사전 점검 → 이 OS 에서 켤 수 있나** → `sandbox-exec` · `bwrap`+`socat` · 그 밖은 불가. `lib/sandbox.sh:sandbox_platform_problem`
+4. **사전 점검 → 연 것 알리기** → 통신 · 쓰기 · 더 연 것 · 환경 변수 이름. `commands/feature/prepare.sh:check_sandbox_ready`
+5. **사전 점검 → 샌드박스 밖 명령** → `excludedCommands` 를 따로. `check_sandbox_ready`
+6. **사전 점검 → 이 OS 에서 효과 없는 것** → Linux 의 macOS 전용 설정 · macOS 의 Playwright. `lib/sandbox.sh:sandbox_platform_notes`
+7. **사전 점검 → 판정** → problems 가 있으면 "모델을 부르지 않았다", 종료 1. `commands/feature/prepare.sh:cmd_preflight`
+8. **사람 → 읽고 고치기** → 막히면 `project.json` 목록에 더한다. (사람)
+
+### 설정 JSON 만들기 — 프리셋 · 프로젝트 · 워크스페이스
+
+1. **설정 층 → 층 쌓기** → `_defaults` → 프리셋 → 애드온 → `project.json`, 배열은 교체. `lib/common.sh:load_config`
+2. **하네스 → 워크스페이스마다 읽기** → 루트 + 워크스페이스마다 꺼내 배열로. `lib/sandbox.sh:sandbox_lists_json`
+3. **샌드박스 밖 셸 → env 계산** → `envFromCommands` 를 지금 셸에서, 10초. `lib/sandbox.sh:sandbox_env_json`
+4. **하네스 → 고정 값 넷** → enabled · failIfUnavailable · allowUnsandboxedCommands false · autoAllowBashIfSandboxed. `sandbox_settings_json`
+5. **하네스 → 통신** → 합집합 + api.anthropic.com, 로컬 포트 · 소켓 · Mach 조회. `sandbox_settings_json`
+6. **하네스 → 파일 · 밖 명령 · env** → allowWrite · denyRead · excludedCommands · env. `sandbox_settings_json`
+7. **하네스 → JSON 한 줄** → loop run 과 사전 점검이 같은 JSON 을 쓴다. `sandbox_settings_json`
+
+## 코드 단위 — 무엇을 왜
+
+### `commands/options.sh:cmd_on` · `lib/options.sh:option_problem`
+
+- **하는 일:** `.harness/project.json` 의 `loop.headless.sandbox.enabled` 를 `true` 로 적는다. 루프가 돌고 있으면 거부한다. `option_problem` 이 `sandbox_platform_problem` 을 불러, 이 기계에서 못 켜면 "⚠️ 켰지만 지금은 쓰이지 않는다: …" 를 덧붙인다.
+- **왜 기본이 꺼짐:** Windows · WSL1 · bubblewrap 없는 Linux 에서는 켜면 루프가 시작하지 않는다. 허용 목록에 없는 저장소를 쓰는 빌드는 막힌다. macOS 에서는 Playwright 의 Chromium 이 뜨지 않는다(`presets/_options.json` whyOff).
+- **왜 명령이 따로:** "하네스는 기본 샌드박스 맞지?" 라는 질문에서, 꺼 둔 기능을 하네스가 어디서도 말하지 않았던 것이 드러났다(현장 보고 U1). 시험: `test_options_warn_when_enabled_feature_cannot_run`.
+
+### `commands/loop.sh:cmd_run` · `ready_or_exit`
+
+- **하는 일:** 인자를 읽고 → `ready_or_exit`(사전 점검 · 할 일) → `claude_command` → `--dry-run` 이면 명령줄과 프롬프트를 출력하고 끝, 아니면 잠금 · `run_once`.
+- **왜 점검이 설정보다 먼저:** 실패하거나 할 일이 없으면 토큰을 쓰지 않고 끝난다(머리 주석). `--dry-run` 도 점검을 거친다 — 아래 예시의 MINGW64 흉내에서 dry-run 이 종료 1 로 멈췄다.
+- **`ready_or_exit` 이 기다리는 경우:** `--wait-for-reset` 이고 problems 가 사용량 한 줄뿐일 때만이다. 샌드박스 문제가 섞이면 바로 "사전 점검 실패 — 모델을 부르지 않았다" 로 끝난다.
+
+### `commands/feature/prepare.sh:check_sandbox_ready`
+
+- **하는 일:** 꺼져 있으면 아무것도 안 한다. 켜져 있으면 `sandbox_platform_problem` 이 낸 문제를 problems 에 넣고, 없으면 `sandbox_settings_json` 을 만들어 연 것 · 샌드박스 밖 명령 · OS 별 주의를 notes 에 넣는다.
+- **왜:** claude 도 `failIfUnavailable` 로 멈추지만 모델을 부르기 전에 알린다. 빌드가 막히면 여기 보이는 목록에 더한다(함수 앞 주석). 더 연 것까지 보이는 것은 현장 보고 W1 반영이다.
+- **알아 둘 것:** 사전 점검은 `bash commands/feature.sh preflight` 로 따로 돈다. 그래서 `envFromCommands`(예: `/usr/libexec/java_home`)가 loop run 한 번에 두 번 돈다 — 점검에서 한 번, `claude_command` 에서 한 번.
+- **시험:** `test_preflight_stops_sandbox_loop_where_it_cannot_run` · `test_sandbox_joins_workspace_stacks`.
+
+### `lib/sandbox.sh:sandbox_platform_problem`
+
+- **하는 일:** `uname -s` 가 Darwin 이면 `/usr/bin/sandbox-exec` 실행 가능, Linux 면 `bwrap` · `socat` 이 PATH 에 있는지 본다. 그 밖은 "이 OS(…)에서는 샌드박스를 켤 수 없다". 안 되면 한 줄, 되면 빈 출력.
+- **왜:** Claude Code 샌드박스가 macOS 는 Seatbelt, Linux · WSL2 는 bubblewrap 을 쓴다(머리 주석).
+- **빈 곳:** WSL1 은 `uname -s` 가 Linux 라 따로 알아보지 않는다. bwrap · socat 이 깔린 WSL1 이면 점검은 통과하고, claude 의 `failIfUnavailable` 이 막는 길만 남는다. WSL1 에서 돌려 본 기록은 확인하지 못함.
+
+### `lib/sandbox.sh:sandbox_platform_notes` · `project_has_playwright_config`
+
+- **하는 일:** Linux 에서는 `allowLocalBinding` · (`allowAllUnixSockets` 없는) `allowUnixSockets` · `allowMachLookup` 이 효과 없다고 한 줄씩. macOS 에서는 저장소 깊이 3(node_modules 제외)에 `playwright.config.*` 가 있으면 Chromium 안내. 막지 않는다.
+- **왜 Chromium 은 알리기만:** Chromium 은 시작할 때 Mach 서비스를 등록하는데, Claude Code 의 macOS 샌드박스에는 등록을 여는 설정이 없다 — `allowMachLookup: ["*"]` 로도 실패했다(T13). 멈추지 않는 것은 e2e 가 acceptance 가 아닌 기능은 정상으로 돌기 때문이다(T13 해결 2).
+- **왜 find 출력을 받은 뒤 보나:** `find | grep -q` 는 pipefail 아래에서 SIGPIPE 로 "없다" 로 뒤집힌다(T11).
+- **시험:** `test_sandbox_passes_toolchain_allowances`.
+
+### `lib/common.sh:load_config` (샌드박스 목록의 층)
+
+- **하는 일:** `_defaults.json` → 프리셋 → 애드온 → `project.json` 을 깊게 합친다. 배열은 교체, 애드온 배열만 이어 붙인다(저장소 CLAUDE.md "설정").
+- **기본값:** `_defaults.json` 은 `enabled: false`, `denyRead` 8개(`~/.ssh` · `~/.aws` · `~/.gnupg` · `~/.config/gcloud` · `~/.azure` · `~/.kube` · `~/.docker/config.json` · `~/.netrc`), 나머지 빈 목록. 프리셋: nextjs · spring · android · python 이 저장소 · 캐시를, nextjs · spring · android 가 로컬 포트를, spring · android 가 `JAVA_HOME` 을, nextjs 가 FSEvents 를 적는다.
+- **주의:** 배열이 교체라 프로젝트가 `allowedDomains` 를 적으면 프리셋 목록이 사라진다. 워크스페이스 설정에도 `project.json` 의 `loop` 가 얹혀, 워크스페이스마다의 프리셋 주소도 함께 사라진다(아래 예시). 안내는 "프리셋 것도 함께 적는다"(guide/loop.md).
+
+### `lib/sandbox.sh:sandbox_lists_json`
+
+- **하는 일:** 루트 설정의 `loop.headless.sandbox` 와, 워크스페이스마다 서브셸에서 `use_workspace` 로 바꾼 설정의 같은 칸을 꺼내 JSON 배열로 모은다.
+- **왜:** 한 루프가 어느 폴더의 빌드든 돌린다(함수 주석). 시험: `test_sandbox_joins_workspace_stacks`.
+
+### `lib/sandbox.sh:sandbox_env_json`
+
+- **하는 일:** 모든 층의 `envFromCommands` 를 이름마다 하나로(처음 것) 모은다. 이름이 변수 모양이 아니거나 이미 환경에 값이 있으면 건너뛴다. 명령을 `with_timeout 10 bash -c` 로 지금 셸(샌드박스 밖)에서 돌려 첫 줄을 값으로 한다. 빈 출력은 넣지 않는다.
+- **왜 밖에서 계산:** macOS 의 `/usr/bin/java` 는 샌드박스 안에서 JDK 를 찾지 못한다("Unable to locate a Java Runtime"). JDK 경로는 기계마다 달라 프리셋에 경로로 적지 않는다(T8, 현장 보고 W1). 어느 시스템 호출이 막히는지는 T8 에서도 확인하지 못했다.
+- **왜 이미 있는 값은 그대로:** claude 가 그 값을 물려받는다(시험 단언 "이미 값이 있으면 그대로 둔다 — claude 가 물려받는다").
+- **10초:** 값의 근거는 확인하지 못함. `with_timeout` 은 perl 이 없으면 제한 없이 돈다(`lib/usage.sh:with_timeout`) — 머리 주석의 "10초 안에 끝나지 않으면 건너뛴다" 는 perl 이 있을 때만 참이다.
+- **시험:** `test_sandbox_passes_toolchain_allowances`(빈 출력 · 이미 있는 값).
+
+### `lib/sandbox.sh:sandbox_settings_json`
+
+- **하는 일:** `load_config` → 목록 → env → jq 로 `{sandbox: {고정 값 넷, network, filesystem, excludedCommands?}, env?}` 한 줄. 목록은 합집합(`unique`), 참거짓은 한 곳이라도 true 면 true, 빈 목록 · 빈 env 는 싣지 않는다.
+- **왜 고정 값 넷:** `failIfUnavailable` — 샌드박스 없이 조용히 돌지 않게. `allowUnsandboxedCommands: false` — 막힐 때마다 모델이 스스로 밖으로 나가는, 고른 적 없는 탈출을 닫는다(T8 버린 방법). `autoAllowBashIfSandboxed` — 물을 사람이 없다(머리 주석).
+- **왜 api.anthropic.com 은 늘:** 바퀴마다 `claude -p /usage` 로 사용량을 읽는다. 막으면 읽기가 조용히 실패하고, 못 읽으면 그대로 도는 설계라 사용량 멈춤이 꺼졌다(T1). 사람이 적게 두지 않는다 — 잊으면 조용히 꺼진다(T1 버린 방법).
+- **왜 denyRead 는 `~/.docker/config.json`:** 폴더째 막으면 Docker Desktop 소켓(`~/.docker/run/docker.sock`)에도 닿지 못했다(현장 보고 W1).
+- **확인하지 못함:** 빈 목록을 싣지 않는 이유를 이 함수에 적은 기록은 없다. 저장소 규칙 "새 출력 필드는 값이 있을 때만"(CLAUDE.md)과 같은 모양이다.
+- **시험:** `test_loop_run_passes_sandbox_settings` · `test_sandbox_passes_toolchain_allowances`.
+
+### `commands/loop.sh:claude_command` · `run_once`
+
+- **하는 일:** `claude_command` 는 `-p --output-format json` + `loop.headless.claudeArgs` + `--plugin-dir` + (켜져 있으면) `--settings`. `run_once` 는 잠금에 pid · 기록을 적고, 프롬프트를 표준 입력으로 넘기며 `exec` 로 claude 가 된다. 끝나면 `loop-run` trace 를 남기고, `loop-end` 기록이 늘지 않았으면 `stop_unfinished_loop` 로 보고서를 대신 남긴다.
+- **왜 설정을 인자로:** 하네스가 샌드박스를 거는 곳은 이 한 곳이다. 그래서 대화 세션에서 스킬로 도는 루프에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다(lib/sandbox.sh 머리 주석).
+- **왜 끝까지 돌았나를 기록 수로:** claude 의 종료 코드는 워크플로우가 끊겨도 0 이다(`loop_end_count` 주석).
+
+### `lib/common.sh:temp_file` (격리 안의 하네스 명령)
+
+- **하는 일:** 임시 파일을 늘 `${TMPDIR:-/tmp}/harness.XXXXXX` 로 만든다.
+- **왜:** 샌드박스는 쓰기를 `TMPDIR`(`/tmp/claude-<uid>`)에만 연다. macOS 의 템플릿 없는 `mktemp` 는 `TMPDIR` 을 무시하고 `/var/folders/…/T` 에 만들려다 막혀, 게이트가 사유 없이 실패했다(T3). 코어의 `mktemp` 13곳을 바꿨다. 시험: `test_temp_files_follow_tmpdir`.
 
 ## 갈림길
 
 | 상황 | 어떻게 알아채나 | 다음 |
 |---|---|---|
-| 이 OS 에서 못 켬(Windows · WSL1 · bubblewrap 없음) | 사전 점검 | 멈춘다 — 샌드박스 없이 조용히 돌지 않는다 |
-| Java · Gradle 이 막힘 | (고침) | 프리셋이 로컬 포트 · JAVA_HOME 을 연다(T8) |
-| Docker 를 쓰는 시험 | 소켓 거부 | 프로젝트가 소켓을 직접 적는다 — 격리가 약해진다 |
-| macOS 에서 Playwright 의 Chromium | 사전 점검 안내 | 뜨지 않는다 — e2e 가 acceptance 인 기능이 남았으면 샌드박스를 끈다(T13) |
-| 개발 서버 파일 감시 EMFILE | (고침) | nextjs 프리셋이 FSEvents 조회를 연다(T13) |
+| 이 OS 에서 못 켬 | 사전 점검 | 종료 1, 모델 부르지 않음 |
+| WSL1 에 bwrap 이 있음 | 점검은 못 알아챔 | claude 의 failIfUnavailable |
+| claude 가 샌드박스를 못 켬 | loop-end 기록 없음 | 보고서 대신, 종료 1 |
+| 저장소 · 캐시가 막힘 | 명령 실패 → 게이트 실패 | 목록에 더한다 |
+| Java · Gradle (macOS) | (프리셋이 연다) | 로컬 포트 · JAVA_HOME(T8) |
+| Docker 를 쓰는 시험 | 소켓 거부 | 프로젝트가 소켓을 적는다 |
+| macOS · Playwright e2e | 사전 점검 안내 | 그런 기능이 남았으면 끈다(T13) |
+| 개발 서버 감시 EMFILE | (nextjs 프리셋이 연다) | FSEvents 조회(T13) |
+| 사용자의 `Bash(rm *)` 확인 | 권한 거부 | `harness rm`(T2) |
+| 루트에 목록을 적음 | 점검 목록에 프리셋 것이 없음 | 프리셋 것도 함께 적는다 |
+
+Docker 소켓을 열면 격리가 사실상 풀린다 — 데몬이 샌드박스 밖이라 컨테이너로 막은 폴더에 닿는다(T8). 그래서 프리셋은 열지 않고 프로젝트가 대가를 알고 적는다.
 
 ## 실제 예시
 
-현장 설정(nextjs · spring + Docker 소켓)으로 시험한 결과(현장 보고 Z8):
+빈 저장소에 `harness init --preset nextjs` → `options on sandbox` → 기능 하나. 임시 저장소 경로는 `<임시 저장소>` 로 바꿨다.
 
 ```
-서버 ./gradlew test --tests …ApplicationTests → 통과(JDK · Gradle 소켓 · Testcontainers)
-웹 playwright test → browserType.launch: … bootstrap_check_in … Permission denied (1100)
+$ harness options on sandbox
+✅ 켰다: 샌드박스 루프 — .harness/project.json 의 loop.headless.sandbox.enabled = true
+   범위: harness loop run 에만 걸린다. …
+$ harness feature preflight
+✅ preflight 통과
+ℹ️ 선택 기능 — 켜짐: 샌드박스 루프 / 꺼짐: 경량 모드 · 병렬 구현 · … (무엇인지 · 켜는 법: harness options)
+ℹ️ 샌드박스 루프(loop run): 통신 api.anthropic.com · registry.npmjs.org · 쓰기 작업 폴더 · ~/.npm만 연다 · 더 연 것: 로컬 포트 · Mach 조회 com.apple.FSEvents — 대화 세션의 루프에는 걸리지 않는다(/sandbox)
+$ harness loop run --dry-run
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p --output-format json --permission-mode acceptEdits --allowedTools Bash\,Read\,Edit\,Write\,Glob\,Grep\,Workflow\,Agent --settings \{\"sandbox\":\{\"enabled\":true\,\"failIfUnavailable\":true\,\"allowUnsandboxedCommands\":false\,\"autoAllowBashIfSandboxed\":true\,\"network\":\{\"allowedDomains\":\[\"api.anthropic.com\"\,\"registry.npmjs.org\"\]\,\"allowLocalBinding\":true\,\"allowMachLookup\":\[\"com.apple.FSEvents\"\]\}\,\"filesystem\":\{\"allowWrite\":\[\"~/.npm\"\]\,\"denyRead\":\[\"~/.aws\"\,\"~/.azure\"\,\"~/.config/gcloud\"\,\"~/.docker/config.json\"\,\"~/.gnupg\"\,\"~/.kube\"\,\"~/.netrc\"\,\"~/.ssh\"\]\}\}\} <프롬프트>
+
+하네스 루프를 실행한다. 다른 일은 하지 않는다.
+Workflow 도구를 다음 인자로 한 번 호출한다: { "scriptPath": "<임시 저장소>/.harness/bin/feature-loop.js", … }
 ```
+
+`playwright.config.ts` 를 두면(macOS) 사전 점검 notes 에 한 줄이 더해진다.
+
+```
+loop.headless.sandbox: macOS 샌드박스 안에서는 Playwright 의 Chromium 이 뜨지 않는다(Mach 서비스 등록 거부 — Claude Code 샌드박스 설정으로 풀 수 없다). acceptance 에 Playwright e2e 가 있는 기능은 게이트에서 실패한다 — …
+```
+
+Windows 를 흉내 냈다(PATH 앞에 `MINGW64_NT-10.0` 을 내는 가짜 `uname`, 시험 `fake_platform` 과 같은 방법). 요금제 사용량 줄은 이 예시와 무관해 줄였다.
+
+```
+$ PATH="<가짜 uname>:$PATH" harness loop run --dry-run; echo "exit=$?"
+⛔ preflight 실패
+   - …(요금제 사용량 줄)
+   - loop.headless.sandbox: 이 OS(MINGW64_NT-10.0)에서는 샌드박스를 켤 수 없다 — macOS · Linux · WSL2 에서 돌린다
+harness: 사전 점검 실패 — 모델을 부르지 않았다
+exit=1
+```
+
+워크스페이스 둘(server: spring, web: nextjs)인 저장소. 이 기계의 사용량이 멈출 기준에 닿아 있어 `loop.usageStopPercent` 를 0(끔)으로 두고 돌렸다. `S` 는 `loop run --dry-run` 첫 줄에서 `--settings` 값을 떼어 내는 셸 함수다(`sed` 둘).
+
+루트 `project.json` 에 `allowedDomains: ["example.org"]` 를 적으면 두 프리셋의 주소가 모두 사라진다. 쓰기 폴더 · 로컬 포트 · env 는 남는다.
+
+```
+$ S | jq -c '.sandbox.network, .sandbox.filesystem.allowWrite, .env'
+{"allowedDomains":["api.anthropic.com","example.org"],"allowLocalBinding":true,"allowMachLookup":["com.apple.FSEvents"]}
+["~/.gradle","~/.m2","~/.npm"]
+{"JAVA_HOME":"/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home"}
+```
+
+`allowedDomains` 를 지우면 두 스택이 합쳐진다. `JAVA_HOME` 이 이미 있으면 env 를 넘기지 않는다.
+
+```
+$ S | jq -c '.sandbox.network.allowedDomains'
+["api.anthropic.com","downloads.gradle-dn.com","downloads.gradle.org","plugins.gradle.org","registry.npmjs.org","repo.maven.apache.org","repo1.maven.org","services.gradle.org"]
+$ harness feature preflight | grep 샌드박스
+…
+ℹ️ 샌드박스 루프(loop run): 통신 api.anthropic.com · downloads.gradle-dn.com · … · services.gradle.org · 쓰기 작업 폴더 · ~/.gradle · ~/.m2 · ~/.npm만 연다 · 더 연 것: 로컬 포트 · Mach 조회 com.apple.FSEvents · 넘기는 환경 변수: JAVA_HOME — 대화 세션의 루프에는 걸리지 않는다(/sandbox)
+$ JAVA_HOME=/opt/mine harness loop run --dry-run | head -1 | sed … | jq -c '.env // "env 없음"'   # S 와 같은 sed
+"env 없음"
+```
+
+실제 모델 루프는 돈이 들어 이 문서를 쓰며 다시 돌리지 않았다. 기록된 결과: 작은 프로젝트를 샌드박스 루프로 한 바퀴(구현 → 게이트 → 검증 승인 → 샌드박스 안 git 커밋, `all-done`, 약 1분 20초, [sandbox-loop.md](../troubleshooting/sandbox-loop.md)). 현장 설정(nextjs · spring + Docker 소켓)에서 서버 `./gradlew test` 는 통과, 웹 `playwright test` 는 `bootstrap_check_in … Permission denied (1100)`(현장 보고 Z8).
 
 ## 왜 이렇게 흐르나
 
-- **운영체제로 막는다.** 사람 없는 루프에는 확인 창을 누를 사람이 없다. 규칙(프롬프트 · 문자열 검사)이 아니라 격리로 막는다.
-- **필요한 구멍만.** 빌드 명령 전체를 샌드박스 밖으로 빼면 켜는 뜻이 없다. 로컬 포트 · 특정 소켓 · 특정 Mach 서비스처럼 좁게 연다.
-- **값은 밖에서 계산.** JDK 경로는 기계마다 다르고, 샌드박스 안에서는 찾지 못했다(T8).
-- **못 켜면 멈춘다.** 샌드박스 없이 조용히 돌면 켰다고 믿는 사람이 속는다(T1~T4).
+- **운영체제로 막는다.** 사람 없는 루프에는 확인 창을 누를 사람이 없다. 규칙(프롬프트 · 훅의 문자열 검사)은 스크립트로 감싸면 빠져나가지만 격리는 그렇지 않다(lib/sandbox.sh 머리 주석).
+- **점검이 먼저, 그다음 설정.** 못 켜는 기계면 모델을 부르기 전에 멈춘다. claude 의 `failIfUnavailable` 은 점검이 못 알아챈 경우(WSL1 등)의 둘째 그물이다.
+- **알린 것 = 넘긴 것.** 사전 점검과 `loop run` 이 같은 `sandbox_settings_json` 을 부른다. 빌드가 막히면 점검이 보여 준 목록에 더한다.
+- **필요한 구멍만.** 로컬 포트 · FSEvents 조회 · `JAVA_HOME` 처럼 실측으로 막힌 것만 프리셋이 연다(T8 · T13). Docker 소켓 · 빌드 명령 전체는 열지 않는다.
+- **하네스가 쓰는 통신은 하네스가 연다.** api.anthropic.com 은 설정으로 빼지 못한다 — 빠지면 사용량 보호가 조용히 꺼진다(T1).
+- 버림: 빌드 명령(`./gradlew *`)을 통째로 `excludedCommands` — 빌드 · 테스트가 밖에서 돌면 켜는 뜻이 없다(T8).
+- 버림: `allowUnsandboxedCommands` 열기 — 사람 없는 루프에서 고른 적 없는 탈출이다(T8).
+- 버림: 사용량을 샌드박스 밖에서 읽어 파일로 넘기기 — 대화 세션의 루프는 `loop run` 을 거치지 않아 읽는 길이 둘로 갈린다(T1).
+- 버림: `/var/folders/…/T` 쓰기를 열기 — 모든 앱이 쓰는 임시 폴더라 밖과 섞이고, Linux 에는 없는 경로다(T3).
+- 버림: `allowMachLookup: ["*"]` — 조회만 열어 Chromium 은 그대로 실패하고 격리만 약해진다(T13).

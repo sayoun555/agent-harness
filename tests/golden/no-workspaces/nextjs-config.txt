@@ -2,6 +2,11 @@
 {
   "_about": "프리셋(스택 하나)과 애드온(서비스 · 인프라) 위에 이 프로젝트만의 값을 덮어쓴다. 객체는 깊게 병합, 배열은 교체. 해석 결과: harness config",
   "designDocsDir": "",
+  "flowDocs": {
+    "_about": "워크플로우 문서 — 사람이 읽는 \"이 기능이 실제로 어떻게 도는가\"(한 줄 요약 · 그림 · 단계 · 코드 단위 · 갈림길 · 실제 예시 · 왜). enabled 면 상세 설계에 처리 흐름이 있는 기능(\"없음 — 이유\" 가 아닌 것)의 구현자가 <dir>/<기능 id>.md 와 흐름 정의 <dir>/flows/<기능 id>.json 을 쓰고, 그림(img/<id>.svg · img/<id>.detail.svg)은 harness flow render 가 그린다. 게이트가 harness flow check 로 검사하고 검증 대조표에 DOC 항목이 붙는다. 목차(<dir>/README.md)는 harness flow index 가 만든다. 기본은 꺼짐(구현자 출력이 는다) — harness options on flow-docs. 설계: docs/design/flow-docs.md",
+    "enabled": false,
+    "dir": "docs/workflows"
+  },
   "source": {
     "root": "",
     "mainGlobs": [],
@@ -148,6 +153,8 @@
     "repeatLimit": 2,
     "maxIterations": 20,
     "failureTailLines": 40,
+    "_auditReopenLimitAbout": "끝 점검(feature audit)에서 이 수보다 많은 통과 기능이 한꺼번에 깨지면 다시 열지 않고 멈춘다 — 기능 하나의 변경이 아니라 트리 · 환경(반만 되돌린 보관 · 컴파일 깨짐 · 테스트 DB)이 깨진 것으로 본다. 현장에서 반만 되돌린 보관 하나로 74개가 회귀로 열렸다(현장 보고 AA7). 0 이면 끈다(모두 다시 연다).",
+    "auditReopenLimit": 5,
     "parallel": 1,
     "effort": {
       "_about": "루프가 띄우는 구현자 · 검증자의 추론 노력(low · medium · high · xhigh · max). 비우면 루프를 띄운 세션의 값을 따른다. 쓴 값은 보고서의 루프 종료 줄에 남는다 — 바꾸기 전후를 그 줄로 비교한다.",

@@ -32,5 +32,9 @@
 | [T11](T11-early-exit-pipe-sigpipe.md) | 큰 결정 표에서 design check 가 출력 없이 exit 141 | 큰 설계를 검사할 수 없고, 같은 모양 9곳은 큰 입력에서 결과가 뒤집힌다 | `lib/design.sh` · `lib/detect.sh` · `commands/init.sh` · `commands/criteria.sh` · `commands/loop.sh` |
 | [T12](T12-check-bypassed-by-shell-writes.md) | 셸로 쓴 파일이 흔적 · stub · 비밀값 검사를 거치지 않았다 | 금지 문구 · stub 이 그대로 기록된다 | `commands/feature/gate.sh` |
 | [T13](T13-macos-sandbox-chromium-and-file-watch.md) | macOS 샌드박스에서 Chromium 이 뜨지 않고 파일 감시가 EMFILE | 웹 e2e 가 acceptance 인 기능이 샌드박스 루프에서 실패한다 | `lib/sandbox.sh` · nextjs 프리셋 |
+| [T14](T14-jq16-reserved-variable.md) | 워크플로우 그림 도구가 jq 1.6 에서 컴파일되지 않았다 | Ubuntu 22.04 기본 jq 에서 그림 · 문서 검사가 모두 멈춘다 | `lib/flow_svg.jq` |
+| [T15](T15-silent-gate-failure-detail.md) | 출력 없이 실패한 게이트의 사유가 비었다 | 다음 구현자가 무엇이 틀렸는지 모른다 | `commands/feature/gate.sh` · `lib/cli.sh` |
+| [T16](T16-flow-figure-layout.md) | 워크플로우 그림에서 글자가 넘치고 화살표 · 이름표가 가려졌다 | 그림이 읽히지 않는다 | `lib/flow_svg.jq` |
+| [T17](T17-park-half-reverts-moved-file.md) | 보관이 옮긴 파일을 반만 되돌려 통과 기능 74개가 회귀로 열렸다 | 트리가 컴파일되지 않고, 끝 점검이 통과 기능을 모두 다시 연다 | `lib/changes.sh` · `lib/record.sh` · `commands/feature/gate.sh` |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)

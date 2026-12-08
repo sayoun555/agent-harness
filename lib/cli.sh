@@ -40,11 +40,13 @@ split_commas() { tr ',' '\n' <<<"$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//
 #   실패하면 끝 40줄이 모두 종료 로그였다). 성공하면 바로 지운다.
 STEP_OUTPUT=""
 STEP_LOG=""
+STEP_CODE=0
 run_step() {
   local command="$1" code=0
   drop_step_log
   STEP_LOG="$(temp_file)" || { STEP_LOG=""; STEP_OUTPUT="명령 출력을 받을 임시 파일을 만들지 못했다(TMPDIR=${TMPDIR:-}) — 실행하지 않았다"; return 1; }
   bash -c "$command" > "$STEP_LOG" 2>&1 || code=$?
+  STEP_CODE="$code"
   STEP_OUTPUT="$(tail -n "$(cfg '.loop.failureTailLines')" "$STEP_LOG")"
   [[ "$code" -eq 0 ]] && drop_step_log
   return "$code"

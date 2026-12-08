@@ -120,7 +120,7 @@ CRITERIA_SECURITY             # all(기능 없음 — 목록 · 보고서) | yes
 
 | 케이스 | 입력 | 기대 |
 |---|---|---|
-| 위험 파일 변경 | 표시 없음, `src/auth/login.js` 변경, riskGlobs `*auth*` | 표시됨(by 위험 파일), verify 출력에 알림 |
+| 보안 파일 변경 | 표시 없음, `src/auth/login.js` 변경, securityGlobs `*auth*` | 표시됨(by 보안 파일), verify 출력에 알림 |
 | 무관한 변경 | 표시 없음, `src/math.js` | 표시 없음 |
 | 이미 표시 | by 설계 | 그대로 |
 
@@ -150,7 +150,7 @@ CRITERIA_SECURITY             # all(기능 없음 — 목록 · 보고서) | yes
 ```
 설계 단계: Claude 가 기능 분해의 보안 칸에 이유를 적는다 → design import → 원장 security {by: 설계}
 구현: emit_implement_prompt → set_feature_criteria_scope(보안 yes) → 지시문에 [보안 대상] 절 + 보안 기준
-게이트 통과: 표시 없고 위험 파일 변경 → security {by: 위험 파일}
+게이트 통과: 표시 없고 보안 파일(review.securityGlobs) 변경 → security {by: 보안 파일}
 검증: emit_review_prompt · judge_checklist → set_feature_criteria_scope → 대조표에 S 항목
 ```
 

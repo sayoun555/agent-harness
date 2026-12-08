@@ -21,10 +21,10 @@ design check 를 통과하지 못한 설계는 원장에 들어가지 않는다.
 
 | 노드 | 누가 | 명령 |
 |---|---|---|
-| 선택 | 결정론 | `feature next --json` — pending 이고 앞 기능(`dependsOn`)이 모두 passing 인 첫 기능 |
+| 선택 | 결정론 | `feature next --json` — 끊긴 시도(진행 중 표시가 남은 기능)가 먼저, 그다음 pending 이고 앞 기능(`dependsOn`)이 모두 passing 이고 사람 작업을 기다리지 않는 첫 기능 |
 | 구현 | LLM (시도마다 새 에이전트, 재사용하지 않음) | 에이전트가 `feature start ID` 를 직접 실행해 표준 프롬프트를 받는다(구현 시작도 남긴다). `prompt implement ID` 는 같은 지시문을 읽기만 한다 |
-| 게이트 | 결정론 | `feature verify ID` = compile → format(설정 시) → test-guard → acceptance → (켜져 있으면) 실행 렌즈 `run ID`. 빌드는 빌드 잠금 안에서 |
-| 검증 | LLM (구현하지 않은 독립 검증자, 검증마다 새 에이전트) | `prompt review ID` 를 받아 대조표를 낸다 → `feature review ID --verdict-json` 으로 하네스가 판정. 루프는 `--mode loop` 로 불러 검증자가 직접 제출하지 않게 한다 |
+| 게이트 | 결정론 | `feature verify ID` = 크기 → check(바뀐 파일) → (flow-docs 면) 워크플로우 문서 → compile → format(설정 시) → test-guard → acceptance → (testCommandWhen 이 verify 면) 전체 테스트 → (켜져 있으면) 실행 렌즈 `run ID`. 빌드는 빌드 잠금 안에서. 흐름: [workflows/gate.md](workflows/gate.md) |
+| 검증 | LLM (구현하지 않은 독립 검증자, 검증마다 새 에이전트) | `prompt review ID` 를 받아 대조표를 `.harness/verdicts/ID.json` 에 쓴다 → 루프가 `feature review ID --verdict-file …` 으로 내고 하네스가 판정(저장하지 못했으면 빈 대조표 `--verdict-json` — 빠진 항목으로 반려). 루프는 `--mode loop` 로 불러 검증자가 직접 제출하지 않게 한다 |
 | 기록 | 결정론 | `feature record ID` (reviewed 에서만) |
 
 표준 프롬프트 머리에 "기능 · 시도 N · 구현|검증 전용 — 이 지시 하나만 처리하고 끝낸다" 가 찍힌다. Agent 도구의 재사용은 하네스가 막을 수 없어서, 프롬프트와 스킬 규칙으로 막는다.
@@ -153,6 +153,10 @@ approve 는 보관한 변경을 되가져와 기록하고 보관본을 지운다
 | 사전 점검 실패 | `preflight-failed`, 루프 시작 안 함 |
 | 같은 기능 · 노드 · 결과가 시도 횟수도 그대로인 채 두 번 연속 | `stuck`, 이유를 `stuck` 에 담아 사람에게 |
 | 다음 기능을 고르는 명령이 응답하지 않거나 거부 | `ledger-unreadable` (완료로 보지 않는다) |
+| 남은 기능이 모두 앞 기능 · 사람 작업을 기다림 | `waiting` |
+| 요금제 사용량이 멈출 기준 · 루프 몫에 닿음 | `usage-limit` (`--wait-for-reset` 이면 리셋 뒤 다시) |
+| 사람이 `loop stop` | `stopped`, 끝 점검을 건너뛴다 |
+| `loop run` 이 끝나지 못한 실행을 봄(loop-end 가 없음) | 보고서는 `interrupted`, 진행 중이던 시도를 보관 |
 
 원장의 시도 한도와 반복 감지는 원장이 센 실패(게이트 실패 · 반려)만 본다. 명령 거부 · 응답 없음 · 범위 겹침 · 다시 열림은 원장이 세지 않는다. 그래서 루프가 따로 본다.
 `--json` 으로 부른 명령은 거부할 때도 stdout 에 `{result: "error", exitCode, reason}` 한 줄을 낸다. 응답이 없거나 거부됐으면 루프는 원장을 다시 읽고, 이미 다음 상태(verified · reviewed · passing)면 이어 간다.

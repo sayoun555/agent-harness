@@ -1,0 +1,53 @@
+{
+  "title": "판정 자세히 — 대조표에서 승인 · 반려까지",
+  "summary": "feature review 가 받은 대조표를 모델 없이 판정한다. 항목 목록은 검증 지시문과 같은 함수로 정하고, 형식 · 빠진 항목 · 위반 가운데 하나라도 걸리면 반려다. 결과는 원장 · trace 에 남고 반려 사유는 다음 구현자에게 간다.",
+  "lanes": [
+    {"id": "harness", "label": "하네스 판정", "color": "blue"},
+    {"id": "store", "label": "원장 · trace", "color": "cyan"},
+    {"id": "next", "label": "다음 구현자", "color": "purple"}
+  ],
+  "steps": [
+    {"lane": "harness", "title": "항목 목록",
+     "text": "기능 범위를 다시 정하고 대조표 항목을 만든다: 고정 REQ(요구) · REG(회귀) + 기준 파일의 \"## X숫자.\" 제목 ID — 공통 Q · 스택(K · A …) · 보안 S(보안 대상만) · 프로젝트 P.",
+     "why": "검증 지시문(prompt review)도 같은 함수로 범위를 정한다. 지시문의 항목과 판정의 항목이 같아야 \"빠진 항목\" 이 공정하다(lib/workspaces.sh 주석). 시험: test_review_checklist_unions_workspace_criteria · test_security_criteria_only_for_marked_features.",
+     "code": ["lib/workspaces.sh:set_feature_criteria_scope", "lib/verdict.sh:review_checklist"],
+     "out": "ID 목록"},
+    {"lane": "harness", "title": "형식",
+     "text": "checks 가 배열이고, 항목마다 id 가 문자열 · result 가 kept|violated|na 인가. 아니면 반려 \"검증 대조표 형식이 틀렸다\".",
+     "why": "예전에는 검증자가 approved=true 로 직접 판정했다(보고 B11). 그 모양은 이제 형식 오류로 반려된다. 시험: test_review_checklist_bad_shape_rejects.",
+     "code": ["lib/verdict.sh:valid_verdict_shape"],
+     "out": "형식 맞음"},
+    {"lane": "harness", "title": "빠진 항목",
+     "text": "목록에 있는데 checks 에 없는 ID 를 모은다. 하나라도 있으면 반려 \"검증 대조표에 빠진 항목: REG, Q1, …\".",
+     "why": "건너뛰지 못하게 한다 — 빠진 항목은 확인하지 않은 것이다(lib/verdict.sh 머리 주석). 검증자가 저장하지 못하면 루프가 빈 대조표를 내서 여기서 걸린다(NO_VERDICT, 보고 J10). 시험: test_review_checklist_with_missing_items_rejects.",
+     "code": ["lib/verdict.sh:missing_checklist_ids"],
+     "out": "빠짐 없음"},
+    {"lane": "harness", "title": "위반",
+     "text": "violated 마다 \"ID where — note\" 를 \"; \" 로 이어 사유로 쓴다. 하나라도 있으면 반려. 없으면 승인, 사유는 summary.",
+     "why": "사유에 위치와 고칠 방법이 있어야 다음 구현자가 그 자리를 구조로 고친다(review/protocol.md 5절). 시험: test_review_checklist_violation_rejects_with_location · test_review_checklist_all_kept_approves.",
+     "code": ["lib/verdict.sh:violations_text", "lib/verdict.sh:evaluate_verdict"],
+     "out": "VERDICT_DECISION · REASON"},
+    {"lane": "store", "title": "기준별 결과 · 후속 과제",
+     "text": "형식이 맞으면 kept · violated · na 의 ID 와 followUps({area, note})를 모은다. area 에 아직 통과하지 않은 다른 기능 id 가 있으면 그 기능의 followUps 에 붙이고 handedTo 를 남긴다. 대조표 원문은 원장 lastReview 에.",
+     "why": "후속 과제는 판정에 들어가지 않는다 — 요약 글에 묻혔고(보고 M4), 다음 구현자가 몰랐다(보고 O9). 통과한 기능에는 붙이지 않는다(다시 구현하지 않는다). 시험: test_review_follow_ups_reach_the_named_feature.",
+     "code": ["commands/feature/gate.sh:judge_checklist", "commands/feature/gate.sh:hand_over_follow_ups"],
+     "out": "approve"},
+    {"lane": "store", "title": "승인 적기",
+     "text": "status reviewed · reviewNote(summary) · reviewedChange(범위 안 변경의 지문). trace 에 review approve 와 기준별 결과. \"✅ review ID: 승인 → reviewed (다음: record)\".",
+     "why": "기록(record)이 지문을 다시 재서 검토한 변경과 다르면 \"검토 후 변경됨\" 으로 되돌린다(보고 D2, test_record_refuses_when_changed_after_review). 기준별 결과로 보고서가 10번 모두 na 인 프로젝트 기준을 정리하자고 제안한다(test_report_suggests_removing_project_criterion_that_never_applies).",
+     "code": ["commands/feature/gate.sh:approve_review", "lib/record.sh:change_fingerprint"],
+     "next": false},
+    {"lane": "store", "title": "반려 적기",
+     "text": "\"리뷰 반려: 사유\" 로 시도 +1. 사유 지문이 직전과 같으면 반복 +1. 시도 3(loop.maxAttempts) · 반복 2(loop.repeatLimit)면 blocked 이고 변경을 harness/ID 또는 .harness/parked/ID.patch 로 보관한다. trace 에 review reject.",
+     "why": "게이트 실패와 같은 한도로 센다 — 같은 자리를 18바퀴 돈 실행이 있었다(보고 E4). 반려 결과는 종료 코드 0 에 result reject 다. 루프는 result 로 갈 길을 정한다. 시험: test_feature_reject_records_review_failure.",
+     "code": ["commands/feature/gate.sh:reject_review", "lib/features.sh:record_failure", "lib/record.sh:set_aside_if_blocked"],
+     "out": "pending · blocked"},
+    {"lane": "next", "title": "다음 시도의 지시문",
+     "text": "다음 바퀴의 구현 지시문에 [직전 시도 실패] 절로 \"리뷰 반려: …\" 가 들어간다. 다른 기능의 검증자가 이 기능에 넘긴 후속 과제는 [다른 기능의 검증자가 이 기능에 넘긴 후속 과제] 절로 들어간다.",
+     "why": "새 구현자는 앞 시도의 대화를 모른다. 사유를 넘기지 않으면 같은 반려를 처음부터 다시 겪는다(lib/prompts.sh 머리 주석 — 프롬프트 하나 = 에이전트 하나 = 시도 하나).",
+     "code": ["lib/prompts.sh:feature_brief_block"]}
+  ],
+  "edges": [
+    {"from": 5, "to": 7, "label": "reject"}
+  ]
+}

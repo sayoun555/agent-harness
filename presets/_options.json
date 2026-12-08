@@ -91,6 +91,20 @@
       "scope": "feature verify 게이트(루프 · 사람 · 승인 모두). 워크스페이스가 있으면 워크스페이스마다 켠다 — 느린 곳(시뮬레이터 테스트 등)은 빼고 켤 수 있다. 설정은 build.testCommandWhen(verify)이다."
     },
     {
+      "id": "flow-docs",
+      "title": "워크플로우 문서",
+      "path": [
+        "flowDocs",
+        "enabled"
+      ],
+      "kind": "bool",
+      "on": true,
+      "what": "상세 설계에 처리 흐름이 있는 기능마다 구현자가 사람이 읽을 워크플로우 문서(한 줄 요약 · 그림 · 단계 · 코드 단위 · 갈림길 · 실제 예시 · 왜)를 함께 쓴다. 그림 두 장(개요 · 자세히)은 하네스가 흐름 정의(JSON)에서 늘 같은 디자인으로 그린다. 게이트가 harness flow check 로 모양을, 검증자가 대조표 DOC 로 내용이 코드와 맞는지 본다.",
+      "when": "기능이 실제로 어떻게 도는지 사람이 따라가야 할 때 — 인수인계 · 코드 리뷰 · 포트폴리오. 여러 역할 · 단계를 거치는 기능(주문 · 인증 · 동기화)일수록 값이 크다.",
+      "whyOff": "구현자가 기능마다 문서와 흐름 정의를 더 쓴다 — 출력 토큰과 시간이 는다. 사람이 이 문서를 읽지 않는 프로젝트에는 비용만 든다.",
+      "scope": "처리 흐름이 \"없음 — 이유\" 가 아닌 기능의 구현 지시문 · feature verify 게이트(check 다음) · 검증 대조표(DOC). 폴더는 flowDocs.dir(기본 docs/workflows), 목차는 harness flow index."
+    },
+    {
       "id": "design-references",
       "title": "디자인 참고 자료",
       "path": [
