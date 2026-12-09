@@ -2,6 +2,7 @@
   "permissions": {
     "allow": [
       "Bash(.harness/bin/harness *)",
+      "Bash(npx --no-install next typegen)",
       "Bash(npx tsc --noEmit)",
       "Bash(echo compiled)",
       "Bash(echo tested)",

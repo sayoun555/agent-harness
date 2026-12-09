@@ -190,7 +190,17 @@ restore_from_base() {  # restore_from_base [paths...] — 범위 안의 작업 �
     rm -f -- "$path"
     [[ "$path" == */* ]] && rmdir -p -- "${path%/*}" 2>/dev/null
   done <<<"$added"
+  unstage_paths "$@"
   return 0
+}
+
+# 실제 인덱스에서 그 경로를 HEAD 로 되돌린다(작업 트리는 건드리지 않는다). 위의 되돌리기는 임시 인덱스로 작업 트리만 바꿔서,
+#   구현자가 git mv · git add 로 올린 것이 인덱스에 남았다 — 보관 뒤 "RD 옛 경로 -> 새 경로" 와 "?? 옛 경로" 가 보였다(현장 보고 AB1).
+#   HEAD 가 없는 저장소(커밋 0개)는 건드리지 않는다 — 스테이징이 사람이 파일을 남기는 유일한 자리일 수 있다(현장 보고 A).
+unstage_paths() {  # unstage_paths [paths...]
+  has_head_commit || return 0
+  [[ $# -eq 0 ]] && set -- .
+  git reset -q -- "$@" "$HARNESS_PATHSPEC" >/dev/null 2>&1 || true
 }
 
 checkout_tree_paths() {  # checkout_tree_paths <base> <current> [paths...] — 수정·삭제된 파일을 기준 내용으로

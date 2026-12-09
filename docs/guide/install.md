@@ -36,6 +36,8 @@ cat .harness/bin/harness                                           # 경로의 �
 
 **git 에 아무것도 남기지 않으려면** `| bash -s -- --local --no-commit`.
 
+**Next.js.** `nextjs` 프리셋의 컴파일은 `next typegen` 뒤 `tsc --noEmit` 이다. 라우트 타입은 dev · build 때만 만들어져, 앞 빌드가 남긴 낡은 타입이 옮긴 페이지의 옛 경로를 가리키면 코드가 맞아도 게이트가 TS2307 로 막혔다(현장 보고 AB2). typegen(Next 15.5+)이 다시 만들고 dev 서버가 없으면 `.next/dev/types` 를 지운다. 더 오래된 Next 는 typegen 없이 예전처럼 tsc 만 돈다. 따로 둔 distDir(`.next-e2e` 등)의 타입이 tsconfig 에 들어 있으면 프로젝트가 `compileCommand` 를 다시 적는다.
+
 **Python.** `python` 프리셋은 uv · pytest · ruff 를 쓴다(`uv run pytest -q` · `uv run ruff format --check .`, 컴파일 단계는 없다 — 타입 검사를 쓰면 `compileCommand` 에 넣는다). 기준은 공통 + 백엔드, 기본 동작 점검은 spring 과 같은 S1~S9 다(서버가 아닌 도구 저장소면 설계에서 "해당 없음" 으로 둔다). 새 저장소는 init 때 `pyproject.toml` 이 없을 수 있다 — 빌드 명령은 그 파일이 생긴 뒤에 돈다(`build.requiresFiles`). 골격 기능이 그 파일을 만들면 그 기능의 게이트부터 컴파일 · 포맷 · 테스트가 돈다. 한 번 생긴 빌드 파일이 없어지면 건너뛰지 않는다.
 
 **Unreal(초안).** 실제 엔진으로 아직 돌려 보지 않았다. Epic Games Launcher 로 Unreal Engine 5 를 설치하고(macOS 는 Xcode 도), 루트에 `.uproject` 가 있는 저장소에서 init 하면 `unreal` 프리셋이 붙는다. init 은 빌드(UnrealBuildTool 로 `<프로젝트>Editor` 빌드) · 테스트(에디터를 화면 없이 띄워 `<프로젝트>` 로 시작하는 자동화 테스트를 돌리고 보고서의 실패 수를 본다) 명령을 프로젝트 이름 · `EngineAssociation` 버전 · OS 에 맞춰 project.json 에 쓴다. 엔진이 기본 설치 경로가 아니면(소스 빌드 · Linux) `UE_ROOT` 를 둔다. 빌드 산출물 폴더(`Binaries/` · `Intermediate/` · `Saved/` · `DerivedDataCache/`)는 무시 목록에 넣는다 — 하네스는 untracked 파일도 변경으로 보기 때문이다. 프리셋의 `ignorePaths` 가 그 목록이다.

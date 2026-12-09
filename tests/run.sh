@@ -3790,7 +3790,7 @@ test_addons_stack_on_preset_without_dropping_its_lists() {
   assert_contains "$globs" "*auth*"
   assert_contains "$globs" "supabase/migrations/*"
   assert_contains "$globs" "*.tf"
-  assert_eq "$(h config '.build.compileCommand' | jq -r .)" "npx tsc --noEmit" "(애드온은 스택의 값을 바꾸지 않는다)"
+  assert_eq "$(h config '.build.compileCommand' | jq -r .)" "$(jq -r .build.compileCommand "$ROOT/presets/nextjs.json")" "(애드온은 스택의 값을 바꾸지 않는다)"
 }
 
 test_addons_only_add_to_lists() {
@@ -5347,6 +5347,36 @@ test_approve_merges_shared_records_and_warns_about_parked_files() {
   assert_contains "$(cat docs/log/README.md)" "| T2 | 결제 |"
   assert_contains "$(cat docs/log/README.md)" "| T3 | 다른 것 |"
   assert_eq "$(cat src/payment.js)" "export const ok = 1;"
+}
+
+# 보관이 작업 트리만 되돌리고 인덱스를 두면, 구현자가 git mv 로 올린 이름 변경이 "RD 옛 -> 새" · "?? 옛" 으로 남았다(현장 보고 AB1)
+test_park_unstages_what_the_attempt_staged() {
+  local mode
+  for mode in ledger commit; do
+    [[ "$mode" == ledger ]] && use_ledger_mode
+    [[ "$mode" == commit ]] && { jq '.loop.autoCommit = true' .harness/project.json > p && mv p .harness/project.json; }
+    mkdir -p "src/$mode" && printf 'export const e = 1;\n// a\n// b\n// c\n' > "src/$mode/error.tsx"
+    git add -A && git commit -qm "모드 $mode" && h baseline save >/dev/null 2>&1
+    add_feature "mv$mode" "옮기기" 'false'
+    h feature start "mv$mode" >/dev/null
+    mkdir -p "src/$mode/(user)" && git mv "src/$mode/error.tsx" "src/$mode/(user)/error.tsx"
+    h feature verify "mv$mode" >/dev/null 2>&1; h feature verify "mv$mode" >/dev/null 2>&1
+    assert_eq "$(status_of "mv$mode")" "blocked"
+    assert_eq "$(git status --porcelain -- src)" "" "($mode: 보관 뒤 인덱스 · 작업 트리 모두 깨끗하다)"
+    assert_contains "$(cat .harness/parked/mv$mode.patch 2>/dev/null; git diff --name-only --no-renames "harness/mv$mode^" "harness/mv$mode" 2>/dev/null)" "(user)/error.tsx" "($mode: 옮김은 보관본에)"
+  done
+}
+
+# 커밋이 없는 저장소에서는 스테이징이 사람이 파일을 남기는 자리일 수 있어 보관이 인덱스를 건드리지 않는다(현장 보고 A)
+test_park_keeps_index_without_head_commit() {
+  use_ledger_mode
+  add_feature x "엑스" 'false'
+  echo 'export const keep = 1;' > src/keep.js && git add src/keep.js
+  drop_all_commits
+  h feature start x >/dev/null
+  echo 'export const x = 1;' > src/x.js
+  h feature verify x >/dev/null 2>&1; h feature verify x >/dev/null 2>&1
+  assert_contains "$(git status --porcelain -- src/keep.js)" "A  src/keep.js" "(스테이징한 파일은 그대로)"
 }
 
 # 출력 없이 실패한 단계(grep -q 로 쓴 acceptance)는 빈 요약 · 빈 로그 대신 종료 코드를 사유로 남긴다
