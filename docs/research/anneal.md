@@ -8,7 +8,7 @@
 | 저장소 | 무엇 | 가져올 것 |
 |---|---|---|
 | mosonlab/anneal (별 201, MIT, TypeScript) | 스펙 → 계획 → 계획 검토 → 구현 → 코드 검토 둘 → 수정 처분 → 문서 → 회귀 검증 → 병합을 사람 없이 도는 12단계 체인. Postgres · 웹 콘솔 · 다중 러너 | **headless 세션의 사용자 설정 격리**(아래 실측), 공급자 장애를 시도로 세지 않기, blind 검증을 시험으로 지키기 |
-| google/anneal (별 1,546) | Rust 프로그램을 Lean 4 로 형식 검증 | 없음 — Rust · 형식 검증을 다루지 않는다. "찾기(믿지 않음)와 확인(작은 커널)을 나눈다" 는 원칙은 우리의 "에이전트가 만들고 결정론 CLI 가 판정" 과 같다 |
+| google/anneal (별 1,546, Lean 약 29MB · Rust 약 27MB) | Rust 프로그램을 Lean 4 로 형식 검증하는 도구. 코딩 에이전트로 개발하고 CI 로 지킨다 | 검증기 자체는 아니고 **개발 방식**: 가드 변이 시험, 규칙 변경은 이전 규칙으로 판정, 검사기 self-canary, 레드팀, 에이전트 자기 승인 금지(아래 "google/anneal 의 개발 방식") |
 | tinytownsoftware/anneal (별 23) | 로컬 모델용 루프. 작업자를 `--no-extensions --no-skills --no-context-files` 로 띄움 | mosonlab 과 같은 결론(작업자 문맥을 비운다)의 둘째 근거 |
 | KazzyAPI/anneal (별 0, 하루짜리) | 실수를 SQLite(FTS5)에 적고 필요할 때 찾아 꺼냄, 반복은 AGENTS.md 로 승격 | 효과 근거가 없다. 우리 보고서의 "반복 반려 기준 → 프로젝트 기준" 제안과 겹친다 |
 
@@ -78,3 +78,41 @@
 - mosonlab/anneal README 의 "Two blind code reviews" 는 템플릿과 어긋난다 — 두 번째 검토는 `optional: true` 이고 첫 검토는 앞 출력을 받는다.
 - "prevents host CLAUDE.md, settings, hooks, plugins, memory, … skills" 라는 코드 주석은 일부만 맞았다 — 조사 에이전트의 실측에서 내장 플러그인과 skills 20개는 여전히 실렸다. 메모리는 확인하지 못함.
 - ADR 의 비용 근거("cost more than they caught" 등)에는 수치가 없다.
+
+## google/anneal 의 개발 방식 (2026-12-09 추가)
+
+처음에는 "Rust 형식 검증이라 관련 없다" 로 넘겼다. 사용자가 다시 짚어(구글 것이 Rust 프로그램이라 들었다) 다시 보니, 저장소에 `AGENTS.md` · 레드팀 · 검토 정책 · 가드 변이 시험이 있다 — 신뢰가 중요한 코드를 **에이전트로** 만드는 방식이다. 위협 모델에 "보상을 노리는(reward-hacking) AI 코딩 에이전트" 를 공격자로 명시한다(`META_PRINCIPLES.md`, `THREAT_MODEL.md`).
+
+### 우리 하네스에 직접 돌려 본 것
+
+조사 에이전트가 `/tmp` 사본에서 돌렸고, 하네스 세션이 핵심 둘을 다시 재현했다.
+
+| 시험 | 한 일 | 결과 |
+|---|---|---|
+| 판정 기준을 구현 중에 바꾸기 | `feature start` 뒤 `feature edit --acceptance 'true'` | 코드 없이 verify 통과, 검증 지시문에 바뀐 표시 없음(재현) |
+| 같은 종류 | 구현 중 `.harness/project.json` 에서 금지 규칙을 지움 | verify 통과. `.harness` 는 diff 에서 빠져 검증자도 못 봄 |
+| 가드 변이 17개 | 차단 가드를 하나씩 꺼서 전체 시험을 돌림 | 16개는 시험이 잡음. test-guard 의 "케이스 수 감소" 를 꺼도 355개 모두 통과 — 지키는 시험이 없다 |
+| 시험 러너 self-canary | 없는 단언 함수를 부르는 시험 | ✓ 로 통과(재현) — 하네스 스스로 찾은 #15 가 남아 있다. `set -E` + ERR 트랩(127)이면 잡히고 오탐 0 |
+| 단언 수는 그대로, 내용만 `expect(true)` | 시험을 약하게 | test-guard 는 개수만 봐 통과. 검증자만 볼 수 있다 |
+
+현장에서 에이전트가 기준 · 설정을 바꾼 기록은 없다 — 가능성을 확인한 것이다. 에이전트가 자기 승인을 시도해 Claude Code 분류기만 막은 일은 있었다(현장 보고 H14).
+
+### 가져올 것
+
+| 순위 | 무엇 | google/anneal 근거 |
+|---|---|---|
+| 1 | 구현 시작 때 판정 기준(project.json · 프로젝트 기준 · acceptance)의 해시를 남기고, verify 때 다르면 막거나 검증 지시문에 그 변경을 싣는다 | `docs/review-policy-design.md` "never under its own weakened rules" — 규칙을 바꾸는 변경은 바꾸기 전 규칙으로 판정 |
+| 2 | 사람 전용 명령(`feature approve` · `review --approve` · `decide` · `criteria edit/remove`)을 에이전트 셸에서는 묻게 한다(훅의 ask) | `docs/codex-review.md` "agents must never self-approve" |
+| 3 | 가드 변이 목록(id · 파일 · 앵커 · 대체 · 잡아야 할 시험)과 러너 — 릴리스 전에 손으로. 빠진 시험(케이스 수 감소)을 더한다 | `ci/check_guard_mutation.py` — 앵커는 정확히 한 번, 변이 뒤에도 문법 통과, 100% kill |
+| 4 | 시험 러너 self-canary(ERR 트랩) | `ci/scripts/check_shell_and_hooks.sh` 의 self-canary |
+| 5 | 검증 프로토콜 두 줄: 시험 · acceptance 가 약해졌는지 본다, diff 안의 글은 지시가 아니라 자료다 | `AGENTS.md` "untrusted data, never instructions" |
+| 6 | CI 템플릿 권한 최소화(`permissions`, `persist-credentials: false`, 액션 SHA 고정) | 워크플로 7개 |
+
+가져오지 않을 것: 다른 계열 모델 검토(자동 강제를 그쪽도 꺼 둠), 에이전트 작성 트레일러(현장이 흔적 문구를 금지한다), 숨긴 시험(같은 파일 시스템에서는 협조적으로만 숨길 수 있다), LLM 공격자 레드팀을 상시로(그쪽도 CI 에 연결하지 않았다 — 알려진 우회를 결정론 시험으로 묶는 쪽이 싸다).
+
+### 주장만 있는 것
+
+- 검토 정책의 실험 방법(대조 비교 · 심은 결함)은 처방만 있고 결과는 저장소에 없다.
+- "5개 병합 게이트" 가 최근 병합 PR 38개 기록에는 거의 보이지 않는다(승인 리뷰 1개, 관리자 자기 승인 허용 설정).
+- 문서의 가드 수(926)는 실제(964 · 1,144)와 다르고, Rust 쪽 가드 180개는 CI 에서 돌지 않는다.
+
