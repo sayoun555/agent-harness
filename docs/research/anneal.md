@@ -116,3 +116,17 @@
 - "5개 병합 게이트" 가 최근 병합 PR 38개 기록에는 거의 보이지 않는다(승인 리뷰 1개, 관리자 자기 승인 허용 설정).
 - 문서의 가드 수(926)는 실제(964 · 1,144)와 다르고, Rust 쪽 가드 180개는 CI 에서 돌지 않는다.
 
+## 반영 (0.3.23, 2026-12-10)
+
+| 후보 | 반영 | 시험 |
+|---|---|---|
+| 루프 격리 | 선택 기능 `loop-isolation`(기본 꺼짐). 켜면 구현자 · 검증자 모델을 적어야 하고, MCP 는 프로젝트 `.mcp.json` 것만 연결됨으로 센다 | `test_loop_isolation_drops_user_settings` |
+| 검증자 무응답 | 한 번 다시 띄우고, 또 죽으면 반려로 세지 않고 멈춤 | 시뮬레이션 실행 14 |
+| blind 시험 | 검증 지시문에 앞 실패 · 앞 반려 사유가 없음을 단언 | `test_review_prompt_is_blind_to_prior_attempts` |
+| 판정 기준 변경 | 루프 안 사람 전용 명령 · 기준 파일 편집 거부, 셸로 바꾼 것은 검증자 · 보고서에 드러냄 | `test_loop_agents_cannot_run_human_only_commands` · `test_rules_changed_during_loop_reach_the_reviewer` |
+| 사람 전용 명령(대화 세션) | **하지 않음** — 사람 대신 Claude 가 승인하는 흐름에 병목이 된다(사용자 판단) | — |
+| 가드 변이 | `tests/mutations.tsv` 28개 · `tests/mutation.mjs`, 모두 잡힘 | 러너 자체 |
+| 시험 러너 self-canary | ERR 트랩(127) | `test_runner_catches_calls_to_missing_functions` |
+| 검증 프로토콜 두 줄 | `review/protocol.md` 3절, 검증 지시문마다 +137 토큰(실측) | 골든 |
+| CI 템플릿 | 권한 읽기만(게이트), 토큰을 checkout 에 남기지 않음(루프), 액션 커밋 SHA 고정 | — |
+

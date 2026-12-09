@@ -319,6 +319,15 @@ check_models_config() {
     [[ -z "$value" || "$value" =~ ^[a-z0-9][a-z0-9.-]*$ ]] \
       || PREFLIGHT_PROBLEMS+=("loop.models.$role 는 모델 별칭(haiku · sonnet · opus)이나 모델 id 다(비우면 세션 모델): $value")
   done
+  # 격리하면 사용자 설정의 모델 · effort 가 빠져 루프가 기본 모델로 돈다 — 품질이 조용히 바뀌지 않게 구현자 · 검증자 모델을 정하게 한다
+  if loop_isolated; then
+    local missing=()
+    for role in implementer reviewer; do [[ -n "$(cfg ".loop.models.$role")" ]] || missing+=("$role"); done
+    local joined="${missing[*]:-}"   # bash 3.2 의 ${배열[*]//…} 는 원소마다 바꿔서, 먼저 이은 뒤 바꾼다
+    joined="${joined// / · loop.models.}"
+    [[ ${#missing[@]} -eq 0 ]] || PREFLIGHT_PROBLEMS+=("루프 격리(loop.headless.isolate)를 켰는데 loop.models.$joined 가 비었다 — 격리하면 사용자 설정의 모델이 빠져 기본 모델로 돈다. project.json 에 적는다(예: opus)")
+    PREFLIGHT_NOTES+=("루프 격리: 사용자 범위 설정(전역 CLAUDE.md · MCP · 훅 · 권한 · effort)을 싣지 않는다. 화면 확인 · Figma 에 쓰는 MCP 는 프로젝트 범위(.mcp.json)여야 루프에서 보인다")
+  fi
   return 0
 }
 
@@ -394,6 +403,7 @@ cmd_preflight() {
   PREFLIGHT_NOTES=()
   # 이번 루프가 어떤 선택 기능으로 도는지 첫 줄에 — 켜져 있는 줄 · 꺼져 있는 줄 모르고 돌리지 않게(harness options)
   PREFLIGHT_NOTES+=("$(options_summary_line)")
+  remember_rules_at_loop_start   # 루프 안의 게이트가 이 뒤 바뀐 판정 기준을 찾는다(lib/record.sh)
   check_usage_ready
   check_effort_config
   check_models_config

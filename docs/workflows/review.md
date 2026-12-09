@@ -34,7 +34,7 @@
 2. **하네스 → 검증 지시문** → 기능 범위를 정하고 지금 트리를 `.harness/runs/review-start/ID` 에 남긴 뒤 프로토콜 · 기준 · 대조표 항목 · 변경 · 게이트 경고를 낸다. `lib/prompts.sh:emit_review_prompt` · `remember_review_start` · `commands/review.sh:print_context`
 3. **검증자 → 코드 · 화면 확인** → 바뀐 파일을 직접 읽고, 필요하면 화면을 띄운다. 고치지 않는다. `review/protocol.md` · `agents/harness-reviewer.md`
 4. **검증자 → 대조표 저장** → 모든 항목에 kept · violated · na. 루프에는 저장 여부와 요약만. `lib/prompts.sh:review_submit_rule` · `lib/verdict.sh:verdict_file_for`
-5. **루프 → 제출** → `feature review ID --verdict-file …`, 저장하지 못했으면 빈 대조표. 응답을 잃으면 한 번 더. `workflows/feature-loop.js:submitVerdict`
+5. **루프 → 제출** → `feature review ID --verdict-file …`, 저장하지 못했으면 빈 대조표. 응답을 잃으면 한 번 더. 검증자 에이전트가 죽었으면(null) 빈 대조표를 내지 않고 한 번 다시 띄우고, 또 죽으면 멈춘다(0.3.23). `workflows/feature-loop.js:submitVerdict` · `gateReviewRecord`
 6. **하네스 → 상태 · 변경 확인** → 검증 중 범위 밖 부작용을 되돌리고, 게이트 뒤 범위 안이 바뀌었으면 다시 연다. `commands/feature/gate.sh:cmd_review` · `undo_review_side_effects` · `lib/record.sh:changed_since`
 7. **하네스 → 대조표 판정** → 형식 → 빠진 항목 → 위반. `commands/feature/gate.sh:judge_checklist` · `lib/verdict.sh:evaluate_verdict`
 8. **원장 → 기록 칸** → 기준별 결과 · 후속 과제를 trace 에, 대조표를 `lastReview` 에. `judge_checklist` · `hand_over_follow_ups`
@@ -134,6 +134,7 @@
 | 상황 | 어떻게 알아채나 | 다음 |
 |---|---|---|
 | 검증자가 저장 못 함 | `verdictWritten: false` | 빈 대조표 제출 → 반려 |
+| 검증자 에이전트가 죽음(API 오류) | `agent()` 가 null | 한 번 다시 띄움. 또 죽으면 반려로 세지 않고 멈춤(verified 로 남음) |
 | 제출이 두 번 막힘 | 원장이 아직 verified | 루프 멈춤(not-recorded) |
 | 대조표 파일 없음 | `--verdict-file` 검사 | 종료 2, verified 그대로 |
 | 게이트 뒤 범위 안 변경 | `changed_since` | pending, 시도 세지 않음 |

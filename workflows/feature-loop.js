@@ -246,7 +246,20 @@ async function gateReviewRecord(feature, iteration) {
   }
   if (gate && Array.isArray(gate.workspaces)) feature.gateWorkspaces = gate.workspaces
 
-  const review = await spawn(reviewPrompt(feature), { label: `검증:${tag}`, phase: 'Loop', schema: REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') }, reviewerOf(feature))
+  const reviewOpts = { label: `검증:${tag}`, phase: 'Loop', schema: REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') }
+  let review = await spawn(reviewPrompt(feature), reviewOpts, reviewerOf(feature))
+  // 검증자 에이전트가 죽었으면(API 오류 — agent() 가 null) 빈 대조표를 내지 않는다. 내면 "빠진 항목" 반려로 시도를 세고, 다음 구현자는
+  //   자기 잘못이 아닌 사유를 받으며, 두 번이면 막힌다. 한 번 다시 띄우고, 그래도 없으면 반려로 세지 않고 멈춘다 — 기능은 verified 로
+  //   남아 다음 실행이 검증부터 한다. mosonlab/anneal 이 공급자 용량 거절을 에이전트 실패로 세던 것을 고친 것과 같다(docs/research/anneal.md).
+  //   검증자가 일은 했지만 저장하지 못한 경우(verdictWritten: false)는 그대로 빈 대조표다 — 그건 검증자의 실패다.
+  if (review === null) {
+    log(`${feature.id}: 검증자가 응답하지 못했다(에이전트 오류) — 한 번 다시 띄운다`)
+    review = await spawn(reviewPrompt(feature), reviewOpts, reviewerOf(feature))
+    if (review === null) {
+      return { ...step, node: 'review', result: 'reviewer-unavailable', halt: true,
+        reason: '검증자 에이전트가 두 번 응답하지 못했다(공급자 오류로 보인다) — 반려로 세지 않았다. 기능은 verified 로 남아 다음 실행이 검증부터 한다' }
+    }
+  }
   const submit = review && review.verdictWritten
     ? `feature review ${feature.id} --verdict-file ${shellQuote(`.harness/verdicts/${feature.id}.json`)} --json`
     : `feature review ${feature.id} --verdict-json ${shellQuote(JSON.stringify(NO_VERDICT))} --json`

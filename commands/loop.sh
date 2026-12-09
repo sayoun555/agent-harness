@@ -125,6 +125,15 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
   local extra
   while IFS= read -r extra; do [[ -n "$extra" ]] && CLAUDE_ARGS+=("$extra"); done < <(cfg_lines '.loop.headless.claudeArgs')
   [[ -n "$1" ]] && CLAUDE_ARGS+=(--plugin-dir "$1")
+  # 격리(loop.headless.isolate): 사용자 범위 설정(~/.claude — 전역 CLAUDE.md · MCP · 훅 · 플러그인 · 권한 · 모델)을 싣지 않는다.
+  #   빈 폴더의 headless 세션 시작 입력이 40,504 → 3,997 토큰, 도구를 제한한 하위 에이전트에도 실리던 전역 CLAUDE.md 가 빠진다
+  #   (docs/research/anneal.md 실측). 사용자 설정으로만 켠 하네스 플러그인은 빠지므로 그때는 이 하네스를 직접 싣는다.
+  if loop_isolated; then
+    CLAUDE_ARGS+=(--setting-sources project,local)
+    if [[ -z "$1" ]] && ! plugin_enabled_for_project && [[ -f "$HARNESS_HOME/.claude-plugin/plugin.json" ]]; then
+      CLAUDE_ARGS+=(--plugin-dir "$HARNESS_HOME")
+    fi
+  fi
   sandbox_enabled && CLAUDE_ARGS+=(--settings "$(sandbox_settings_json)")   # 샌드박스 안에서 (lib/sandbox.sh)
   return 0
 }
@@ -267,7 +276,8 @@ run_once() {  # run_once <max> <parallel> <wait-ms>
   ends_before="$(loop_end_count)"
   # claude 의 pid 를 잠금에 적고 그 자리에서 claude 가 된다(exec) — loop stop --now 가 끝낼 대상. 전경 실행이라 Ctrl-C 는 그대로다.
   local result="${log%.log}.json"
-  loop_prompt "$max" "$parallel" | env "$CLAUDE_BACKGROUND_WAIT_ENV=$wait_ms" \
+  # HARNESS_LOOP=1 — 훅이 루프 안의 에이전트에게만 사람 전용 명령 · 판정 기준 편집을 막는다(lib/remote.sh)
+  loop_prompt "$max" "$parallel" | env "$CLAUDE_BACKGROUND_WAIT_ENV=$wait_ms" HARNESS_LOOP=1 \
     bash -c 'echo "$$" >> "$1"; shift; exec "$@"' _ "$LOCK_FILE" claude "${CLAUDE_ARGS[@]}" > "$result" 2> "$log" || code=$?
   [[ "$(loop_end_count)" -gt "$ends_before" ]] || finished=false
   trace_add loop-run "$(jq -cn --arg log "${log#"$PROJECT_ROOT"/}" --argjson code "$code" --argjson finished "$finished" \

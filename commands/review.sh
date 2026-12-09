@@ -98,9 +98,20 @@ print_feature_context() {  # print_feature_context <id>
   print_design_reference_check
   print_baseline_reference "$id"
   print_change_section "$id"
+  print_rules_changed "$id"
   print_changes_since_recorded "$id"
   print_gate_warnings "$id"
   print_runtime_evidence "$id"
+}
+
+# 루프 안의 게이트가 찾은 판정 기준 변경(commands/feature/gate.sh note_rules_changed_in_loop). 기준이 약해졌으면 REQ 위반이다.
+print_rules_changed() {  # print_rules_changed <id>
+  local changes
+  changes="$(feature_field "$1" rulesChanged)"
+  [[ -z "$changes" ]] && return 0
+  echo "## 판정 기준 변경 — 이 루프가 시작된 뒤 바뀌었다"
+  echo "구현 중 기준이 바뀌면 게이트 · 대조표가 바뀐 기준으로 판정했다. 이 변경이 기준을 약하게 했는지(acceptance · 규칙을 좁히거나 지움) 보고, 그렇다면 REQ 위반이다."
+  printf '%s\n\n' "$changes"
 }
 
 # 바뀐 파일에 대한 check 게이트 경고(크기·메서드 수·하드코딩·금지 import·약한 마커).

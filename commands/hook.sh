@@ -66,6 +66,12 @@ on_pre_edit() {
   [[ -z "$target" ]] && pass_silently
   load_config   # 이 셸에서 읽는다 — $( ) 안에서 설정 오류로 멈추면 빈 값으로 계속 가서 가드가 열린다
   ledger="$(canonical_path "$(features_file)")"
+  # 루프 안에서는 판정 기준 파일(project.json · 프로젝트 기준)도 고치지 않는다 — 고치면 게이트 · 대조표가 바뀐 기준으로 판정한다
+  if in_harness_loop && [[ "$(canonical_path "$target")" == "$(canonical_path "$PROJECT_CONFIG")" || "$(canonical_path "$target")" == "$(canonical_path "$PROJECT_HARNESS_DIR")/criteria/"* ]]; then
+    jq -cn --arg reason "루프 안에서는 판정 기준(.harness/project.json · .harness/criteria/)을 고치지 않는다 — 게이트 · 검증이 바뀐 기준으로 판정하게 된다. 기준이 틀렸다고 보면 이유를 결과로 돌려주고 멈춘다." \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+    return
+  fi
   if [[ "$(canonical_path "$target")" != "$ledger" ]]; then
     [[ -n "$CONFIG_BROKEN" ]] || { point_to_governing_docs "$target"; return; }
     jq -cn --arg ctx "$CONFIG_BROKEN" '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}'
@@ -81,6 +87,11 @@ on_pre_bash() {
   command="$(jq -r '.tool_input.command // empty' <<<"$HOOK_INPUT" 2>/dev/null || true)"
   [[ -z "$command" ]] && pass_silently
   load_config   # on_pre_edit 와 같은 이유
+  if loop_human_only_command "$command"; then
+    jq -cn --arg reason "🛑 루프 안에서는 사람의 결정 · 판정 기준을 바꾸는 명령(승인 · 결정 · acceptance 수정 · 기준 · 선택 기능)을 실행하지 않는다. 막힌 이유와 필요한 결정을 결과로 돌려주고 멈춘다 — 사람이 정한다." \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+    return
+  fi
   why="$(remote_command_reason "$command")"
   [[ -z "$why" ]] && pass_silently
   jq -cn --arg reason "🛑 원격 변경 명령 — $why. 되돌리기 어렵고 돈이 들 수 있어 하네스는 에이전트가 직접 실행하지 않게 한다. 사람이 승인하거나 직접 실행한다(Claude Code 에서는 ! 로). 에이전트는 실행할 명령과 이유를 보고하고 멈춘다." \

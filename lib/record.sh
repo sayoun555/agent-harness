@@ -203,6 +203,42 @@ attempt_start_tree() {  # attempt_start_tree <id> → 시작 때의 트리 (기�
   return 0
 }
 
+# ── 루프 중 판정 기준 변경 ── 루프 안의 에이전트가 셸로 기준 파일을 고치는 길은 훅이 막지 못한다(Edit · Write · 하네스 명령만 본다).
+#   그래서 드러나게 한다: 루프를 시작할 때(사전 점검) 판정 기준의 사본을 남기고, 루프 안의 게이트가 그 뒤 바뀐 것을 찾으면 그 기능에
+#   적어 검증자 문맥 · 보고서에 보인다. 막지는 않는다 — 사람이 루프 도중에 자기 터미널에서 고칠 수도 있다.
+#   google/anneal 의 "규칙을 바꾸는 변경은 사람이 보는 면으로" (docs/research/anneal.md). 같은 사용자 권한 안에서 완전히 막을 수는 없다.
+rules_snapshot_dir() { printf '%s/runs/rules-at-loop-start\n' "$PROJECT_HARNESS_DIR"; }
+
+remember_rules_at_loop_start() {
+  local dir
+  dir="$(rules_snapshot_dir)"
+  rm -rf "$dir" && mkdir -p "$dir" || return 0
+  [[ -f "$PROJECT_CONFIG" ]] && cp "$PROJECT_CONFIG" "$dir/project.json"
+  [[ -d "$PROJECT_HARNESS_DIR/criteria" ]] && cp -R "$PROJECT_HARNESS_DIR/criteria" "$dir/criteria"
+  [[ -f "$(features_file)" ]] && jq '[.features[] | {key: .id, value: .acceptance}] | from_entries' "$(features_file)" > "$dir/acceptance.json"
+  return 0
+}
+
+# rules_changed_since_loop_start <id> → 바뀐 것(요약 줄 + diff 앞부분), 없거나 사본이 없으면 빈 출력
+rules_changed_since_loop_start() {
+  local dir out="" before now
+  dir="$(rules_snapshot_dir)"
+  [[ -d "$dir" ]] || return 0
+  if [[ -f "$dir/project.json" ]] && ! cmp -s "$dir/project.json" "$PROJECT_CONFIG"; then
+    out+="- .harness/project.json 이 바뀌었다:"$'\n'"$(diff -u "$dir/project.json" "$PROJECT_CONFIG" 2>/dev/null | awk 'NR > 2 && NR <= 42')"$'\n'
+  fi
+  if [[ -d "$dir/criteria" || -d "$PROJECT_HARNESS_DIR/criteria" ]] \
+     && ! diff -r "$dir/criteria" "$PROJECT_HARNESS_DIR/criteria" >/dev/null 2>&1; then
+    out+="- 프로젝트 기준(.harness/criteria/)이 바뀌었다:"$'\n'"$(diff -ru "$dir/criteria" "$PROJECT_HARNESS_DIR/criteria" 2>/dev/null | awk 'NR <= 40')"$'\n'
+  fi
+  if [[ -f "$dir/acceptance.json" ]]; then
+    before="$(jq -r --arg id "$1" '.[$id] // empty' "$dir/acceptance.json")"
+    now="$(feature_field "$1" acceptance)"
+    [[ -n "$before" && "$before" != "$now" ]] && out+="- 이 기능의 acceptance 가 바뀌었다: \`$before\` → \`$now\`"$'\n'
+  fi
+  printf '%s' "$out"
+}
+
 # set_aside_changes <id> <kind> — 변경을 치우고 원장에 위치를 적는다
 #   변경이 트리를 떠나므로 진행 중 표시와 범위를 함께 푼다. 범위를 쥔 채로 두면 그 파일을 고쳐야 하는
 #   다른 기능의 claim 이 계속 거부된다. 승인으로 되가져오면 보관본의 경로로 범위를 다시 잡는다(adopt_patch_scope).

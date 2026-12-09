@@ -6,14 +6,18 @@ on:
   pull_request:
   push:
     branches: [main, master]
+# 권한은 읽기만 — 게이트는 저장소를 바꾸지 않는다(google/anneal 의 워크플로 권한 최소화, docs/research/anneal.md)
+permissions:
+  contents: read
 jobs:
   harness-gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 — 태그가 아니라 커밋으로 고정한다(태그는 옮길 수 있다)
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 — 태그가 아니라 커밋으로 고정한다(태그는 옮길 수 있다)
         with:
+          persist-credentials: false
           repository: ${{ vars.HARNESS_REPO }}
           ref: ${{ vars.HARNESS_REF || 'main' }}
           path: .harness-core

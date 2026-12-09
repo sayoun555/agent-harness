@@ -26,14 +26,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/checkout@v4
+      # 토큰을 .git/config 에 남기지 않는다 — 루프의 에이전트가 그 토큰으로 push 하지 못하게. push 는 마지막 PR 단계에서만 한다
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 — 태그가 아니라 커밋으로 고정한다(태그는 옮길 수 있다)
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 — 태그가 아니라 커밋으로 고정한다(태그는 옮길 수 있다)
         with:
+          persist-credentials: false
           repository: ${{ vars.HARNESS_REPO }}
           ref: ${{ vars.HARNESS_REF || 'main' }}
           path: .harness-core
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
       # - name: 런타임
       #   uses: actions/setup-java@v4
@@ -57,7 +59,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$(git rev-list --count origin/main..HEAD)" = "0" ]; then echo "새 커밋 없음"; exit 0; fi
-          git push -u origin HEAD
+          git push -u "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD
           summary="$(bash .harness-core/bin/harness feature status)"
           gh pr create --base main --title "harness loop: $(date -u +%F)" \
             --body "$(printf '하네스 루프 결과입니다. 기능마다 커밋이 하나씩입니다.\n\n```\n%s\n```\n' "$summary")"

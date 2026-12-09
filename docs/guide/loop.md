@@ -123,3 +123,13 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 - **설계 문서 라우팅**: `governingDoc.map` 을 채우면, 편집 직전에 그 파일을 지배하는 설계 문서를 알려 준다. 막지 않는다. 기본은 꺼져 있다.
 - **실행 렌즈**: `runtime.enabled` 를 켜면 게이트 마지막에 앱을 설치·실행하고 스크린샷과 로그를 `.harness/runs/<id>/` 에 모은다. 검증자 컨텍스트에 "실행 확인" 절로 들어간다. 명령은 프리셋에 예시가 있다(android: adb, nextjs: playwright). 기능 검증마다 한 번 돌아서 무겁다. 기본은 꺼져 있다. 워크스페이스가 있으면 워크스페이스마다 켠다(`harness options on runtime [워크스페이스]` — 찍을 화면 명령이 있는 곳만 센다).
 - **Figma 렌즈**: `figma.components` 를 채우면 `harness figma` 가 렌더 결과를 디자인과 비교한다. UIMatch 와 `FIGMA_ACCESS_TOKEN` 이 필요하다. 없으면 안내만 하고 통과한다.
+
+## 루프 격리 · 루프 안 가드
+
+**루프 격리(`harness options on loop-isolation`, 기본 꺼짐).** `loop run` 이 headless claude 를 `--setting-sources project,local` 로 띄운다. 사용자 범위 설정(`~/.claude` — 전역 CLAUDE.md · MCP · 훅 · 권한 · 모델 · effort)이 루프와 그 하위 에이전트에 실리지 않는다.
+- 왜: 빈 폴더의 headless 세션 시작 입력이 40,504 → 3,997 토큰이었고, 도구를 제한한 하위 에이전트에도 전역 CLAUDE.md(약 3,900 토큰)가 실렸다(`docs/research/anneal.md` 실측, 기계마다 다르다). 사용자 개인 규칙이 루프의 구현자 · 검증자에 섞이는 것도 빠진다.
+- 켜면 할 것: `loop.models.implementer` · `reviewer` 를 적는다(비면 사전 점검이 멈춘다 — 사용자 설정의 모델이 빠져 기본 모델로 돌기 때문). 화면 확인 · Figma MCP 는 프로젝트 `.mcp.json` 으로 옮긴다(MCP 확인이 그것만 연결됨으로 센다). 루프에서도 원하는 개인 규칙은 프로젝트 CLAUDE.md 로 옮긴다.
+- 하네스 플러그인은 프로젝트 설정에서 켜 두면(`init` 의 기본) 그대로 실린다. 사용자 설정으로만 켰으면 `loop run` 이 이 하네스를 `--plugin-dir` 로 직접 싣는다.
+
+**루프 안 가드(늘 켜짐).** `loop run` 은 headless claude 에 `HARNESS_LOOP=1` 을 붙인다. 그 안의 에이전트는 승인 · 결정 · acceptance 수정 · 기준 · 선택 기능 명령과 판정 기준 파일(`.harness/project.json` · `.harness/criteria/`) 편집을 못 한다(훅이 거부). 셸로 바꾼 판정 기준은 막지 못해, 루프 시작(사전 점검) 때의 사본과 견줘 바뀐 것을 그 기능의 검증자 문맥 · 보고서에 싣는다. 대화 세션은 막지 않는다 — 사람 대신 Claude 가 승인 · 결정하는 흐름에 병목을 만들지 않기 위해서다.
+

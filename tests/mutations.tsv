@@ -1,0 +1,30 @@
+# 가드 변이 목록 — tests/mutation.mjs 가 읽는다. 칸: id · 파일 · 앵커(정확히 한 번 나오는 글) · 바꿀 글 · 잡아야 할 시험(HARNESS_TEST_FILTER 정규식) · 설명
+# 가드를 하나 끄면 지정한 시험 가운데 하나가 반드시 실패해야 한다 — 실패하지 않으면 그 가드를 지키는 시험이 없다(docs/research/anneal.md, google/anneal 의 guard mutation).
+M01	commands/check.sh	[[ -n "$evidence" ]] && report_block "stub"	[[ -n "$evidence" ]] && : report_block "stub"	check_blocks_stub|gate_check	check: stub 마커 차단
+M02	commands/check.sh	[[ -n "$evidence" ]] && report_block "secret"	[[ -n "$evidence" ]] && : report_block "secret"	check_blocks_hardcoded_secret	check: 하드코딩 시크릿 차단
+M03	commands/check.sh	if [[ "$(jq -r '.severity // "warn"' <<<"$rule")" == "block" ]]; then	if false; then	forbidden	check: 금지 규칙 severity=block
+M04	commands/check.sh	elif [[ -f "$file" ]] && grep -q '"everyFile":true' <<<"$FORBIDDEN_IMPORTS"; then	elif false; then	forbidden|every_file|check_	check: everyFile 규칙을 문서에 적용(AA6)
+M05	commands/feature/gate.sh	    || { fail_gate "check"; return; }	    || true	gate_	게이트: check 단계(T12/Z3)
+M06	commands/test-guard.sh	(if $n.asserts < $b.asserts then	(if false then	guard	test-guard: assertion 감소
+M07	commands/test-guard.sh	(if $n.skips   > $b.skips   then	(if false then	guard	test-guard: skip 증가
+M08	commands/test-guard.sh	(if $n.cases   < $b.cases   then	(if false then	case_removed	test-guard: 케이스 감소
+M09	lib/verdict.sh	  if [[ -n "$missing" ]]; then	  if false; then	review|verdict|checklist	판정: 빠진 항목 반려
+M10	lib/verdict.sh	  if [[ -n "$violations" ]]; then	  if false; then	review|verdict|checklist	판정: violated 반려
+M11	commands/hook.sh	  if [[ "$(canonical_path "$target")" != "$ledger" ]]; then	  if true; then	hook_	훅: 원장 직접 편집 거부
+M12	lib/remote.sh	[[ "$command" =~ ${COMMAND_START}${pattern} ]] && {	false && {	hook_|remote	훅: 원격 변경 명령 확인
+M13	lib/record.sh	[[ -n "$before" && "$(change_fingerprint "$1")" != "$before" ]] && echo	false && echo	record|review|after|change|approve|claim	기록: 단계 사이 변경 해시
+M14	lib/record.sh	if [[ "$(change_fingerprint "$1")" == "$NO_CHANGE_FINGERPRINT" ]] && ! was_recorded "$1"; then	if false; then	record|park|approve|empty|claim	기록: 빈 변경 거부
+M15	lib/drift.sh	[[ -n "$path" && "$(file_hash "$path")" != "$hash" ]] || continue	continue	drift|audit	drift: 검증 후 변경 감지
+M16	commands/criteria.sh	[[ -z "$in_flight" ]] || die	true || die	criteria	기준: 진행 중 edit·remove 거부
+M17	lib/risk.sh	[[ ${#RISK_GLOBS[@]} -gt 0 ]] && ws_path_matches_any "$file" "${RISK_GLOBS[@]}" && printf	false && ws_path_matches_any "$file" "${RISK_GLOBS[@]}" && printf	risk|approv|security|payment|commit	위험 파일 승인 대기
+M18	lib/changes.sh	git diff --no-renames $options "$base" "$current"	git diff $options "$base" "$current"	park_restores|check_staged	비교에서 이름 변경 감지 끄기(T17 · AA7)
+M19	lib/record.sh	  if [[ -n "$left" ]]; then	  if false; then	park_stops	보관 뒤 트리가 기준과 다르면 멈춤(AA7)
+M20	lib/changes.sh	  git reset -q -- "$@" "$HARNESS_PATHSPEC" >/dev/null 2>&1 || true	  true	park_unstages	보관이 인덱스도 되돌림(AB1)
+M21	lib/record.sh	    start="$(attempt_start_tree "$id")"	    start=""	park_keeps_changes	시작 전 변경은 보관하지 않음(AA5)
+M22	commands/feature/gate.sh	  if [[ "${limit:-0}" -gt 0 && ${#failures[@]} -gt "$limit" ]]; then	  if false; then	audit_does_not	끝 점검 한꺼번에 깨짐 한도(AA7)
+M23	commands/hook.sh	  if loop_human_only_command "$command"; then	  if false; then	human_only	루프 안 사람 전용 명령 거부
+M24	commands/feature/gate.sh	  changes="$(rules_changed_since_loop_start "$1")"	  changes=""	rules_changed	루프 중 판정 기준 변경 알림
+M25	lib/record.sh	 || apply_merging_shared_records "$PROJECT_ROOT/$ref" >> "$log" 2>&1		approve_merges	승인 때 공용 기록 합치기(AA4)
+M26	commands/feature/gate.sh	  if [[ "$FLOW_DOC_NEEDED" == yes ]]; then	  if false; then	flow_docs_option	게이트의 워크플로우 문서 검사
+M27	commands/feature/gate.sh	  if [[ -n "$STEP_LOG" && -z "$(tr -d '[:space:]' < "$STEP_LOG")" ]]; then	  if false; then	without_output	출력 없는 실패의 종료 코드(T15)
+M28	tests/run.sh	trap '[[ $? -eq 127 ]] && fail "없는 명령 · 함수를 불렀다(종료 127) — 단언 함수 이름의 오타인지 본다"' ERR	:	runner_catches	시험 러너 self-canary

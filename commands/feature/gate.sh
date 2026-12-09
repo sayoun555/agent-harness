@@ -108,6 +108,19 @@ mark_security_by_risk() {  # mark_security_by_risk <id> <json-mode>
   if [[ "$2" -eq 1 ]]; then echo "$notice" >&2; else echo "$notice"; fi
 }
 
+# 루프 안의 게이트가 통과할 때, 루프를 시작한 뒤 판정 기준이 바뀌었으면 그 기능에 적는다 — 검증자 문맥 · 보고서에 보인다.
+#   막지는 않는다(lib/record.sh "루프 중 판정 기준 변경"). 루프 밖(사람이 직접 verify)은 보지 않는다 — 사본은 루프 시작 때의 것이다.
+note_rules_changed_in_loop() {  # note_rules_changed_in_loop <id> <json-mode>
+  in_harness_loop || { clear_feature_field "$1" rulesChanged; return 0; }
+  local changes
+  changes="$(rules_changed_since_loop_start "$1")"
+  if [[ -z "$changes" ]]; then clear_feature_field "$1" rulesChanged; return 0; fi
+  set_feature_fields "$1" "$(jq -cn --arg c "$changes" '{rulesChanged: $c}')"
+  trace_add rules-changed "$(jq -cn --arg id "$1" --arg c "${changes:0:300}" '{feature: $id, changes: $c}')"
+  local notice="⚠️ $1: 루프를 시작한 뒤 판정 기준이 바뀌었다 — 검증자 문맥 · 보고서에 싣는다"
+  if [[ "$2" -eq 1 ]]; then echo "$notice" >&2; else echo "$notice"; fi
+}
+
 runtime_workspace_flag() { [[ "$1" == "$ROOT_WORKSPACE" ]] || printf ' --workspace %q' "$1"; }   # runtime_workspace_flag <이름|->
 
 # 통과 결과. 워크스페이스 프로젝트면 게이트가 돈 워크스페이스(선언 ∪ 건드린 곳)도 싣는다 — 루프가 검증 지시(MCP)를 고른다.
@@ -136,6 +149,7 @@ cmd_verify() {
     trace_add verify "$(jq -cn --arg id "$id" '{feature: $id, result: "pass"}')"
     emit "$json_mode" "$(verify_pass_json "$id")" "✅ verify $id: 통과 → verified (다음: 독립 검증)"
     mark_security_by_risk "$id" "$json_mode"
+    note_rules_changed_in_loop "$id" "$json_mode"
     set_criteria_scope "${FEATURE_WORKSPACES[@]}"
     set_feature_security_scope "$id"
     [[ "$json_mode" -eq 0 ]] && criteria_change_notice "$id" >&2

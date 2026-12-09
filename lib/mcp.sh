@@ -42,8 +42,32 @@ workspace_mcp_recommendations() {
 }
 
 # "이름<TAB>상태" 한 줄씩. claude CLI 가 없으면 아무것도 출력하지 않는다.
+#   루프 격리(loop.headless.isolate)면 루프에 실리는 서버만 — 프로젝트 .mcp.json 의 서버와 프로젝트 설정으로 켠 플러그인의 서버.
+#   사용자 범위 서버를 "연결됨" 으로 두면 루프가 화면 확인 검증자를 띄우는데 그 검증자는 도구를 못 찾는다.
 mcp_server_states() {
   command -v claude >/dev/null 2>&1 || return 0
+  if loop_isolated; then
+    local name state
+    while IFS=$'\t' read -r name state; do
+      [[ -n "$name" ]] && mcp_reaches_isolated_loop "$name" && printf '%s\t%s\n' "$name" "$state"
+    done < <(all_mcp_server_states)
+    return 0
+  fi
+  all_mcp_server_states
+}
+
+mcp_reaches_isolated_loop() {  # mcp_reaches_isolated_loop <서버 이름> → 격리한 루프에도 실리면 0
+  local name="$1" plugin settings
+  [[ -f "$PROJECT_ROOT/.mcp.json" ]] && jq -e --arg n "$name" '(.mcpServers // {}) | has($n)' "$PROJECT_ROOT/.mcp.json" >/dev/null 2>&1 && return 0
+  [[ "$name" == plugin:*:* ]] || return 1
+  plugin="${name#plugin:}"; plugin="${plugin%%:*}"
+  for settings in "$PROJECT_ROOT/.claude/settings.json" "$PROJECT_ROOT/.claude/settings.local.json"; do
+    jq -e --arg p "$plugin" '(.enabledPlugins // {}) | to_entries | any(.value == true and (.key | startswith($p + "@")))' "$settings" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+all_mcp_server_states() {
   claude mcp list 2>/dev/null | awk '
     / - / && /: / {
       name = substr($0, 1, index($0, ": ") - 1)

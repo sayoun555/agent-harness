@@ -77,6 +77,11 @@ fail() { printf '    ✗ %s\n' "$*"; CURRENT_TEST_FAILED=1; return 0; }
 assert_eq() { [[ "$1" == "$2" ]] || fail "기대 '$2', 실제 '$1' ${3:-}"; }
 assert_contains() { [[ "$1" == *"$2"* ]] || fail "'$2' 가 없다: ${1:0:300}"; }
 assert_not_contains() { [[ "$1" != *"$2"* ]] || fail "'$2' 가 있으면 안 된다"; }
+# 없는 명령 · 함수를 부르면(종료 127) 실패로 잡는다. 오타 난 단언 함수(assert_containz)를 부른 시험이 ✓ 로 지나갔다
+#   (하네스 스스로 찾은 것 15, docs/research/anneal.md — google/anneal 의 검사기 self-canary 와 같은 생각). set -E 로 함수 · 서브셸에도.
+set -E
+trap '[[ $? -eq 127 ]] && fail "없는 명령 · 함수를 불렀다(종료 127) — 단언 함수 이름의 오타인지 본다"' ERR
+
 assert_exit() {  # assert_exit <expected> <command...>
   local expected="$1" actual=0; shift
   "$@" >/dev/null 2>&1 || actual=$?
@@ -1800,6 +1805,7 @@ fake_loop_claude() {
 touch "$dir/.called"
 printf '%s\n' "\$@" > "$dir/args"
 printf '%s\n' "\${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-unset}" > "$dir/wait"
+printf '%s\n' "\${HARNESS_LOOP:-unset}" > "$dir/loopenv"
 cat > "$dir/prompt"
 printf '%s\n' $(printf '%q' "$1")
 [[ "${2:-}" == cut ]] || echo '{"ts":"2026-01-01T00:00:00Z","event":"loop-end","result":"all-done"}' >> .harness/trace.jsonl
@@ -4736,7 +4742,7 @@ test_options_lists_off_features_with_reasons() {
   assert_contains "$out" "왜 기본은 꺼짐: Windows · WSL1"
   assert_contains "$out" "켜기: harness options on light"
   assert_contains "$out" "켜기: harness options on usage-budget 30" "(값이 필요한 기능은 예를 보여 준다)"
-  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,parallel,usage-budget,tests-per-feature,flow-docs,design-references,runtime"
+  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,parallel,usage-budget,tests-per-feature,flow-docs,design-references,runtime,loop-isolation"
   assert_eq "$(h options --json | jq '[.[] | select(.enabled)] | length')" "0" "(기본은 모두 꺼짐)"
 }
 
@@ -5398,6 +5404,115 @@ test_forbidden_rule_with_every_file_checks_docs() {
   # 소스에는 두 규칙 모두
   echo '// 흔적문구' >> src/math.js
   assert_contains "$(h check 2>&1)" "⛔ [import:no-trace] src/math.js"
+}
+
+# 시험 러너 self-canary — 없는 함수를 부르는 시험이 ✓ 로 지나가지 않는다(위 ERR 트랩)
+test_runner_catches_calls_to_missing_functions() {
+  local out
+  out="$( CURRENT_TEST_FAILED=0; no_such_assert_fn "a" "b" 2>/dev/null; echo "실패표시=$CURRENT_TEST_FAILED" )"
+  assert_contains "$out" "없는 명령 · 함수를 불렀다(종료 127)"
+  assert_contains "$out" "실패표시=1"
+}
+
+# test-guard 의 "케이스 합계 감소" — 단언 수는 그대로 두고 케이스만 지워도 막는다. 지금까지는 케이스를 지우면 단언도 같이 줄어
+#   단언 검사에 먼저 걸려, 케이스 검사를 꺼도 시험이 모두 통과했다(가드 변이 M08, docs/research/anneal.md)
+test_guard_fails_when_case_removed_keeping_assertions() {
+  printf 'test("adds", () => {\n  expect(add(1, 2)).toBe(3);\n});\ntest("zero", () => {\n  expect(add(0, 0)).toBe(0);\n});\n' > tests/math.test.js
+  git add -A && git commit -qm "케이스 둘"
+  printf 'test("adds", () => {\n  expect(add(1, 2)).toBe(3);\n  expect(add(0, 0)).toBe(0);\n});\n' > tests/math.test.js   # 케이스 2 → 1, 단언 2 → 2
+  assert_exit 1 h test-guard
+  assert_contains "$(h test-guard 2>&1)" "케이스"
+}
+
+# blind 검증 — 검증 지시문에 앞 시도의 실패 사유 · 앞 검증자의 메모가 들어가지 않는다. 새 검증자는 지금 코드만 본다
+#   (mosonlab/anneal 은 "blind" 검토가 실제로는 앞 단계 출력을 받던 것을 v0.2.0 에서 고쳤다 — docs/research/anneal.md)
+test_review_prompt_is_blind_to_prior_attempts() {
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  h feature verify sub >/dev/null 2>&1   # 실패 — lastFailure 가 남는다
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  h feature verify sub >/dev/null 2>&1
+  h feature review sub --reject --reason "앞검증자메모XYZ" >/dev/null 2>&1
+  assert_contains "$(h prompt implement sub)" "앞검증자메모XYZ" "(구현 지시문에는 있다 — 다음 구현자가 고칠 것)"
+  h feature verify sub >/dev/null 2>&1
+  local out
+  out="$(h prompt review sub)"
+  assert_not_contains "$out" "앞검증자메모XYZ" "(앞 검증자의 반려 사유가 없다)"
+  assert_not_contains "$out" "직전 시도 실패" "(앞 시도의 실패 절이 없다)"
+}
+
+# 루프 안(HARNESS_LOOP=1)의 에이전트는 승인 · 결정 · acceptance 수정 · 기준 · 선택 기능 명령을 실행하지 못한다.
+#   대화 세션(HARNESS_LOOP 없음)은 막지 않는다 — 사람 대신 Claude 가 승인하는 흐름에 병목을 만들지 않는다(docs/research/anneal.md)
+test_loop_agents_cannot_run_human_only_commands() {
+  local cmd out
+  for cmd in ".harness/bin/harness feature approve pay" "bash .harness/bin/harness feature edit sub --acceptance true" \
+             ".harness/bin/harness feature review sub --approve" ".harness/bin/harness feature review sub --reject --reason x" \
+             ".harness/bin/harness feature decide q --answer a" ".harness/bin/harness criteria remove P1" \
+             ".harness/bin/harness options off sandbox" "cd x && .harness/bin/harness feature reset sub"; do
+    out="$(bash_input "$cmd" | HARNESS_LOOP=1 CLAUDE_PROJECT_DIR="$PWD" h hook pre-bash)"
+    assert_eq "$(jq -r .hookSpecificOutput.permissionDecision <<<"$out" 2>/dev/null)" "deny" "(루프: $cmd)"
+    assert_eq "$(bash_input "$cmd" | CLAUDE_PROJECT_DIR="$PWD" h hook pre-bash)" "" "(대화 세션은 그대로: $cmd)"
+  done
+  for cmd in ".harness/bin/harness feature verify sub" ".harness/bin/harness feature review sub --verdict-file .harness/verdicts/sub.json" \
+             ".harness/bin/harness feature claim sub --files a.js" ".harness/bin/harness feature record sub --json" "grep 'feature approve' README.md"; do
+    assert_eq "$(bash_input "$cmd" | HARNESS_LOOP=1 CLAUDE_PROJECT_DIR="$PWD" h hook pre-bash)" "" "(루프의 흐름이 쓰는 명령: $cmd)"
+  done
+  # 판정 기준 파일 편집도 루프 안에서만 막는다
+  out="$(hook_input "$PWD/.harness/project.json" | HARNESS_LOOP=1 CLAUDE_PROJECT_DIR="$PWD" h hook pre-edit)"
+  assert_eq "$(jq -r .hookSpecificOutput.permissionDecision <<<"$out")" "deny"
+  out="$(hook_input "$PWD/.harness/project.json" | CLAUDE_PROJECT_DIR="$PWD" h hook pre-edit)"
+  assert_not_contains "$out" '"deny"' "(대화 세션은 설정을 고칠 수 있다)"
+  # loop run 이 headless claude 에 HARNESS_LOOP=1 을 붙인다
+  add_feature a "에이" 'true'
+  local bin
+  bin="$(fake_loop_claude done)"
+  env PATH="$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
+  assert_eq "$(cat "$bin/loopenv" 2>/dev/null)" "1"
+}
+
+# 루프를 시작한 뒤 판정 기준(acceptance · project.json · 프로젝트 기준)을 셸로 바꾸면(훅이 못 보는 길) 게이트는 막지 않지만
+#   그 기능에 적어 검증자 문맥 · 보고서에 보인다. 루프 밖(사람이 직접 verify)은 보지 않는다(docs/research/anneal.md)
+test_rules_changed_during_loop_reach_the_reviewer() {
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  h feature preflight >/dev/null 2>&1                                  # 루프 시작 — 기준 사본
+  jq '.features[0].acceptance = "true"' .harness/features.json > l.tmp && mv l.tmp .harness/features.json   # 셸로 acceptance 를 바꿈
+  jq '.rules.forbiddenImports = []' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  local out
+  out="$(HARNESS_LOOP=1 h feature verify sub 2>&1)"
+  assert_contains "$out" "루프를 시작한 뒤 판정 기준이 바뀌었다"
+  assert_eq "$(status_of sub)" "verified" "(막지는 않는다)"
+  out="$(h prompt review sub)"
+  assert_contains "$out" "## 판정 기준 변경 — 이 루프가 시작된 뒤 바뀌었다"
+  assert_contains "$out" 'acceptance 가 바뀌었다: `grep -q "const sub" src/math.js` → `true`'
+  assert_contains "$out" ".harness/project.json 이 바뀌었다"
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "sub: 루프를 시작한 뒤 판정 기준이 바뀌었다"
+  # 루프 밖에서 사람이 돌린 verify 는 적지 않는다
+  h feature reset sub >/dev/null 2>&1; h feature verify sub >/dev/null 2>&1
+  assert_not_contains "$(h prompt review sub)" "## 판정 기준 변경"
+}
+
+# 루프 격리(loop.headless.isolate): headless claude 를 사용자 범위 설정과 떼어 돌린다. 켜면 구현자 · 검증자 모델을 적어야 하고
+#   (사용자 설정의 모델이 빠진다), MCP 는 루프에 실리는 것(프로젝트 .mcp.json)만 연결됨으로 센다(docs/research/anneal.md)
+test_loop_isolation_drops_user_settings() {
+  add_feature a "에이" 'true'
+  assert_not_contains "$(h loop run --dry-run)" "--setting-sources" "(꺼져 있으면 넘기지 않는다)"
+  h options on loop-isolation >/dev/null 2>&1
+  local out
+  out="$(h feature preflight --json)"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "loop.models.implementer · loop.models.reviewer 가 비었다"
+  jq '.loop.models = {implementer: "opus", reviewer: "opus"}' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "격리 · 모델"
+  assert_contains "$(h loop run --dry-run)" '--setting-sources project\,local' "(--dry-run 은 %q 로 찍는다)"
+  out="$(h feature preflight --json)"
+  assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "루프 격리"
+  assert_contains "$(jq -r '.notes | join(" ")' <<<"$out")" "루프 격리: 사용자 범위 설정"
+  # MCP — 사용자 범위 서버는 격리한 루프에 실리지 않는다. 프로젝트 .mcp.json 에 있으면 실린다
+  recommend_playwright
+  local bin
+  bin="$(fake_claude_bin 'playwright: npx -y @playwright/mcp@latest - ✔ Connected')"
+  assert_eq "$(mcp_state "$(PATH="$bin:$PATH" h mcp --json)")" "absent" "(사용자 범위 — 루프에 없다)"
+  echo '{"mcpServers": {"playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]}}}' > .mcp.json
+  assert_eq "$(mcp_state "$(PATH="$bin:$PATH" h mcp --json)")" "connected" "(프로젝트 범위 — 루프에 실린다)"
 }
 
 # 출력 없이 실패한 단계(grep -q 로 쓴 acceptance)는 빈 요약 · 빈 로그 대신 종료 코드를 사유로 남긴다

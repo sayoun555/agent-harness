@@ -19,6 +19,7 @@
 // 실행 8  사람이 멈춤을 요청했다(loop stop) → 다음 기능을 시작하지 않고 stopped 로 끝난다. 요청은 한 번 읽고 지운다
 // 실행 9  사용량이 기준(90%) 아래여도 기능 하나가 쓴 만큼을 더하면 100% 를 넘는다 → 다음 기능을 시작하지 않는다
 // 실행 12 경량 · 앞 실행이 남긴 검토 전 기능 → 새 기능을 고르기 전에 묶음 검증. 루프 몫으로 끝나도 끝의 묶음 검증은 한다(현장 보고 AA1)
+// 실행 14 검증자 에이전트가 API 오류로 죽는다(agent() 가 null) → 한 번 다시 띄운다. 두 번 다 죽으면 반려로 세지 않고 멈춘다
 // 실행 13 승인 대기에 막혀 끝 단계로 간 사이 사람이 승인 → 풀린 기능을 두고 all-done 이 아니라 more-work(현장 보고 AA3)
 
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
@@ -581,6 +582,38 @@ async function runApprovedDuringEnd() {
   }
 }
 
+// ── 실행 14 ────────────────────────────────────────────────────────
+async function runReviewerUnavailable() {
+  const project = makeProject(LEDGER)
+  addFeature(project, 'a', 'a', 'test -f src/a.js')
+  let reviewerCalls = 0
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) return runCommandNode(project, prompt)
+    if (keys.includes('filesChanged')) {
+      followBootstrap(project, prompt)
+      writeFileSync(join(project, 'src/a.js'), 'export const a = 1;\n')
+      return { needsDecision: false, question: '', summary: 'a', filesChanged: ['src/a.js'] }
+    }
+    if (keys.includes('verdictWritten')) { reviewerCalls++; return null }   // 공급자 오류로 죽은 검증자
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const logs = []
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: (m) => logs.push(m), args: {}, budget: noBudget })
+    const result = await run()
+    assert.equal(reviewerCalls, 2, '한 번 다시 띄운다')
+    assert.equal(result.stopReason, 'stuck')
+    assert.equal(result.stuck.result, 'reviewer-unavailable')
+    const a = ledgerOf(project).find((f) => f.id === 'a')
+    assert.equal(a.status, 'verified', '반려로 세지 않는다 — 다음 실행이 검증부터')
+    assert.ok(!(a.lastFailure || '').includes('빠진 항목'), `빈 대조표로 반려하지 않았다: ${a.lastFailure}`)
+    console.log('✓ 실행 14: 검증자가 죽으면 한 번 다시 띄우고, 그래도면 반려로 세지 않고 멈춘다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -595,6 +628,7 @@ try {
   await runLightMode()
   await runLightLeftoverAndBudget()
   await runApprovedDuringEnd()
+  await runReviewerUnavailable()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

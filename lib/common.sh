@@ -173,6 +173,10 @@ is_feature_design_file() {  # <설계 문서 경로 — 프로젝트 기준 또�
   is_design_group_index "$(dirname "$path")/README.md"
 }
 
+# loop run 이 띄운 headless claude 안인가(HARNESS_LOOP=1 — commands/loop.sh run_once). 훅 · 게이트가 루프 안에서만 하는 일을 가른다.
+in_harness_loop() { [[ "${HARNESS_LOOP:-0}" == 1 ]]; }
+loop_isolated() { [[ "$(cfg '.loop.headless.isolate')" == true ]]; }   # 루프를 사용자 범위 설정과 떼어 돌린다(commands/loop.sh)
+
 # section_body <doc> <제목> [prefix] → 주석(<!-- -->)을 뺀 "## 제목" 절 본문
 #   제목 비교에 awk 의 == 를 쓰지 않는다. == 는 로케일 정렬 규칙을 따라서, 한글 정렬이
 #   없는 로케일(CI 의 macOS 등)에서는 서로 다른 한글 제목이 모두 "같다" 로 나온다.

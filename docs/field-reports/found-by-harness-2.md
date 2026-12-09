@@ -85,6 +85,34 @@
 
 **시험.** `test_security_items_limit_criteria`("있는 것: S1 S2" 를 본다).
 
+## 26 — 구현을 시작한 뒤 acceptance · 설정을 바꾸면 코드 없이 게이트를 통과했다
+
+**원인.** google/anneal 의 방식(규칙을 바꾸는 변경은 바꾸기 전 규칙으로)을 따라 시험해 찾았다(docs/research/anneal.md). `feature start` 뒤 `feature edit --acceptance 'true'` 면 verify 가 통과하고 검증 지시문에 바뀐 표시가 없었다. `.harness/project.json` 의 금지 규칙을 지워도 같았다 — `.harness` 는 diff 에서 빠진다. 현장에서 일어난 기록은 없다.
+
+**반영(0.3.23).**
+- 루프 안(`HARNESS_LOOP=1`)의 에이전트는 사람 전용 명령(승인 · 결정 · acceptance 수정 · 기준 · 선택 기능)과 판정 기준 파일 Edit · Write 를 못 한다(훅이 거부). 대화 세션은 그대로다 — 막으면 사람 대신 Claude 가 승인하는 흐름이 병목이 된다(사용자 판단).
+- 셸로 고치는 길은 막지 못해 드러낸다: 루프 시작(사전 점검) 때 판정 기준 사본을 두고, 루프 안의 게이트가 바뀐 것을 찾으면 그 기능에 적어 검증자 문맥 · 보고서에 싣는다.
+
+**시험.** `test_loop_agents_cannot_run_human_only_commands` · `test_rules_changed_during_loop_reach_the_reviewer`.
+
+## 27 — test-guard 의 "케이스 수 감소" 를 지키는 시험이 없었다
+
+**원인.** 가드 변이(M08)에서 그 검사를 꺼도 시험 355개가 모두 통과했다. 기존 시험은 케이스를 지우면 단언도 같이 줄어 단언 검사에 먼저 걸렸다.
+
+**반영.** `test_guard_fails_when_case_removed_keeping_assertions`, 그리고 가드 28개의 변이 목록 · 러너(`tests/mutation.mjs`, 모두 잡힘).
+
+## 28 — 없는 단언 함수를 부르는 시험이 통과했다 (15 가 남아 있었다)
+
+**원인.** 시험 러너는 단언 함수의 실패만 센다. 오타 난 함수(`assert_containz`)는 "command not found"(127)로 끝나고 실패 표시가 없었다.
+
+**반영.** 러너에 `set -E` 와 ERR 트랩(127 이면 실패)을 넣었다. 전체 355개에서 오탐 0(조사 에이전트 실측). 시험 `test_runner_catches_calls_to_missing_functions`.
+
+## 29 — 검증자 에이전트가 죽으면 빈 대조표로 반려했다
+
+**원인.** `gateReviewRecord` 는 검증자 에이전트가 API 오류로 죽어 `agent()` 가 null 이면 빈 대조표를 내 "빠진 항목" 반려로 시도를 셌다. 두 번이면 막혔다. 코드로 확인했고 현장 기록은 없다. mosonlab/anneal 이 공급자 용량 거절을 에이전트 실패로 세던 것을 고친 것과 같은 종류다.
+
+**반영.** null 이면 한 번 다시 띄우고, 또 null 이면 반려로 세지 않고 멈춘다(verified 로 남아 다음 실행이 검증부터). 시뮬레이션 실행 14.
+
 ## 고치지 않은 것
 
 | 찾은 것 | 왜 그대로 두나 |

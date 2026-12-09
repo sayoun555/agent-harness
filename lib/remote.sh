@@ -23,3 +23,18 @@ remote_command_reason() {  # remote_command_reason <셸 명령> → 걸리면 �
   done < <(load_config; jq -r '(.guard.remoteCommands // [])[] | "\(.pattern)\t\(.why)"' <<<"$RESOLVED_CONFIG")
   return 0
 }
+
+# ── 루프 안에서만: 사람의 결정 · 판정 기준을 바꾸는 하네스 명령 ──
+# loop run 이 띄운 headless claude 에는 HARNESS_LOOP=1 이 붙는다. 그 안의 에이전트(구현자 · 검증자 · 실행기)는 승인 · 결정 ·
+#   acceptance 수정 · 기준 수정 · 선택 기능 켜고 끄기를 하지 않는다 — 루프의 흐름은 이 명령들을 쓰지 않는다.
+#   구현을 시작한 뒤 acceptance 를 'true' 로 바꾸면 코드 없이 게이트를 통과했고(docs/research/anneal.md, google/anneal 의
+#   "규칙을 바꾸는 변경은 바꾸기 전 규칙으로"), 에이전트의 자기 승인 시도도 있었다(현장 보고 H14).
+#   대화 세션은 막지 않는다 — 사람 대신 Claude 가 승인 · 결정을 치는 것이 현장의 흐름이라 막으면 병목이 된다(사용자 판단 2026-12-10).
+readonly LOOP_HUMAN_ONLY="${COMMAND_START}(bash[[:space:]]+)?([^[:space:];&|]*/)?harness[[:space:]]+(feature[[:space:]]+(approve|decide|edit|remove|reset|move)|human[[:space:]]+(add|done)|criteria[[:space:]]+(add|edit|remove)|options[[:space:]]+(on|off)|permissions)([[:space:]]|$)"
+readonly LOOP_HUMAN_ONLY_REVIEW="${COMMAND_START}(bash[[:space:]]+)?([^[:space:];&|]*/)?harness[[:space:]]+feature[[:space:]]+review[[:space:]][^;&|]*--(approve|reject)([[:space:]=]|$)"
+
+loop_human_only_command() {  # loop_human_only_command <셸 명령> → 걸리면 0
+  in_harness_loop || return 1
+  [[ "$1" =~ $LOOP_HUMAN_ONLY || "$1" =~ $LOOP_HUMAN_ONLY_REVIEW ]]
+}
+

@@ -15,6 +15,7 @@ node tests/workflow-sim-parallel.mjs   # 병렬(워크트리 · 충돌)
 node tests/workflow-sim-ledger.mjs     # 커밋 없는 운용
 node tests/workflow-sim-recovery.mjs   # 복구(전용 에이전트 없음 · 잃은 응답 · 헛도는 반복)
 node tests/fuzz-ledger.mjs             # 원장 퍼즈 (--seeds N --steps N --jobs N, 시드로 재현)
+node tests/mutation.mjs [--jobs N] [id] # 가드 변이: 차단 가드를 하나씩 꺼서 지정 시험이 실패하는지(tests/mutations.tsv) — 릴리스 전에 손으로, 약 4분
 claude plugin validate .               # 플러그인 매니페스트 · 훅 · 에이전트 검사
 claude plugin test .                   # mod(hooks/harness-band.tsx) 시험 — tests/mods/*.test.tsx
 bash tests/golden/no-workspaces.sh bin/harness tests/golden/no-workspaces   # 골든 다시 만들기 (아래 참고)
