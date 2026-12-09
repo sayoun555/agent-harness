@@ -290,18 +290,22 @@ cmd_review() {
   fi
   require_status "$id" "$STATUS_VERIFIED"
   require_sole_owner "$id"
+  # 인자부터 확인한다 — 부작용 되돌리기는 검증자가 일을 시작한 때의 기록을 한 번 쓰고 지운다. 대조표 파일이 없어 사용 오류로
+  #   끝나면, 다시 낼 때는 그 사이 부작용을 되돌리지 못했다(워크플로우 문서를 쓰며 찾음).
+  verdict="$(verdict_from_args "$@")"
+  if [[ -z "$verdict" ]] && ! has_flag --approve "$@"; then
+    has_flag --reject "$@" || die "$EXIT_USAGE" "--verdict-json · --verdict-file · --approve · --reject 중 하나가 필요하다"
+    [[ -n "$reason" ]] || die "$EXIT_USAGE" "반려에는 --reason 이 필요하다"
+  fi
   undo_review_side_effects "$id"
   problem="$(changed_since "$id" verifiedChange "게이트")"
   if [[ -n "$problem" ]]; then reopen_feature "$id" review "$json_mode" "$problem"; return; fi
-  verdict="$(verdict_from_args "$@")"
   if [[ -n "$verdict" ]]; then
     review_by_checklist "$id" "$json_mode" "$verdict"
     forget_submitted_verdict "$id" "$@"
     return
   fi
   if has_flag --approve "$@"; then approve_review "$id" "$json_mode" "$reason"; return; fi
-  has_flag --reject "$@" || die "$EXIT_USAGE" "--verdict-json · --verdict-file · --approve · --reject 중 하나가 필요하다"
-  [[ -n "$reason" ]] || die "$EXIT_USAGE" "반려에는 --reason 이 필요하다"
   reject_review "$id" "$json_mode" "$reason"
 }
 

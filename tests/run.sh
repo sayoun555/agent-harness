@@ -1953,7 +1953,11 @@ test_loop_stop_now_ends_running_loop_and_parks_in_flight() {
   wait_until 15 test ! -e .harness/loop.lock || fail "loop run 이 끝나지 않았다"
   assert_eq "$(test -e src/x.js && echo left || echo parked)" "parked"
   assert_contains "$(cat .harness/parked/x.patch)" "+export const x = 1;"
-  assert_contains "$(jq -r 'select(.event == "loop-end") | "\(.result) \(.reason)"' .harness/trace.jsonl | tail -n 1)" "stopped 사람이 멈췄다(loop stop --now) — park: x"
+  assert_contains "$(jq -r 'select(.event == "loop-end") | "\(.result) \(.reason)"' .harness/trace.jsonl | tail -n 1)" "stopped 사람이 멈췄다(loop stop --now) — 이어서 할 시도를 보관: x"
+  # 끊긴 실행과 같이 이어 하기로 보관한다 — 다음 구현이 하던 일을 되살린다
+  assert_eq "$(jq -r '.features[] | select(.id == "x") | .parked.reason' .harness/features.json)" "interrupted"
+  assert_contains "$(h feature start x)" "실행이 끊겨 보관한 이 기능의 앞 시도"
+  assert_eq "$(cat src/x.js)" "export const x = 1;"
   assert_contains "$(h loop status)" "⏹ 돌고 있지 않다"
   assert_eq "$(test -e .harness/runs/stop && echo left || echo cleared)" "cleared"
 }
@@ -2144,7 +2148,9 @@ if [[ "\$1 \$2" == "-p /usage" ]]; then
 fi
 cat > /dev/null
 echo run >> "$dir/runs"
-printf '{"ts":"2026-01-01T00:00:00Z","event":"loop-end","result":"%s"}\\n' "\$(pop results)" >> .harness/trace.jsonl
+result="\$(pop results)"
+[[ "\$result" == cut ]] && exit 1   # 계정 한도 등으로 워크플로우가 끝나기 전에 끊겼다 — loop-end 가 없다
+printf '{"ts":"2026-01-01T00:00:00Z","event":"loop-end","result":"%s"}\\n' "\$result" >> .harness/trace.jsonl
 FAKE
   chmod +x "$dir/claude"
   printf '%s\n' "$dir"
@@ -2170,6 +2176,26 @@ test_loop_waits_for_usage_reset_and_stops_at_weekly_cap() {
   assert_eq "$(wc -l < "$bin/runs" | tr -d ' ')" "1" "(주간 85% ≥ 80% — 기다리지 않고 끝낸다)"
   assert_contains "$(jq -r 'select(.event == "loop-wait") | .result' .harness/trace.jsonl | tail -n 1)" "weekly-cap"
   assert_exit 2 h loop run --weekly-cap 0
+}
+
+# 실행이 끝나기 전에 끊겼는데(loop-end 없음) 계정 사용량이 기준에 닿아 있으면 한도로 끊긴 것이다 — --wait-for-reset 이면 리셋을 기다려 다시 돈다.
+#   예전에는 끊긴 실행이면 바로 종료 1 로 끝나 기다리지 않았다(워크플로우 문서를 쓰며 찾음)
+test_loop_waits_for_reset_after_a_usage_cut() {
+  add_feature a "에이" 'true'
+  jq '.loop.usageWaitSeconds = 1' .harness/project.json > p && mv p .harness/project.json && git commit -qam "대기 1초"
+  local bin
+  bin="$(usage_loop_claude)"
+  printf 'cut\nall-done\n' > "$bin/results"
+  # 사전 점검 10% → 끊긴 뒤 95%(기준에 닿음 → 기다림) → 95%(기다리는 첫 읽기) → 10%(리셋) → 사전 점검 10%
+  printf '10 20\n95 20\n95 20\n10 20\n10 20\n' > "$bin/usage"
+  assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run --wait-for-reset
+  assert_eq "$(wc -l < "$bin/runs" | tr -d ' ')" "2" "(리셋 뒤 한 번 더 돌았다)"
+  assert_contains "$(jq -r 'select(.event == "loop-end") | .result' .harness/trace.jsonl | paste -sd' ' -)" "interrupted all-done"
+  # 사용량이 기준 아래인데 끊겼으면(한도가 아닌 이유) 기다리지 않고 끝낸다
+  bin="$(usage_loop_claude)"
+  printf 'cut\n' > "$bin/results"
+  printf '10 20\n12 20\n' > "$bin/usage"
+  assert_exit 1 env PATH="$bin:$PATH" bash "$HARNESS" loop run --wait-for-reset
 }
 
 # 사전 점검이 사용량을 본다 — 기준 이상이면 모델을 부르지 않는다. --wait-for-reset 이면 기준 아래로 내려올 때까지 기다렸다가 돈다(현장 보고 O5)
@@ -2850,6 +2876,9 @@ test_review_undoes_side_effects_of_tools_the_reviewer_ran() {
   assert_eq "$(grep -cE '^[0-9a-f]{40}$' .harness/runs/review-start/x)" "1"
   echo '{"include":["src",".next-check/types/**/*.ts"]}' > tsconfig.json   # 검증자가 띄운 dev 서버의 부작용
   mkdir -p .next-check && echo built > .next-check/out.txt
+  # 대조표 파일이 없는 제출은 사용 오류다 — 되돌리기 기록을 쓰지 않아 다시 낼 때 되돌린다(예전에는 여기서 기록을 써 버렸다)
+  assert_exit 2 h feature review x --verdict-file .harness/verdicts/x.json
+  assert_eq "$(test -e .harness/runs/review-start/x && echo kept || echo used)" "kept"
   local out
   out="$(h feature review x --approve 2>&1)"
   assert_contains "$out" "검증 중 바뀐 파일 2개를 검증자가 일을 시작한 때로 되돌렸다"
@@ -4887,6 +4916,21 @@ test_design_import_carries_security_column() {
   assert_eq "$(jq -c '.features[] | select(.id == "calc-mul") | .security // null' .harness/features.json)" 'null'
 }
 
+# 보안 칸의 항목은 design check 가 미리 본다 — 보지 않아 check 를 통과한 설계가 import 도중에 멈추고 앞 기능만 원장에 남았다
+test_design_check_rejects_unknown_security_items() {
+  jq '.review.securityCriteria = ["security-backend.md"]' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  write_design docs/design/calc.md "사람 결정: 없음"
+  awk '/^\| id \| 설명 \| acceptance \|$/ { print "| id | 설명 | acceptance | 보안 |"; getline; print "|---|---|---|---|"; next }
+       /^\| calc-sub \|/ { print $0 " S2 — 입력 |"; next } /^\| calc-mul \|/ { print $0 " S99, S2 — 없는 항목 |"; next } { print }' \
+    docs/design/calc.md > d.tmp && mv d.tmp docs/design/calc.md
+  local out
+  out="$(h design check docs/design/calc.md 2>&1)"
+  assert_contains "$out" "기능 calc-mul 의 보안 칸에 이 프로젝트 보안 기준에 없는 항목: S99 (있는 것: S1 S2"
+  assert_not_contains "$out" "calc-sub 의 보안 칸"
+  assert_exit 1 h design import docs/design/calc.md
+  assert_eq "$(jq '.features | length' .harness/features.json 2>/dev/null || echo 0)" "0" "(check 에서 막혀 아무 기능도 넣지 않는다)"
+}
+
 # 입력창 위 band(hooks/harness-band.tsx)가 그리는 한 줄 — 통과/전체, 사람이 손댈 것, 켜진 선택 기능
 test_feature_status_line_for_band() {
   add_feature a "첫째" 'true'
@@ -4903,10 +4947,10 @@ test_feature_status_line_for_band() {
 
 # ── 샌드박스 루프 (loop.headless.sandbox) ────────────────────────────
 # fake_platform <uname -s 출력> [with-tools] → PATH 앞에 둘 폴더. with-tools 면 bwrap · socat 도 둔다(리눅스 샌드박스 도구)
-fake_platform() {
+fake_platform() {  # fake_platform <uname -s> [with-tools] [uname -r]
   local dir
   dir="$(mktemp -d)"
-  printf '#!/bin/sh\necho %s\n' "$1" > "$dir/uname"
+  printf '#!/bin/sh\n[ "$1" = -r ] && { echo %s; exit 0; }\necho %s\n' "${3:-6.1.0}" "$1" > "$dir/uname"
   if [[ "${2:-}" == with-tools ]]; then printf '#!/bin/sh\nexit 0\n' > "$dir/bwrap"; cp "$dir/bwrap" "$dir/socat"; fi
   chmod +x "$dir"/*
   printf '%s\n' "$dir"
@@ -4991,6 +5035,11 @@ test_preflight_stops_sandbox_loop_where_it_cannot_run() {
   assert_eq "$(jq -r .ok <<<"$out")" "false"
   assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "이 OS(MINGW64_NT-10.0)에서는 샌드박스를 켤 수 없다"
   out="$(PATH="$(fake_platform Linux with-tools):$PATH" h feature preflight --json)"
+  assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "샌드박스"
+  # WSL1 은 uname -s 가 Linux 라도 멈춘다. WSL2 는 지나간다
+  out="$(PATH="$(fake_platform Linux with-tools 4.4.0-19041-Microsoft):$PATH" h feature preflight --json)"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "WSL1 에서는 샌드박스를 켤 수 없다"
+  out="$(PATH="$(fake_platform Linux with-tools 5.15.153.1-microsoft-standard-WSL2):$PATH" h feature preflight --json)"
   assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "샌드박스"
 }
 
@@ -5210,6 +5259,94 @@ test_check_staged_covers_renamed_files() {
   git add -A
   assert_contains "$(git -c diff.renames=true diff --cached --name-status)" "R" "(git 이 이름 변경으로 본다 — 이 시험의 전제)"
   assert_exit 1 h check --staged
+}
+
+# ── 커밋 운용에서 원장 쓰기는 커밋 전에 (워크플로우 문서를 쓰며 찾음) ─────────
+# 승인: 보관 표시(parked)를 지운 원장이 승인 커밋에 담긴다 — 커밋 뒤에 지우면 커밋된 원장이 지운 브랜치를 가리키고 트리에 수정이 남았다
+test_approve_commits_ledger_without_parked_mark() {
+  add_feature pay "결제" 'grep -q "ok" src/payment.js'
+  echo 'export const pay = () => "ok";' > src/payment.js
+  verify_and_review pay; h feature record pay >/dev/null 2>&1
+  assert_eq "$(parked_ref_of pay)" "harness/pay"
+  # 기록(커밋)이 실패하면 보관 표시를 되살린다 — 보관본으로 되돌릴 수 있어야 한다
+  mkdir -p .git/fail-hooks && printf '#!/bin/sh\nexit 1\n' > .git/fail-hooks/pre-commit && chmod +x .git/fail-hooks/pre-commit
+  git config core.hooksPath .git/fail-hooks
+  assert_exit 1 h feature approve pay
+  assert_eq "$(status_of pay)" "awaiting-approval"
+  assert_eq "$(parked_ref_of pay)" "harness/pay" "(커밋이 실패하면 보관 표시를 되살린다)"
+  git config --unset core.hooksPath
+  assert_exit 0 h feature approve pay
+  assert_eq "$(status_of pay)" "passing"
+  assert_eq "$(git status --porcelain)" "" "(승인 뒤 원장 수정이 남지 않는다)"
+  assert_eq "$(git show HEAD:.harness/features.json | jq -r '.features[] | select(.id == "pay") | .parked')" "null" "(승인 커밋의 원장에 보관 표시가 없다)"
+  assert_eq "$(git branch --list harness/pay)" "" "(보관 브랜치는 지운다)"
+}
+
+# 경량 모드 · 커밋 운용: 검토 전 표시와 기록 전후 트리가 기록 커밋에 담긴다. 묶음 검증이 그 diff 로 이 기능의 변경을 본다
+test_light_record_in_commit_mode_leaves_clean_tree() {
+  jq '.loop.mode = "light"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "경량"
+  add_feature sub "빼기" 'grep -q "sub" src/math.js'
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  assert_exit 0 h feature record sub
+  assert_eq "$(git status --porcelain)" "" "(기록 뒤 원장 수정이 남지 않는다)"
+  assert_eq "$(field_of sub unreviewed)" "true"
+  local from to
+  from="$(field_of sub recordedChange | jq -r .from)"; to="$(field_of sub recordedChange | jq -r .to)"
+  assert_contains "$(git diff "$from" "$to" -- src/math.js)" "+export const sub" "(기록 전후 트리의 diff 가 이 기능의 변경이다)"
+  assert_contains "$(h review --batch-context 2>/dev/null)" "+export const sub"
+}
+
+# 범위 없는 기능을 보관할 때 시도를 시작하기 전부터 있던 변경(사람이 만든 추적 전 문서)은 남긴다 — 판단 대기 보관이 쓸어 가 지웠다(현장 보고 AA5)
+test_park_keeps_changes_made_before_the_attempt_started() {
+  local mode
+  for mode in ledger commit; do
+    [[ "$mode" == ledger ]] && use_ledger_mode
+    [[ "$mode" == commit ]] && { jq '.loop.autoCommit = true' .harness/project.json > p && mv p .harness/project.json; }
+    git add -A && git commit -qm "모드 $mode" >/dev/null 2>&1; h baseline save >/dev/null 2>&1
+    add_feature "q$mode" "질문" 'true'
+    mkdir -p docs/notes && echo "사람이 쓴 문서 ($mode)" > docs/notes/human.md   # 시도 전에 사람이 만들었다(추적 전)
+    h feature start "q$mode" >/dev/null
+    echo "export const q = 1; // $mode" > "src/q$mode.js"                       # 이 시도의 변경
+    local out
+    out="$(h feature ask "q$mode" --question "어느 쪽?" 2>&1)"
+    assert_eq "$(cat docs/notes/human.md 2>/dev/null)" "사람이 쓴 문서 ($mode)" "($mode: 시작 전부터 있던 문서는 남긴다)"
+    assert_eq "$(test -e "src/q$mode.js" && echo left || echo parked)" "parked" "($mode: 이 시도의 변경은 보관한다)"
+    assert_contains "$out" "시도를 시작하기 전부터 있던 변경은 보관하지 않고 남겼다: docs/notes/human.md"
+    rm -rf docs/notes
+    # 파일을 바꾸지 않은 판단 요청은 보관할 것이 없다
+    add_feature "r$mode" "질문2" 'true'
+    h feature start "r$mode" >/dev/null
+    h feature ask "r$mode" --question "또?" >/dev/null 2>&1
+    assert_eq "$(parked_ref_of "r$mode")" "" "($mode: 바꾼 것이 없으면 보관본이 없다)"
+  done
+}
+
+# 보관본 승인 때 공용 기록(rules.driftIgnore)만 걸리면 양쪽 줄을 모두 남겨 합친다. 보관본이 새로 만든 파일은 다른 구현자에게 알린다(현장 보고 AA4)
+test_approve_merges_shared_records_and_warns_about_parked_files() {
+  use_ledger_mode
+  jq '.rules.driftIgnore = ["docs/log/README.md"]' .harness/project.json > p && mv p .harness/project.json
+  mkdir -p docs/log && printf '# 목차\n\n| 번호 | 제목 |\n|---|---|\n| T1 | 처음 |\n' > docs/log/README.md
+  git add -A && git commit -qm "목차" && h baseline save >/dev/null 2>&1
+  add_feature pay "결제" 'grep -q ok src/payment.js'
+  add_feature other "다른 것" 'true'
+  add_feature third "셋째" 'true'
+  echo 'export const ok = 1;' > src/payment.js
+  echo '| T2 | 결제 |' >> docs/log/README.md; echo "# T2" > docs/log/T2-pay.md
+  h feature claim pay --files src/payment.js,docs/log/README.md,docs/log/T2-pay.md >/dev/null
+  verify_and_review pay; h feature record pay >/dev/null 2>&1
+  assert_eq "$(status_of pay)" "awaiting-approval"
+  assert_contains "$(h prompt implement third 2>/dev/null)" "- docs/log/T2-pay.md" "(보관본이 새로 만든 파일을 알린다)"
+  # 보관된 사이 다른 기능이 같은 목차에 줄을 더하고 기록됐다
+  echo '| T3 | 다른 것 |' >> docs/log/README.md
+  h feature claim other --files docs/log/README.md >/dev/null
+  verify_and_review other; h feature record other >/dev/null 2>&1
+  assert_eq "$(status_of other)" "passing"
+  local out
+  out="$(h feature approve pay 2>&1)"
+  assert_eq "$(status_of pay)" "passing" "(목차만 걸리면 합쳐서 승인한다: $out)"
+  assert_contains "$(cat docs/log/README.md)" "| T2 | 결제 |"
+  assert_contains "$(cat docs/log/README.md)" "| T3 | 다른 것 |"
+  assert_eq "$(cat src/payment.js)" "export const ok = 1;"
 }
 
 # 출력 없이 실패한 단계(grep -q 로 쓴 acceptance)는 빈 요약 · 빈 로그 대신 종료 코드를 사유로 남긴다

@@ -174,7 +174,7 @@ cmd_run() {
   mkdir -p "$RUNS_DIR"
   rm -f "$STOP_FILE"   # 잠금을 잡은 뒤에 — 앞 실행에 남은 멈춤 요청을 이번 실행에 걸지 않는다(돌고 있는 루프의 요청은 건드리지 않는다)
   # 기다리는 방식: below — 사전 점검이 사용량으로 막았다(기준 아래로 내려오면 돈다) · after-stop — 루프가 사용량으로 멈췄다
-  local wait_mode=""
+  local wait_mode="" reran=0
   [[ "$ready" -eq "$USAGE_WAIT" ]] && wait_mode=below
   while true; do
     if [[ -n "$wait_mode" ]]; then
@@ -183,7 +183,23 @@ cmd_run() {
       ready_or_exit "$wait_reset" || ready=$?   # 기다리는 동안 사람이 원장을 바꿨을 수 있다 — 사전 점검부터 다시
       [[ "$ready" -eq "$USAGE_WAIT" ]] && { wait_mode=below; continue; }
     fi
-    run_once "$max" "$parallel" "$wait_ms"
+    local rc=0
+    run_once "$max" "$parallel" "$wait_ms" || rc=$?
+    if [[ "$rc" -eq "$UNFINISHED" ]]; then
+      if [[ "$wait_reset" -eq 1 ]] && usage_at_stop_line; then
+        info "⏸ loop: $UNFINISHED_WHY — 계정 사용량이 기준에 닿아 있어 리셋을 기다린다"
+        wait_mode=after-stop; continue
+      fi
+      die "$EXIT_GATE_FAILED" "loop: $UNFINISHED_WHY. 로그 끝을 본다. 계정 한도면 loop.usageStopPercent 를 낮추고(또는 --wait-for-reset), headless 대기 한도면 loop.headless.maxWaitMinutes"
+    fi
+    # 끝 단계 사이에 고를 기능이 생겼으면(끝 점검이 다시 연 기능 · 그 사이 승인) 한 번 더 돈다 — 현장 보고 AA3.
+    #   한 번만: 끝 점검이 같은 기능을 계속 다시 열면 실행마다 되풀이된다. 그 기능은 시도 한도로 막힌다.
+    if [[ "$(last_loop_end_result)" == more-work && "$reran" -eq 0 ]]; then
+      reran=1; info "▶ loop: 끝 단계 사이에 고를 기능이 생겨 한 번 더 돈다"
+      ready=0; ready_or_exit "$wait_reset" || ready=$?
+      [[ "$ready" -eq "$USAGE_WAIT" ]] && wait_mode=below
+      continue
+    fi
     [[ "$wait_reset" -eq 1 && "$(last_loop_end_result)" == usage-limit ]] || return 0
     wait_mode=after-stop
   done
@@ -259,7 +275,7 @@ run_once() {  # run_once <max> <parallel> <wait-ms>
   append_result_text "$result" "$log"
   tail -n 40 "$log"
   if [[ "$(cat "$STOP_FILE" 2>/dev/null)" == now ]]; then finish_stopped_loop "$log"; return 0; fi
-  [[ "$finished" == true ]] || stop_unfinished_loop "$log" "$code"
+  if [[ "$finished" != true ]]; then record_unfinished_loop "$log" "$code"; return "$UNFINISHED"; fi
   [[ "$code" -eq 0 ]] || die "$EXIT_GATE_FAILED" "loop: claude 가 $code 로 끝났다 — $log"
 }
 
@@ -290,16 +306,15 @@ detach_run() {  # detach_run <max> <parallel> <plugin-dir> [run 옵션...]
 
 # loop stop --now 로 끝났다. 진행 중인 기능의 이번 시도를 park 해 트리를 비우고(반려 사유 · 시도 수는 남는다),
 # 워크플로우가 끝에 하던 보고서 · 원장 커밋을 대신 한다.
+# 하던 시도는 끊긴 실행과 같이 이어 하기로 보관한다(park --resume) — 다음 구현이 되살려 이어 한다. 예전에는 참고용으로만 보관해
+#   다음 구현자가 하던 일을 처음부터 다시 했고, 그렇게 고른 이유는 기록에 없었다(워크플로우 문서를 쓰며 찾음). 버리려면 사람이 reset.
 finish_stopped_loop() {  # finish_stopped_loop <log>
-  local id parked=() kept=()
+  local parked kept
   rm -f "$STOP_FILE"
-  while IFS= read -r id; do
-    [[ -z "$id" ]] && continue
-    if bash "$HARNESS_HOME/commands/feature.sh" park "$id" >/dev/null 2>&1; then parked+=("$id"); else kept+=("$id"); fi
-  done < <(jq -r "$JQ_IN_FLIGHT"' .features[] | select(in_flight) | .id' "$(features_file)")
+  IFS=$'\t' read -r parked kept < <(park_in_flight_for_resume)
   local why="사람이 멈췄다(loop stop --now)"
-  [[ ${#parked[@]} -gt 0 ]] && why="$why — park: ${parked[*]}"
-  [[ ${#kept[@]} -gt 0 ]] && why="$why — park 하지 못함(범위를 가를 수 없다): ${kept[*]}"
+  [[ -n "$parked" ]] && why="$why — 이어서 할 시도를 보관: $parked"
+  [[ -n "$kept" ]] && why="$why — 보관하지 못함(범위를 가를 수 없다): $kept"
   bash "$HARNESS_HOME/commands/trace.sh" report --stop-reason stopped --reason "$why" >/dev/null 2>&1 || true
   info "⏹ loop: $why"
 }
@@ -381,15 +396,21 @@ cmd_status() {
 #   진행 중이던 기능은 판정을 받지 않은 채 남는다(오류 · 계정 한도 · 대기 한도). 그대로 두면 범위 없는 진행 중 기능이 다음 실행의
 #   다른 기능을 막고, 커밋 운용에서는 트리가 깨끗하지 않아 사전 점검이 멈춘다(현장 보고 N). 그 시도를 park --resume 으로 보관한다 —
 #   다음에 그 기능의 구현을 시작할 때 되살려 이어서 한다.
-stop_unfinished_loop() {  # stop_unfinished_loop <log> <claude 종료 코드>
-  local log="${1#"$PROJECT_ROOT"/}" code="${2:-0}" parked kept why
+# 끝나지 못한 실행: 하던 시도를 이어 하기로 보관하고 보고서를 남긴다. 끝낼지(종료 1) · 기다릴지는 부른 쪽이 정한다 —
+#   --wait-for-reset 이고 계정 사용량이 기준에 닿아 있으면 한도로 끊긴 것이라 리셋을 기다린다(워크플로우 문서를 쓰며 찾음: 예전에는
+#   여기서 바로 끝나 --wait-for-reset 이 기다리지 않았다).
+readonly UNFINISHED=10
+UNFINISHED_WHY=""
+record_unfinished_loop() {  # record_unfinished_loop <log> <claude 종료 코드>
+  local log="${1#"$PROJECT_ROOT"/}" code="${2:-0}" parked kept
   IFS=$'\t' read -r parked kept < <(park_in_flight_for_resume)
-  why="워크플로우가 끝나기 전에 끊겼다(claude 종료 코드 $code, 로그 $log)"
-  [[ -n "$parked" ]] && why="$why — 이어서 할 시도를 보관: $parked"
-  [[ -n "$kept" ]] && why="$why — 보관하지 못함(범위를 가를 수 없다): $kept"
-  bash "$HARNESS_HOME/commands/trace.sh" report --stop-reason interrupted --reason "$why" >/dev/null 2>&1 || true
-  die "$EXIT_GATE_FAILED" "loop: $why. 로그 끝을 본다. 계정 한도면 loop.usageStopPercent 를 낮추고, headless 대기 한도면 loop.headless.maxWaitMinutes"
+  UNFINISHED_WHY="워크플로우가 끝나기 전에 끊겼다(claude 종료 코드 $code, 로그 $log)"
+  [[ -n "$parked" ]] && UNFINISHED_WHY="$UNFINISHED_WHY — 이어서 할 시도를 보관: $parked"
+  [[ -n "$kept" ]] && UNFINISHED_WHY="$UNFINISHED_WHY — 보관하지 못함(범위를 가를 수 없다): $kept"
+  bash "$HARNESS_HOME/commands/trace.sh" report --stop-reason interrupted --reason "$UNFINISHED_WHY" >/dev/null 2>&1 || true
 }
+
+usage_at_stop_line() { bash "$HARNESS_HOME/commands/usage.sh" --json 2>/dev/null | jq -e '.result == "ok" and .stop == true' >/dev/null 2>&1; }
 
 cmd_schedule() {
   local cron="${1:-0 3 * * *}"

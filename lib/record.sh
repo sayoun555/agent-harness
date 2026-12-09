@@ -146,7 +146,7 @@ record_passing() {
   remember_verified_files "$id" ${touched[@]+"${touched[@]}"}
   if auto_commit_enabled; then
     RECORD_FAILURE="git 커밋 실패 (훅 차단 등)"
-    commit_passing "$id" "$suffix" && return 0
+    commit_passing "$id" "$suffix" && { rm -f "$(attempt_start_file "$id")"; return 0; }   # 시작 기록은 그 시도에만 속한다
     printf '%s\n' "$ledger_before" > "$(features_file)"   # 다른 기능의 해시 갱신까지 되돌린다
     set_feature_fields "$id" "$(jq -cn --arg s "$rollback_status" '{status: $s}')"
     return 1
@@ -159,6 +159,7 @@ record_passing() {
     return 1
   fi
   RECORD_REF="기준선 갱신"
+  rm -f "$(attempt_start_file "$id")"   # 시작 기록은 그 시도에만 속한다 — 다시 열린 기능의 보관이 오래된 기록을 쓰지 않게
 }
 
 # ── 보관 ────────────────────────────────────────────────────────────
@@ -182,27 +183,64 @@ park_as_patch() {  # park_as_patch <id> [paths...] → 패치 경로 (변경이 
   printf '%s\n' "${patch#"$PROJECT_ROOT"/}"
 }
 
+# ── 이 시도의 변경 ── 범위 없는 기능을 보관할 때 무엇이 이 시도의 것인가
+#   구현을 시작할 때(feature start, 앞 시도를 되살리기 전) 트리를 남기고, 보관할 때 그 뒤에 바뀐 경로만 이 시도의 변경으로 본다.
+#   예전에는 기준과 다른 트리 전체를 담아, 시도가 시작되기 전에 사람이 만들어 둔 추적 전 문서까지 판단 대기 보관이 쓸어 가 지웠다
+#   (현장 보고 AA5). 시도 도중에 사람이 만든 파일은 여전히 가를 수 없다 — 범위(claim)를 적거나 루프가 쉴 때 만든다.
+attempt_start_file() { printf '%s/runs/attempt-start/%s\n' "$PROJECT_HARNESS_DIR" "$1"; }
+
+remember_attempt_start() {  # remember_attempt_start <id>
+  local tree
+  tree="$(current_tree 2>/dev/null)" || return 0
+  [[ -n "$tree" ]] || return 0
+  mkdir -p "$(dirname "$(attempt_start_file "$1")")" && printf '%s\n' "$tree" > "$(attempt_start_file "$1")"
+}
+
+attempt_start_tree() {  # attempt_start_tree <id> → 시작 때의 트리 (기록이 없거나 git 이 치웠으면 빈 출력)
+  local tree
+  tree="$(cat "$(attempt_start_file "$1")" 2>/dev/null || true)"
+  [[ -n "$tree" ]] && git cat-file -e "$tree^{tree}" 2>/dev/null && printf '%s\n' "$tree"
+  return 0
+}
+
 # set_aside_changes <id> <kind> — 변경을 치우고 원장에 위치를 적는다
 #   변경이 트리를 떠나므로 진행 중 표시와 범위를 함께 푼다. 범위를 쥔 채로 두면 그 파일을 고쳐야 하는
 #   다른 기능의 claim 이 계속 거부된다. 승인으로 되가져오면 보관본의 경로로 범위를 다시 잡는다(adopt_patch_scope).
 #   진행 중 표시 · 범위는 보관한 뒤에 푼다 — 보관이 실패하면(멈춤) 트리에 남은 변경의 주인 표시를 잃지 않게(docs/troubleshooting/T04-ledger-overwritten-by-head.md).
 set_aside_changes() {
-  local id="$1" kind="$2" ref parked
+  local id="$1" kind="$2" ref="" parked='null' start now path paths=() left="" nothing=0
   scope_of "$id"   # 풀기 전에 읽는다 — 보관할 경로다
-  if auto_commit_enabled; then
-    ref="$(park_changes "$id" "wip($id): $kind — $(feature_field "$id" description)")" \
+  auto_commit_enabled || absorb_accepted_into_baseline >/dev/null   # 받아들인 내용(커밋 · 통과 기능이 검증한 것)을 보관하고 되돌리지 않게
+  if [[ ${#SCOPE[@]} -gt 0 ]]; then
+    paths=("${SCOPE[@]}")
+  else
+    start="$(attempt_start_tree "$id")"
+    if [[ -n "$start" ]]; then
+      # 지금 트리를 읽지 못하면(임시 파일 · TMPDIR) 아무것도 건드리지 않고 멈춘다 — 보관 경로의 다른 실패와 같다(T03 · T04)
+      now="$(current_tree)" && [[ -n "$now" ]] \
+        || die "$EXIT_CONFIG" "$id 의 변경을 보관하지 못했다 — 지금 트리를 읽지 못했다(TMPDIR=${TMPDIR:-}). 트리 · 원장을 그대로 두었다"
+      while IFS= read -r path; do [[ -n "$path" ]] && paths+=("$path"); done < <(diff_trees "$start" "$now" "--name-only")
+      # 시작 전부터 기준과 달랐고 그 뒤 그대로인 경로는 남긴다 — 사람 · 다른 일의 것이다. 남긴 것을 알린다
+      left="$(diff_trees "$(base_tree)" "$now" "--name-only" | awk 'NR == FNR { mine[$0] = 1; next } !($0 in mine)' <(printf '%s\n' ${paths[@]+"${paths[@]}"}) - | paste -sd, - | sed 's/,/, /g')"
+      [[ -n "$left" ]] && printf '↪︎ %s: 시도를 시작하기 전부터 있던 변경은 보관하지 않고 남겼다: %s\n' "$id" "$left" >&2
+      [[ ${#paths[@]} -eq 0 ]] && nothing=1   # 시작한 뒤 바뀐 것이 없다(판단 요청은 파일을 바꾸지 않는다) — 보관할 것이 없다
+    fi
+  fi
+  if [[ "$nothing" -eq 1 ]]; then
+    :
+  elif auto_commit_enabled; then
+    ref="$(park_changes "$id" "wip($id): $kind — $(feature_field "$id" description)" ${paths[@]+"${paths[@]}"})" \
       || die "$EXIT_CONFIG" "$id 의 변경을 보관하지 못했다 — 트리 · 원장을 그대로 두었다"
     parked='{"kind":"branch"}'
   else
-    absorb_accepted_into_baseline >/dev/null   # 받아들인 내용(커밋 · 통과 기능이 검증한 것)을 보관하고 되돌리지 않게
-    ref="$(park_as_patch "$id" ${SCOPE[@]+"${SCOPE[@]}"})" \
+    ref="$(park_as_patch "$id" ${paths[@]+"${paths[@]}"})" \
       || die "$EXIT_CONFIG" "$id 의 변경을 보관하지 못했다 — 원장을 그대로 두었다(사유는 위 줄)"
     parked='{"kind":"patch"}'
   fi
   set_feature_fields "$id" '{"implementedUnder": null, "scope": null}'
   [[ -z "$ref" ]] && return 0
   set_feature_fields "$id" "$(jq -cn --argjson p "$parked" --arg ref "$ref" --arg why "$kind" '{parked: ($p + {ref: $ref, reason: $why})}')"
-  trace_add park "$(jq -cn --arg id "$id" --arg kind "$kind" --arg ref "$ref" '{feature: $id, kind: $kind, ref: $ref}')"
+  trace_add park "$(jq -cn --arg id "$id" --arg kind "$kind" --arg ref "$ref" --arg left "$left" '{feature: $id, kind: $kind, ref: $ref} + (if $left != "" then {left: $left} else {} end)')"
 }
 
 set_aside_if_blocked() {  # set_aside_if_blocked <id> <status>
@@ -227,7 +265,7 @@ bring_back_changes() {
       BRING_BACK_ERROR="$UNPARK_ERROR"; return 1 ;;
     patch)
       log="$(temp_file)"
-      if git apply --binary "$PROJECT_ROOT/$ref" > "$log" 2>&1; then
+      if git apply --binary "$PROJECT_ROOT/$ref" > "$log" 2>&1 || apply_merging_shared_records "$PROJECT_ROOT/$ref" >> "$log" 2>&1; then
         rm -f "$log"
         SCOPE_FROM_PATCH="$(git apply --numstat "$PROJECT_ROOT/$ref" | cut -f3)"
         return 0
@@ -235,6 +273,33 @@ bring_back_changes() {
       BRING_BACK_ERROR="$(tail -n 20 "$log")"; rm -f "$log"; return 1 ;;
   esac
   return 0
+}
+
+# 패치가 그대로 들지 않을 때, 걸린 것이 공용 기록(rules.driftIgnore — 목차 · 작업 기록)뿐이면 양쪽 줄을 모두 남겨 합친다.
+#   승인 대기로 보관된 사이 다른 기능들이 같은 목차에 줄을 더해 approve 가 "patch does not apply" 로 실패했다(현장 보고 AA4).
+#   공용 기록은 줄을 더하는 파일이라 git merge-file --union(양쪽 줄을 모두 남김)이 맞다. 원본 · 보관본은 패치의 index 줄
+#   해시(--binary 라 전체 해시)로 꺼낸다. 다른 파일이 걸렸거나 해시가 없으면 1 — 예전처럼 사람이 푼다.
+apply_merging_shared_records() {  # apply_merging_shared_records <패치> → 합쳤으면 0
+  local patch="$1" path shared=() excludes=() pre post base theirs
+  while IFS= read -r path; do
+    [[ -n "$path" && -f "$path" ]] && drift_ignored "$path" && shared+=("$path")
+  done < <(git apply --numstat "$patch" 2>/dev/null | cut -f3)
+  [[ ${#shared[@]} -gt 0 ]] || return 1
+  for path in "${shared[@]}"; do excludes+=("--exclude=$path"); done
+  git apply --check --binary "${excludes[@]}" "$patch" || return 1
+  for path in "${shared[@]}"; do
+    read -r pre post < <(awk -v f="$path" '/^diff --git / { cur = $4; sub(/^b\//, "", cur) } /^index / && cur == f { split($2, h, /\.\./); print h[1], h[2] }' "$patch")
+    git cat-file -e "$pre" 2>/dev/null && git cat-file -e "$post" 2>/dev/null || return 1
+  done
+  git apply --binary "${excludes[@]}" "$patch" || return 1
+  for path in "${shared[@]}"; do
+    read -r pre post < <(awk -v f="$path" '/^diff --git / { cur = $4; sub(/^b\//, "", cur) } /^index / && cur == f { split($2, h, /\.\./); print h[1], h[2] }' "$patch")
+    base="$(temp_file)"; theirs="$(temp_file)"
+    git cat-file -p "$pre" > "$base"; git cat-file -p "$post" > "$theirs"
+    git merge-file --union "$path" "$base" "$theirs" || true   # --union 은 충돌을 남기지 않는다(양쪽 줄을 모두 둔다)
+    rm -f "$base" "$theirs"
+  done
+  printf '공용 기록은 양쪽 줄을 모두 남겨 합쳤다(rules.driftIgnore): %s\n' "${shared[*]}"
 }
 
 # 되가져온 패치가 건드린 경로를 기능의 범위로 둔다 (원장 운용에서 기준선을 그 경로만 갱신하려고)
@@ -261,12 +326,14 @@ undo_bring_back() {
 }
 
 drop_parked() {  # drop_parked <id> — 되가져온 뒤 보관본을 지운다
-  local kind ref
-  kind="$(parked_kind "$1")"
-  ref="$(parked_ref "$1")"
-  case "$kind" in
-    branch) git branch -D -q "$ref" 2>/dev/null || true ;;
-    patch)  rm -f "$PROJECT_ROOT/$ref" ;;
-  esac
+  delete_parked_store "$(parked_kind "$1")" "$(parked_ref "$1")"
   set_feature_fields "$1" '{"parked":null}'
+}
+
+delete_parked_store() {  # delete_parked_store <kind> <ref> — 보관본(브랜치 · 패치 파일)만 지운다. 원장은 건드리지 않는다
+  case "$1" in
+    branch) git branch -D -q "$2" 2>/dev/null || true ;;
+    patch)  rm -f "$PROJECT_ROOT/$2" ;;
+  esac
+  return 0
 }

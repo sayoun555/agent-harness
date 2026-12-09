@@ -18,6 +18,8 @@
 // 실행 7  커밋 운용 · 통과한 기능의 파일을 사람이 고쳐 커밋했다(drift) → 다음 실행은 구현자를 띄우지 않고 게이트 · 검증 · 기록만
 // 실행 8  사람이 멈춤을 요청했다(loop stop) → 다음 기능을 시작하지 않고 stopped 로 끝난다. 요청은 한 번 읽고 지운다
 // 실행 9  사용량이 기준(90%) 아래여도 기능 하나가 쓴 만큼을 더하면 100% 를 넘는다 → 다음 기능을 시작하지 않는다
+// 실행 12 경량 · 앞 실행이 남긴 검토 전 기능 → 새 기능을 고르기 전에 묶음 검증. 루프 몫으로 끝나도 끝의 묶음 검증은 한다(현장 보고 AA1)
+// 실행 13 승인 대기에 막혀 끝 단계로 간 사이 사람이 승인 → 풀린 기능을 두고 all-done 이 아니라 more-work(현장 보고 AA3)
 
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -167,7 +169,10 @@ async function runUsageLimit() {
     const result = await run()
     assert.equal(result.stopReason, 'preflight-failed')
     assert.match(result.problems.join(' '), /요금제 사용량이 멈출 기준\(90%\)에 닿았다 — 세션 95% · 주간\(전체\) 5% · 리셋 soon/)
-    assert.equal(runners.length, 1, `실행기는 사전 점검 하나만: ${runners.join(', ')}`)
+    // 실행기는 사전 점검과 끝 기록(보고서) 둘뿐 — 끝 기록이 없으면 loop run 이 끊긴 실행으로 보고 진행 중 기능을 보관했다
+    assert.deepEqual(runners.length, 2, `실행기는 사전 점검 · 보고서: ${runners.join(', ')}`)
+    const ends = readFileSync(join(blocked, '.harness/trace.jsonl'), 'utf8').split('\n').filter((l) => l.includes('"event":"loop-end"'))
+    assert.equal(JSON.parse(ends.at(-1)).result, 'preflight-failed', '끝 기록에 사전 점검 실패')
   } finally {
     rmSync(blocked, { recursive: true, force: true })
   }
@@ -477,9 +482,100 @@ async function runLightMode() {
     assert.equal(ledger.find((f) => f.id === 'b').status, 'pending', '반려하면 다시 연다')
     assert.match(ledger.find((f) => f.id === 'b').lastFailure, /리뷰 반려\(기록 뒤 검증\): REQ/)
     assert.ok(logs.some((m) => m.includes('묶음 검증: 승인 1 · 반려 1')), logs.join(' | '))
+    // 반려로 다시 연 b 는 지금 고를 수 있다 — 할 일이 남았으니 all-done 이 아니다(현장 보고 AA3)
+    assert.equal(result.stopReason, 'more-work')
+    assert.ok(logs.some((m) => m.includes('끝 단계 사이에 고를 기능이 생겼다: b')), logs.join(' | '))
     const report = readFileSync(join(project, result.report), 'utf8')
-    assert.match(report, /all-done \(경량\)/)
+    assert.match(report, /more-work \(경량\)/)
     console.log(`✓ 실행 11: 경량 모드 — 기능마다 구현자 하나, 검증자는 루프 끝에 하나(에이전트 ${kinds.implement + kinds.batch + kinds.runner}개, 그중 실행기 ${kinds.runner})`)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
+// ── 실행 12 ────────────────────────────────────────────────────────
+// 경량: 앞 실행이 검토 전으로 남긴 x 를 새 기능(a)보다 먼저 묶음 검증한다. 루프 몫(usageBudgetPercent)으로 끝나도 끝의 묶음 검증은 한다.
+async function runLightLeftoverAndBudget() {
+  const project = makeProject({ loop: { ...LEDGER.loop, mode: 'light', usageBudgetPercent: 15 } })
+  for (const id of ['x', 'a', 'b']) addFeature(project, id, id, `test -f src/${id}.js`)
+  writeFileSync(join(project, 'src/x.js'), 'export const x = 1;\n')
+  mustRun(project, `bash ${HARNESS} feature record x --files src/x.js >/dev/null 2>&1`)   // 앞 실행이 기록하고 묶음 검증 전에 끝난 것
+  assert.equal(ledgerOf(project).find((f) => f.id === 'x').unreviewed, true)
+  const order = []
+  const percents = [10, 30]   // a 가 20%p 를 써서 몫(15%p)을 넘는다 → b 는 시작하지 않는다
+  let ticks = 0
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) {
+      const env = /loop tick/.test(prompt) ? { ...SIM_ENV, FAKE_USAGE_PERCENT: String(percents[ticks++] ?? 99) } : SIM_ENV
+      return runCommandNode(project, prompt, env)
+    }
+    if (keys.includes('filesChanged')) {
+      followBootstrap(project, prompt)
+      const id = featureIdOf(prompt)
+      order.push(`구현 ${id}`)
+      writeFileSync(join(project, `src/${id}.js`), `export const ${id} = 1;\n`)
+      return { needsDecision: false, question: '', summary: id, filesChanged: [`src/${id}.js`] }
+    }
+    if (keys.includes('saved')) {
+      const text = followBootstrap(project, prompt)
+      const saved = []
+      for (const part of text.split(/^# 기능 /m).slice(1)) {
+        const id = part.split('\n')[0].trim()
+        submitVerdict(project, id, checklistVerdict(part))
+        saved.push(id)
+      }
+      order.push(`검증 ${saved.join(',')}`)
+      return { saved, summary: `${saved.length}개` }
+    }
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const logs = []
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: (m) => logs.push(m), args: {}, budget: noBudget })
+    const result = await run()
+    assert.deepEqual(order, ['검증 x', '구현 a', '검증 a'], '앞 실행 몫을 먼저, 몫으로 끝나도 이번 몫을 끝에')
+    assert.equal(result.stopReason, 'usage-limit')
+    assert.deepEqual(result.batchReview.map((r) => [r.id, r.result]), [['x', 'approve'], ['a', 'approve']])
+    const ledger = ledgerOf(project)
+    assert.ok(ledger.every((f) => f.unreviewed === undefined), '검토 전이 남지 않는다')
+    assert.ok(logs.some((m) => m.includes('앞 실행이 남긴 검토 전 1개(x)')), logs.join(' | '))
+    console.log('✓ 실행 12: 경량 — 앞 실행의 검토 전을 먼저 검증하고, 루프 몫으로 끝나도 이번 몫을 검증한다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
+// ── 실행 13 ────────────────────────────────────────────────────────
+// pay 는 위험 파일이라 승인 대기, b 는 pay 를 기다린다. 루프가 끝 단계(audit)에 있는 사이 사람이 승인하면 b 가 풀린다 → more-work.
+async function runApprovedDuringEnd() {
+  const project = makeProject({ ...LEDGER, approval: { riskGlobs: ['*pay*'] } })
+  addFeature(project, 'pay', '결제', 'test -f src/pay.js')
+  mustRun(project, `bash ${HARNESS} feature add --id b --desc 비 --acceptance true --depends-on pay >/dev/null 2>&1`)
+  let approved = ''
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) {
+      if (/feature audit/.test(prompt) && !approved) approved = mustRun(project, `bash ${HARNESS} feature approve pay 2>&1`)
+      return runCommandNode(project, prompt)
+    }
+    const id = featureIdOf(prompt)
+    if (keys.includes('filesChanged')) {
+      followBootstrap(project, prompt)
+      writeFileSync(join(project, `src/${id}.js`), `export const ${id} = 1;\n`)
+      return { needsDecision: false, question: '', summary: id, filesChanged: [`src/${id}.js`] }
+    }
+    if (keys.includes('verdictWritten')) return submitVerdict(project, id, checklistVerdict(followBootstrap(project, prompt)))
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const logs = []
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: (m) => logs.push(m), args: {}, budget: noBudget })
+    const result = await run()
+    assert.match(approved, /pay 을 기다리던 기능이 풀렸다: b — 돌고 있는 루프는 다음 바퀴에 고르고, 루프가 없으면 harness loop run/)
+    assert.equal(result.stopReason, 'more-work', '승인 대기뿐이라 끝 단계로 갔지만 그 사이 풀렸다')
+    assert.ok(logs.some((m) => m.includes('끝 단계 사이에 고를 기능이 생겼다: b')), logs.join(' | '))
+    console.log('✓ 실행 13: 끝 단계 사이에 승인으로 풀린 기능이 있으면 all-done 이 아니라 more-work · 승인이 풀린 기능을 알린다')
   } finally {
     rmSync(project, { recursive: true, force: true })
   }
@@ -497,6 +593,8 @@ try {
   await runProjectedUsageStop()
   await runUsageBudgetStop()
   await runLightMode()
+  await runLightLeftoverAndBudget()
+  await runApprovedDuringEnd()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

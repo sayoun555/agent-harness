@@ -49,7 +49,7 @@
 5. **보관소 → 보관본 되가져오기** → cherry-pick --no-commit 또는 git apply. `lib/record.sh:bring_back_changes`
 6. **게이트 → 다시 돌리기** → 실패하면 되가져온 것만 빼고 승인 대기 유지. `commands/feature/gate.sh:run_gates` · `undo_bring_back`
 7. **원장 · git → 기록(사람 승인)** → `record_passing`, 커밋 본문에 `(사람 승인)`. `lib/record.sh:record_passing`
-8. **보관소 → 보관본 지우기** → 브랜치 · 패치 삭제, `parked: null`. `lib/record.sh:drop_parked`
+8. **보관소 → 보관본 지우기** → 기록 전에 `parked: null`(승인 커밋에 함께 담김), 기록 뒤 브랜치 · 패치 삭제, 풀린 기능 알림. `commands/feature/record.sh:cmd_approve` · `lib/record.sh:delete_parked_store`
 9. **하네스 → trace · 출력** → `✅ approve ID → passing (ref)`. `cmd_approve`
 
 ### 기록 뒤 — 검증 후 변경과 다시 기록
@@ -139,7 +139,7 @@
 
 ### `lib/record.sh:bring_back_changes` · `undo_bring_back` · `drop_parked`
 
-- **하는 일:** 브랜치는 `git cherry-pick --no-commit`(충돌하면 abort · 트리 되돌림), 패치는 `git apply --binary` 후 `--numstat` 경로를 범위로. 되돌릴 때 브랜치는 트리 전체, 패치는 `git apply -R` 로 그 패치만. 기록 뒤 보관본을 지운다.
+- **하는 일:** 브랜치는 `git cherry-pick --no-commit`(충돌하면 abort · 트리 되돌림), 패치는 `git apply --binary` 후 `--numstat` 경로를 범위로. 패치가 그대로 들지 않는데 걸린 것이 공용 기록(`rules.driftIgnore`)뿐이면 `apply_merging_shared_records` 가 양쪽 줄을 모두 남겨 합친다(`git merge-file --union`, 현장 보고 AA4). 되돌릴 때 브랜치는 트리 전체, 패치는 `git apply -R` 로 그 패치만. 기록 뒤 보관본을 지운다.
 - **왜 패치만 되돌리나:** 커밋 없는 운용에서 HEAD 로 돌리면 기준선에만 있는 통과 코드까지 지울 뻔했다(현장 보고 Q1).
 
 ### `lib/drift.sh:drifted_features` · `reopen_drifted_features`
@@ -208,7 +208,7 @@ $ git status --porcelain
  M .harness/features.json
 ```
 
-마지막 줄: 승인 커밋 안의 원장은 `parked` 가 아직 `harness/pay` 를 가리키고, `drop_parked` 가 커밋 뒤에 `parked: null` 을 써서 원장만 바뀐 채 남는다.
+마지막 줄(0.3.21 에서 돌린 출력): 승인 커밋 안의 원장은 `parked` 가 아직 `harness/pay` 를 가리키고, `drop_parked` 가 커밋 뒤에 `parked: null` 을 써서 원장만 바뀐 채 남았다. 0.3.22 에서 고쳤다 — 기록 전에 `parked` 를 비워 승인 커밋에 담는다(`test_approve_commits_ledger_without_parked_mark`).
 
 검토 뒤 파일을 고치면 다시 열린다(`attempts` 0 그대로).
 

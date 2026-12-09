@@ -151,7 +151,8 @@
 
 ### `commands/loop.sh:cmd_stop` · `finish_stopped_loop` · `stop_unfinished_loop`
 
-- **하는 일:** 기본은 stop 파일만. `--now` 는 claude 트리를 끝내고, `run_once` 가 진행 중 기능을 `park`(되살리지 않음) 후 stopped 보고서. 끊긴 실행은 `park_in_flight_for_resume`(되살림) 후 interrupted 보고서 · 종료 1.
+- **하는 일:** 기본은 stop 파일만. `--now` 는 claude 트리를 끝내고, `run_once` 가 진행 중 기능을 `park_in_flight_for_resume`(다음 구현이 되살림) 후 stopped 보고서. 끊긴 실행도 같은 보관 후 interrupted 보고서 — `--wait-for-reset` 이고 끊긴 뒤 사용량이 기준에 닿아 있으면 리셋을 기다리고, 아니면 종료 1.
+- **바뀐 것(0.3.22):** 예전에는 `--now` 가 되살리지 않는 보관(`park`)을 해 다음 구현자가 하던 일을 처음부터 다시 했고, 그 이유는 기록에 없었다. 끊긴 실행은 `--wait-for-reset` 이어도 바로 종료 1 이었다. 시험: `test_loop_stop_now_ends_running_loop_and_parks_in_flight` · `test_loop_waits_for_reset_after_a_usage_cut`.
 - **왜:** K1 · N2(그림 끝나는 길 1 · 5번). `--now` 를 사람 park 로 보관하는 이유는 확인하지 못함. 시험: `test_loop_stop_now_ends_running_loop_and_parks_in_flight` · `test_unfinished_loop_parks_in_flight_attempt_for_resume`.
 
 ### `commands/loop.sh:wait_for_usage_reset`
@@ -166,11 +167,11 @@
 | 점검 실패(셸) | `ready_or_exit` problems | 종료 1, 모델 안 부름 |
 | 고를 기능 0 | `pending_count` | 종료 0, 모델 안 부름 |
 | 이미 실행 중 | 잠금 pid 가 살아 있음 | 종료 4 |
-| 워크플로우 점검 실패 | preflight `ok: false` | `preflight-failed` 로 돌아감 |
+| 워크플로우 점검 실패 | preflight `ok: false` | loop-end(`preflight-failed`)를 남기고 돌아감 |
 | 사용량 · 예상 · 몫 | `loop tick` | `usage-limit` → audit · 보고서 |
 | 사람이 `loop stop` | `stopRequested` | `stopped`, audit 건너뜀 |
 | 20바퀴 · 토큰 예산 | 바퀴 수 · `budget` | `max-iterations` · `budget` |
-| 고를 기능 없음 | `feature next` 가 `{}` | `all-done`, 기다리는 기능이 있으면 `waiting` |
+| 고를 기능 없음 | `feature next` 가 `{}` | `all-done`. 끝 단계 사이에 고를 기능이 생기면 `more-work`(한 번 더 돈다), 기다리는 기능이 있으면 `waiting` |
 | 선택 답 없음 · 거부 | `lostReply` | `ledger-unreadable` |
 | 판단 요청 | `needsDecision` | needs-decision, 변경 보관 |
 | 범위 겹침 | claim `overlap` | 이번 바퀴 끝 |

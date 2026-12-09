@@ -55,7 +55,7 @@
 ### 경량 모드 — 루프 끝 묶음 검증
 
 1. **하네스 → 검토 전으로 기록** → `unreviewed: true` · `recordedChange{from, to}`. `commands/feature/record.sh:cmd_record`
-2. **루프 → 묶음 검증 할지** → 검토 전 기능이 있고, 한도 · 예산 · 멈춤으로 끝나지 않았으면. `workflows/feature-loop.js`
+2. **루프 → 묶음 검증 할지** → 실행 첫머리(앞 실행이 남긴 검토 전)와 끝(이번 실행 몫). 끝은 계정 한도 · 토큰 예산 · 멈춤으로 끝났으면 다음 실행 첫머리로 미룬다 — 루프 몫으로 끝났으면 한다(현장 보고 AA1). `workflows/feature-loop.js:unreviewedIds` · `reviewBatch`
 3. **루프 → 묶음 검증자 띄우기** → 검증자 하나, "prompt review --batch --mode loop". `batchReviewPrompt`
 4. **하네스 → 묶음 지시문** → 프로토콜 한 번, 기능마다 기준 묶음 · 항목 · 기록한 diff. `lib/prompts.sh:emit_batch_review_prompt` · `commands/review.sh:print_batch_context`
 5. **묶음 검증자 → 기능마다 대조표** → `.harness/verdicts/ID.json` 하나씩. `lib/prompts.sh:batch_review_header`
@@ -91,7 +91,8 @@
 ### `commands/feature/gate.sh:cmd_review`
 
 - **받는 것:** ID 와 `--verdict-file` · `--verdict-json`(검증자) 또는 `--approve` · `--reject --reason`(사람). `--json`.
-- **하는 일:** passing + unreviewed 면 경량 경로(`review_recorded`). 아니면 verified 확인 → 소유권 → 부작용 되돌리기 → `changed_since verifiedChange` → 대조표 판정 → 표준 자리 파일 지우기.
+- **하는 일:** passing + unreviewed 면 경량 경로(`review_recorded`). 아니면 verified 확인 → 소유권 → 인자 확인(대조표 · `--approve` · `--reject --reason`) → 부작용 되돌리기 → `changed_since verifiedChange` → 대조표 판정 → 표준 자리 파일 지우기.
+- **왜 인자 확인이 되돌리기보다 먼저(0.3.22):** 되돌리기는 검증자가 일을 시작한 때의 기록을 한 번 쓰고 지운다. 예전에는 대조표 파일이 없어 사용 오류(2)로 끝나도 기록을 먼저 써 버려, 다시 낼 때 그 사이 부작용을 되돌리지 못했다(이 문서를 쓰며 찾음). 시험: `test_review_undoes_side_effects_of_tools_the_reviewer_ran`.
 - **돌려주는 것:** 승인 · 반려 모두 종료 0(결과는 `result`), 게이트 후 변경 1, 상태 · 사용법 · 파일 없음 2.
 - **왜 판정을 CLI 에:** 루프 · 스킬 · 사람이 같은 판정을 받는다. LLM 이 "승인" 이라고 말하는 것만으로는 통과하지 않는다(lib/verdict.sh 머리 주석).
 

@@ -340,6 +340,30 @@ function batchReviewPrompt() {
   ].filter(Boolean).join('\n')
 }
 
+// 경량: 검토 전으로 기록된 기능 id
+async function unreviewedIds() {
+  const listed = await runHarness('feature list --json --fields id,unreviewed', '검토 전')
+  return (Array.isArray(listed) ? listed : []).filter((f) => f.unreviewed).map((f) => f.id)
+}
+
+// 경량: 검토 전 기능을 독립 검증자 하나가 한꺼번에 보고, 하네스가 기능마다 판정한다 → [{id, result, reason}] | null
+async function reviewBatch(unreviewed, label) {
+  currentPhase = 'Review'
+  phase('Review')
+  // 화면을 실제로 봐야 하면(연결된 MCP) 그 MCP 만 가진 화면 확인 검증자로 — 없으면 spawn 이 기본 에이전트로 띄운다
+  await spawn(batchReviewPrompt(), { label: `묶음 검증(${unreviewed.length})${label}`, phase: 'Review', schema: BATCH_REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') },
+    runtimeHints.length ? 'browserReviewer' : 'reviewer')
+  const submitted = await runHarness('feature review-batch --json', '묶음 제출')
+  const reviews = submitted && Array.isArray(submitted.reviews) ? submitted.reviews : null
+  if (reviews) {
+    const rejected = reviews.filter((r) => r.result === 'reject')
+    log(`묶음 검증${label}: 승인 ${reviews.filter((r) => r.result === 'approve').length} · 반려 ${rejected.length}`
+      + (rejected.length ? ` (${rejected.map((r) => r.id).join(', ')} — 다시 열었다. 다음 구현이 사유를 들고 고친다)` : '')
+      + (reviews.some((r) => r.result === 'missing') ? ` · 대조표 없음 ${reviews.filter((r) => r.result === 'missing').map((r) => r.id).join(', ')}(검토 전으로 남는다)` : ''))
+  }
+  return reviews
+}
+
 async function runSequential(feature, iteration, autoCommit) {
   if (recheckOnly(feature)) return gateReviewRecord(feature, iteration)
   const work = await implement(feature, 'sequential', IMPLEMENTATION)
@@ -393,8 +417,12 @@ function repeatsWithoutProgress(outcome) {
 phase('Preflight')
 const preflight = await runHarness('feature preflight --json', 'preflight')
 if (!preflight || !preflight.ok) {
+  const problems = preflight ? preflight.problems || [preflight.reason] : ['응답 없음']
   log('preflight 실패 — 루프를 시작하지 않는다.')
-  return { stopReason: 'preflight-failed', problems: preflight ? preflight.problems || [preflight.reason] : ['응답 없음'] }
+  // 끝 기록(loop-end)을 남긴다 — 없으면 loop run 이 이 실행을 "끊긴 실행" 으로 보고 진행 중 기능을 보관하고 종료 1 로 끝냈다
+  //   (워크플로우 문서를 쓰며 찾음 — commands/loop.sh run_once 는 loop-end 가 늘었는지로 끝까지 돌았는지 본다)
+  await runHarness(`trace report --stop-reason preflight-failed --reason ${shellQuote(problems.join(' · '))} --json`, '보고서')
+  return { stopReason: 'preflight-failed', problems }
 }
 for (const note of preflight.notes || []) log(note)
 const AUTO_COMMIT = preflight.autoCommit !== false
@@ -416,6 +444,18 @@ const PARALLEL = LIGHT ? 1 : Math.max(1, Number((args && args.parallel) || prefl
 if (LIGHT) log('경량 모드: 구현자가 게이트까지 돌리고 검토 전으로 기록한다 — 독립 검증은 루프 끝에 한꺼번에')
 if (PARALLEL > 1) log(`병렬 모드: 한 바퀴에 최대 ${PARALLEL}개 기능 동시 구현 (${AUTO_COMMIT ? '워크트리' : '같은 트리 + 범위'})`)
 if (!AUTO_COMMIT) log('커밋 없이 운용: 기록은 원장과 기준선에만 남는다')
+
+// 경량: 앞 실행이 남긴 검토 전 기능이 있으면 새 기능을 고르기 전에 묶음 검증부터 한다. 사용량 몫으로 끝난 실행은 끝의 묶음 검증을
+//   건너뛰었고, 다음 실행도 몫을 다 쓰고 같은 이유로 끝나 검토 전이 계속 쌓였다(현장 보고 AA1: 11개). 이번 실행은 사전 점검이
+//   사용량을 통과했으니 돌 여유가 있다. 반려된 기능은 이번 실행의 바퀴가 사유를 들고 고친다.
+let leftoverReview = null
+if (LIGHT) {
+  const leftover = await unreviewedIds()
+  if (leftover.length) {
+    log(`앞 실행이 남긴 검토 전 ${leftover.length}개(${leftover.join(', ')}) — 새 기능을 고르기 전에 묶음 검증부터 한다`)
+    leftoverReview = await reviewBatch(leftover, ' · 앞 실행 몫')
+  }
+}
 
 currentPhase = 'Loop'
 phase('Loop')
@@ -500,27 +540,18 @@ if (stopReason === 'usage-limit') log(budgetStop ? `${budgetWhy(budgetStop)} —
 if (stopReason === 'max-iterations') log(`최대 ${MAX_ITERATIONS}바퀴에 도달 — 남은 기능은 다음 실행에서 이어간다.`)
 if (stopReason === 'stopped') log('사람이 멈춤을 요청했다(loop stop) — 다음 기능을 시작하지 않는다. 남은 기능은 다음 실행에서 이어간다.')
 
-// 경량: 검토 전으로 기록된 기능을 독립 검증자 하나가 한꺼번에 본다. 사용량 · 예산 · 사람의 멈춤으로 끝났으면 건너뛴다 — 다음 실행 끝에 본다.
-let batchReview = null
+// 경량: 이번 실행이 검토 전으로 기록한 기능을 독립 검증자 하나가 한꺼번에 본다.
+//   건너뛰는 것은 계정이 위험할 때(요금제 기준 · 계정 한도 예상) · 워크플로우 토큰 예산이 바닥날 때 · 사람이 멈췄을 때뿐이다 — 다음 실행
+//   첫머리에 본다. 루프 몫(loop.usageBudgetPercent)으로 끝났으면 본다: 몫은 새 기능을 시작하지 않는 기준이고, 검증은 이 루프가 한 일을
+//   마무리하는 것이다(현장 보고 AA1 — 몫으로 끝날 때마다 건너뛰어 검토 전이 쌓였다).
+let batchReview = leftoverReview
 if (LIGHT) {
-  const listed = await runHarness('feature list --json --fields id,unreviewed', '검토 전')
-  const unreviewed = (Array.isArray(listed) ? listed : []).filter((f) => f.unreviewed).map((f) => f.id)
-  const skip = ['usage-limit', 'budget', 'stopped'].includes(stopReason)
-  if (unreviewed.length && skip) log(`검토 전 ${unreviewed.length}개(${unreviewed.join(', ')}) — ${stopReason} 로 끝나 묶음 검증은 다음 실행 끝에 한다.`)
+  const unreviewed = await unreviewedIds()
+  const skip = stopReason === 'stopped' || stopReason === 'budget' || (stopReason === 'usage-limit' && !budgetStop)
+  if (unreviewed.length && skip) log(`검토 전 ${unreviewed.length}개(${unreviewed.join(', ')}) — ${stopReason} 로 끝나 묶음 검증은 다음 실행 첫머리에 한다.`)
   if (unreviewed.length && !skip) {
-    currentPhase = 'Review'
-    phase('Review')
-    // 화면을 실제로 봐야 하면(연결된 MCP) 그 MCP 만 가진 화면 확인 검증자로 — 없으면 spawn 이 기본 에이전트로 띄운다
-    await spawn(batchReviewPrompt(), { label: `묶음 검증(${unreviewed.length})`, phase: 'Review', schema: BATCH_REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') },
-      runtimeHints.length ? 'browserReviewer' : 'reviewer')
-    const submitted = await runHarness('feature review-batch --json', '묶음 제출')
-    batchReview = submitted && Array.isArray(submitted.reviews) ? submitted.reviews : null
-    if (batchReview) {
-      const rejected = batchReview.filter((r) => r.result === 'reject')
-      log(`묶음 검증: 승인 ${batchReview.filter((r) => r.result === 'approve').length} · 반려 ${rejected.length}`
-        + (rejected.length ? ` (${rejected.map((r) => r.id).join(', ')} — 다시 열었다. 다음 루프가 사유를 들고 고친다)` : '')
-        + (batchReview.some((r) => r.result === 'missing') ? ` · 대조표 없음 ${batchReview.filter((r) => r.result === 'missing').map((r) => r.id).join(', ')}(검토 전으로 남는다)` : ''))
-    }
+    const reviews = await reviewBatch(unreviewed, '')
+    if (reviews) batchReview = [...(batchReview || []), ...reviews]
   }
 }
 
@@ -546,9 +577,19 @@ const waiting = features
     ...(f.dependsOn || []).filter((d) => statusOf.get(d) !== 'passing'),
     ...(f.waitsFor || []).map((t) => `${t}(사람 작업)`)] }))
   .filter((w) => w.waitingFor.length > 0)
-if (stopReason === 'all-done' && waiting.length > 0) {
+// 끝 단계(끝 점검 · 원장 읽기) 사이에 고를 기능이 생겼으면 할 일이 끝난 것이 아니다 — 끝 점검이 다시 연 기능, 그 사이 사람이
+//   승인해 풀린 기능, 끝낸 사람 작업. 현장에서 승인 대기에 막혀 끝 단계로 간 루프가, 그 사이 승인으로 풀린 기능을 두고 all-done 으로
+//   끝났다(현장 보고 AA3). loop run 은 more-work 면 한 번 더 돈다.
+const readyNow = features
+  .filter((f) => f.status === 'pending' && (f.waitsFor || []).length === 0
+    && (f.dependsOn || []).every((d) => statusOf.get(d) === 'passing'))
+  .map((f) => f.id)
+if (stopReason === 'all-done' && readyNow.length > 0) {
+  stopReason = 'more-work'
+  log(`끝 단계 사이에 고를 기능이 생겼다: ${readyNow.join(', ')} — 끝 점검이 다시 열었거나 그 사이 승인 · 사람 작업이 끝났다. 다시 돌리면 이어서 한다.`)
+} else if (stopReason === 'all-done' && waiting.length > 0) {
   stopReason = 'waiting'
-  log(`남은 기능은 앞 기능 · 사람 작업을 기다린다: ${waiting.map((w) => `${w.id} ← ${w.waitingFor.join(', ')}`).join(' · ')} — 앞 기능을 풀거나 사람 작업을 끝내면(harness human done) 이어서 한다.`)
+  log(`남은 기능은 앞 기능 · 사람 작업을 기다린다: ${waiting.map((w) => `${w.id} ← ${w.waitingFor.join(', ')}`).join(' · ')} — 앞 기능을 풀거나(승인 대기면 harness feature approve) 사람 작업을 끝내면(harness human done) 이어서 한다.`)
 }
 // 사람이 읽는 보고서(기능별 문제와 해결 · 시간 · 이상 신호). 하네스가 trace 로 만든다 — 모델은 명령 하나만 실행한다.
 const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${stuck.reason || ''}`

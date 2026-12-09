@@ -6,15 +6,13 @@
 # 보안 표시 → {by, reason[, items]}. 이유가 없으면 멈춘다 — 왜 보안 대상인지가 검증자의 판단 근거다.
 #   "S2, S4 — 이유" 처럼 항목을 앞에 적으면 그 항목만 붙는다(쓰지 않는 항목의 기준 · 시험을 반복하지 않는다). 없는 항목이면 멈춘다
 security_json() {  # security_json <[항목들 — ]이유> [설계|사람]
-  local text="$1" items="" known id
+  local text="$1" items="" unknown
   [[ -n "$text" ]] || die "$EXIT_USAGE" "보안 대상의 이유를 적는다 (예: --security 'S2, S4 — 남의 기록을 고친다', 항목을 빼면 그 스택의 보안 항목 모두)"
   [[ -z "${2:-}" || "$2" == 설계 || "$2" == 사람 ]] || die "$EXIT_USAGE" "--security-by 는 설계 · 사람: $2"
-  if [[ "$text" =~ ^(S[0-9]+([[:space:]]*,[[:space:]]*S[0-9]+)*)[[:space:]]+(—|-)[[:space:]]+(.+)$ ]]; then
+  unknown="$(security_mark_unknown_items "$text")"
+  [[ -z "$unknown" ]] || die "$EXIT_USAGE" "보안 항목 $unknown 가 이 프로젝트의 보안 기준에 없다 (있는 것: $(security_known_items_text))"
+  if [[ "$text" =~ $SECURITY_MARK_PATTERN ]]; then
     items="${BASH_REMATCH[1]}"; text="${BASH_REMATCH[4]}"
-    known="$(security_criterion_ids)"
-    while IFS= read -r id; do
-      grep -qxF "$id" <<<"$known" || die "$EXIT_USAGE" "보안 항목 $id 가 이 프로젝트의 보안 기준에 없다 (있는 것: $(paste -sd ' ' - <<<"$known"))"
-    done < <(split_commas "$items")
   fi
   jq -cn --arg r "$text" --arg by "${2:-사람}" --arg items "$items" \
     '{by: $by, reason: $r} + (if $items == "" then {} else {items: ($items | split(",") | map(gsub("^\\s+|\\s+$"; "")))} end)'

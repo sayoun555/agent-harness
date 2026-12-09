@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2515" viewBox="0 0 960 2515">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2573.5" viewBox="0 0 960 2573.5">
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6F6E69"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#AF3029"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#100F0F" flood-opacity="0.10"/></filter></defs>
-<rect x="0" y="0" width="960" height="2515" rx="14" fill="#FFFCF0"/>
+<rect x="0" y="0" width="960" height="2573.5" rx="14" fill="#FFFCF0"/>
 <text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="22" font-weight="700" fill="#100F0F" text-anchor="start">경량 모드 — 검증은 루프 끝에 한 번</text>
 <text x="36" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">loop.mode 가 light 면 기능마다 구현자 하나가 게이트까지 스스로 돌리며 고치고, 루프는 게이트를 통과한 기능을 검토 전으로 기록한다. 바퀴가</text>
 <text x="36" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">끝나면 검증자 하나가 검토 전 기능을 한꺼번에 보고, 반려는 다시 연다.</text>
@@ -14,9 +14,9 @@
 <line x1="58" y1="470.5" x2="58" y2="806.5" stroke="#CECDC3" stroke-width="2"/>
 <line x1="58" y1="806.5" x2="58" y2="1122.5" stroke="#CECDC3" stroke-width="2"/>
 <line x1="58" y1="1122.5" x2="58" y2="1417" stroke="#CECDC3" stroke-width="2"/>
-<line x1="58" y1="1417" x2="58" y2="1694.5" stroke="#CECDC3" stroke-width="2"/>
-<line x1="58" y1="1694.5" x2="58" y2="1977.5" stroke="#CECDC3" stroke-width="2"/>
-<line x1="58" y1="1977.5" x2="58" y2="2292" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="1417" x2="58" y2="1753" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="1753" x2="58" y2="2036" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="2036" x2="58" y2="2350.5" stroke="#CECDC3" stroke-width="2"/>
 <circle cx="58" cy="206" r="14" fill="#5E409D" stroke="#FFFCF0" stroke-width="3"/>
 <text x="58" y="210.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">1</text>
 <rect x="88" y="176" width="836" height="248.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
@@ -104,81 +104,84 @@
 <text x="170" y="1343.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">↪ 다음 바퀴 → 1. 경량으로 정하기</text>
 <circle cx="58" cy="1417" r="14" fill="#5E409D" stroke="#FFFCF0" stroke-width="3"/>
 <text x="58" y="1421.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">5</text>
-<rect x="88" y="1387" width="836" height="261.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="1387" width="5" height="261.5" rx="2.5" fill="#5E409D"/>
+<rect x="88" y="1387" width="836" height="320" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1387" width="5" height="320" rx="2.5" fill="#5E409D"/>
 <rect x="106" y="1405" width="104" height="22" rx="11" fill="#E2D9E9"/>
 <text x="158" y="1420" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#4F3685" text-anchor="middle">루프 워크플로우</text>
 <text x="222" y="1421" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">검토 전 목록</text>
 <text x="106" y="1455.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="1455.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">바퀴가 끝나면 feature list --json --fields id,unreviewed 로 검토 전 기능을 모은다. usage-limit · budget · stopped 로</text>
-<text x="170" y="1475.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">끝났으면 묶음 검증을 다음 실행 끝으로 미룬다(검토 전 표시가 남는다).</text>
-<rect x="100" y="1489" width="812" height="48" rx="8" fill="#F2F0E5"/>
-<text x="106" y="1507.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#4F3685" text-anchor="start">왜</text>
-<text x="170" y="1507.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">멈춤 요청은 &apos;손을 돌려 달라&apos; 는 뜻이다(현장 보고 V1). 사용량 · 예산으로 끝났을 때 미루는 이유를 적은 기록은 확인하지 못함</text>
-<text x="170" y="1527.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">— 코드 주석은 &apos;다음 실행 끝에 본다&apos; 만 적는다.</text>
-<text x="106" y="1558.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="1558.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#4F3685" text-anchor="start">workflows/feature-loop.js</text>
-<text x="106" y="1589.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
-<text x="170" y="1589.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 6. 묶음 검증자 하나 — 검토 전 id 들</text>
-<text x="106" y="1621.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
-<text x="170" y="1621.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">↪ 검토 전 없음 · 미룸 → 8. 끝 점검 · 보고서</text>
-<circle cx="58" cy="1694.5" r="14" fill="#66800B" stroke="#FFFCF0" stroke-width="3"/>
-<text x="58" y="1699" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
-<rect x="88" y="1664.5" width="836" height="267" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="1664.5" width="5" height="267" rx="2.5" fill="#66800B"/>
-<rect x="106" y="1682.5" width="126" height="22" rx="11" fill="#DDE2B2"/>
-<text x="169" y="1697.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#536907" text-anchor="middle">구현자 · 묶음 검증자</text>
-<text x="244" y="1698.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">묶음 검증자 하나</text>
-<text x="106" y="1733.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="1733.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">새 검증자 하나가 prompt review --batch --mode loop 를 실행해 기능마다 대조표를 .harness/verdicts/ID.json 에</text>
-<text x="170" y="1753.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">저장하고 saved · summary 를 돌려준다. 연결된 런타임 MCP 가 있으면 화면 확인 정의로 띄워 앱을 실제로 본다.</text>
-<rect x="100" y="1766.5" width="812" height="48" rx="8" fill="#F2F0E5"/>
-<text x="106" y="1785.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#536907" text-anchor="start">왜</text>
-<text x="170" y="1785.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">경량도 구현자와 검증자는 나눈다 — 같은 에이전트는 자기 구현의 빈틈을 못 본다(research/autonomous-coding.md &apos;검증&apos;).</text>
-<text x="170" y="1805.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">테스트 코드를 줄인 대신 화면 동작은 끝에서 실제로 본다(batch_review_header).</text>
-<text x="106" y="1835.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="1835.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">workflows/feature-loop.js:batchReviewPrompt</text>
-<text x="170" y="1854.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">lib/prompts.sh:emit_batch_review_prompt</text>
-<text x="170" y="1872.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">lib/prompts.sh:batch_review_header</text>
-<text x="106" y="1904.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
-<text x="170" y="1904.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 7. 묶음 제출 — verdicts/*.json</text>
-<circle cx="58" cy="1977.5" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
-<text x="58" y="1982" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
-<rect x="88" y="1947.5" width="836" height="298.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="1947.5" width="5" height="298.5" rx="2.5" fill="#205EA6"/>
-<rect x="106" y="1965.5" width="163.3" height="22" rx="11" fill="#C6DDE8"/>
-<text x="187.6" y="1980.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI (실행기가 부름)</text>
-<text x="281.3" y="1981.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">묶음 제출</text>
-<text x="106" y="2016.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="2016.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">feature review-batch --json 이 검토 전 기능마다 대조표 파일로 판정한다. 승인이면 unreviewed 를 지운다. 반려면 시도</text>
-<text x="170" y="2036.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">+1 로 pending 으로 다시 연다 — 코드는 기록된 채다. 파일이 없으면 missing, 검토 전으로 남는다.</text>
-<rect x="100" y="2049.5" width="812" height="48" rx="8" fill="#F2F0E5"/>
-<text x="106" y="2068.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
-<text x="170" y="2068.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기록 뒤라 보관할 변경이 없다. 다음 루프가 지금 코드 위에서 사유를 고친다. 반려된 기록을 되돌려 보관하지 않는 것은 같은</text>
-<text x="170" y="2088.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">루프의 뒤 기능이 그 위에 쌓였을 수 있어서다(현장 보고 Z2).</text>
-<text x="106" y="2118.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="2118.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:cmd_review_batch</text>
-<text x="170" y="2137.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:review_recorded</text>
-<text x="170" y="2155.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/features.sh:record_failure</text>
-<text x="106" y="2187.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
-<text x="170" y="2187.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 8. 끝 점검 · 보고서 — approve · reject · missing</text>
-<text x="106" y="2218.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
-<text x="170" y="2218.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">✕ 반려 → 다시 열림 (pending) — 코드는 기록된 채. 다음 루프가 사유를 들고 고친다</text>
-<circle cx="58" cy="2292" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
-<text x="58" y="2296.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">8</text>
-<rect x="88" y="2262" width="836" height="217" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="2262" width="5" height="217" rx="2.5" fill="#205EA6"/>
-<rect x="106" y="2280" width="163.3" height="22" rx="11" fill="#C6DDE8"/>
-<text x="187.6" y="2295" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI (실행기가 부름)</text>
-<text x="281.3" y="2296" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">끝 점검 · 보고서</text>
-<text x="106" y="2330.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="2330.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">표준과 같이 feature audit 과 trace report --mode light. 보고서의 루프 종료 줄에 &apos;(경량)&apos; 이, 남은 검토 전 기능이 요약에</text>
-<text x="170" y="2350.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">나온다.</text>
-<rect x="100" y="2364" width="812" height="48" rx="8" fill="#F2F0E5"/>
-<text x="106" y="2382.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
-<text x="170" y="2382.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기능마다 검증자가 없어, 자기 acceptance 는 통과하고 다른 기능의 테스트를 깬 변경이 끝까지 숨었다 — 8개 중 3개(현장</text>
-<text x="170" y="2402.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">보고 X1). 그래서 경량 모드는 tests-per-feature 를 함께 켜기를 권한다.</text>
-<text x="106" y="2433.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="2433.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:cmd_audit</text>
-<text x="170" y="2451.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/trace.sh:cmd_report</text>
+<text x="170" y="1455.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">새 기능을 고르기 전에, 앞 실행이 남긴 검토 전 기능이 있으면 묶음 검증부터 한다. 바퀴가 끝나면 이번 실행이 기록한 검토 전</text>
+<text x="170" y="1475.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기능을 모은다. 계정 한도(usageStopPercent · 한도 예상) · 토큰 예산 · 사람의 멈춤으로 끝났으면 다음 실행 첫머리로 미루고,</text>
+<text x="170" y="1495.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">루프 몫(usageBudgetPercent)으로 끝났으면 검증한다.</text>
+<rect x="100" y="1509" width="812" height="68" rx="8" fill="#F2F0E5"/>
+<text x="106" y="1527.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#4F3685" text-anchor="start">왜</text>
+<text x="170" y="1527.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">몫으로 끝날 때마다 미뤘더니 다음 실행도 몫을 다 쓰고 같은 이유로 끝나 검토 전이 11개 쌓였다(현장 보고 AA1). 몫은 새</text>
+<text x="170" y="1547.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기능을 시작하지 않는 기준이고, 검증은 이미 한 일을 마무리하는 것이다. 멈춤 요청은 &apos;손을 돌려 달라&apos; 는 뜻이라 건너뛴다(V1).</text>
+<text x="170" y="1567.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">시뮬레이션: 실행 12.</text>
+<text x="106" y="1598.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="1598.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#4F3685" text-anchor="start">workflows/feature-loop.js:unreviewedIds</text>
+<text x="170" y="1616.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#4F3685" text-anchor="start">workflows/feature-loop.js:reviewBatch</text>
+<text x="106" y="1648.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="1648.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 6. 묶음 검증자 하나 — 검토 전 id 들</text>
+<text x="106" y="1679.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
+<text x="170" y="1679.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">↪ 검토 전 없음 · 미룸 → 8. 끝 점검 · 보고서</text>
+<circle cx="58" cy="1753" r="14" fill="#66800B" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="1757.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
+<rect x="88" y="1723" width="836" height="267" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1723" width="5" height="267" rx="2.5" fill="#66800B"/>
+<rect x="106" y="1741" width="126" height="22" rx="11" fill="#DDE2B2"/>
+<text x="169" y="1756" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#536907" text-anchor="middle">구현자 · 묶음 검증자</text>
+<text x="244" y="1757" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">묶음 검증자 하나</text>
+<text x="106" y="1791.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="1791.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">새 검증자 하나가 prompt review --batch --mode loop 를 실행해 기능마다 대조표를 .harness/verdicts/ID.json 에</text>
+<text x="170" y="1811.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">저장하고 saved · summary 를 돌려준다. 연결된 런타임 MCP 가 있으면 화면 확인 정의로 띄워 앱을 실제로 본다.</text>
+<rect x="100" y="1825" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="106" y="1843.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#536907" text-anchor="start">왜</text>
+<text x="170" y="1843.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">경량도 구현자와 검증자는 나눈다 — 같은 에이전트는 자기 구현의 빈틈을 못 본다(research/autonomous-coding.md &apos;검증&apos;).</text>
+<text x="170" y="1863.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">테스트 코드를 줄인 대신 화면 동작은 끝에서 실제로 본다(batch_review_header).</text>
+<text x="106" y="1894.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="1894.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">workflows/feature-loop.js:batchReviewPrompt</text>
+<text x="170" y="1912.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">lib/prompts.sh:emit_batch_review_prompt</text>
+<text x="170" y="1931.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">lib/prompts.sh:batch_review_header</text>
+<text x="106" y="1962.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="1962.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 7. 묶음 제출 — verdicts/*.json</text>
+<circle cx="58" cy="2036" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="2040.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
+<rect x="88" y="2006" width="836" height="298.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="2006" width="5" height="298.5" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="2024" width="163.3" height="22" rx="11" fill="#C6DDE8"/>
+<text x="187.6" y="2039" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI (실행기가 부름)</text>
+<text x="281.3" y="2040" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">묶음 제출</text>
+<text x="106" y="2074.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="2074.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">feature review-batch --json 이 검토 전 기능마다 대조표 파일로 판정한다. 승인이면 unreviewed 를 지운다. 반려면 시도</text>
+<text x="170" y="2094.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">+1 로 pending 으로 다시 연다 — 코드는 기록된 채다. 파일이 없으면 missing, 검토 전으로 남는다.</text>
+<rect x="100" y="2108" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="106" y="2126.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="2126.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기록 뒤라 보관할 변경이 없다. 다음 루프가 지금 코드 위에서 사유를 고친다. 반려된 기록을 되돌려 보관하지 않는 것은 같은</text>
+<text x="170" y="2146.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">루프의 뒤 기능이 그 위에 쌓였을 수 있어서다(현장 보고 Z2).</text>
+<text x="106" y="2177.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="2177.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:cmd_review_batch</text>
+<text x="170" y="2195.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:review_recorded</text>
+<text x="170" y="2214.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/features.sh:record_failure</text>
+<text x="106" y="2245.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="2245.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 8. 끝 점검 · 보고서 — approve · reject · missing</text>
+<text x="106" y="2277.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
+<text x="170" y="2277.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">✕ 반려 → 다시 열림 (pending) — 코드는 기록된 채. 다음 루프가 사유를 들고 고친다</text>
+<circle cx="58" cy="2350.5" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="2355" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">8</text>
+<rect x="88" y="2320.5" width="836" height="217" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="2320.5" width="5" height="217" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="2338.5" width="163.3" height="22" rx="11" fill="#C6DDE8"/>
+<text x="187.6" y="2353.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI (실행기가 부름)</text>
+<text x="281.3" y="2354.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">끝 점검 · 보고서</text>
+<text x="106" y="2389.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="2389.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">표준과 같이 feature audit 과 trace report --mode light. 보고서의 루프 종료 줄에 &apos;(경량)&apos; 이, 남은 검토 전 기능이 요약에</text>
+<text x="170" y="2409.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">나온다.</text>
+<rect x="100" y="2422.5" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="106" y="2441.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="2441.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기능마다 검증자가 없어, 자기 acceptance 는 통과하고 다른 기능의 테스트를 깬 변경이 끝까지 숨었다 — 8개 중 3개(현장</text>
+<text x="170" y="2461.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">보고 X1). 그래서 경량 모드는 tests-per-feature 를 함께 켜기를 권한다.</text>
+<text x="106" y="2491.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="2491.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/gate.sh:cmd_audit</text>
+<text x="170" y="2510.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/trace.sh:cmd_report</text>
 </svg>

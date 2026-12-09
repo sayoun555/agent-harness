@@ -12,11 +12,14 @@
 
 readonly USAGE_TIMEOUT_SECONDS=30
 
-# 응답이 없으면 기다리지 않는다. bash 3.2 에는 timeout 이 없어 perl 의 alarm 을 쓴다(없으면 그대로 실행).
+# 응답이 없으면 기다리지 않는다. bash 3.2 에는 timeout 이 없어 perl 의 alarm 을 쓰고, perl 이 없으면 coreutils 의 timeout,
+#   둘 다 없으면 제한 없이 실행한다(워크플로우 문서를 쓰며 찾음: 예전에는 perl 이 없으면 곧바로 제한이 없었다).
 with_timeout() {
   local seconds="$1"; shift
   if command -v perl >/dev/null 2>&1; then
     perl -e 'alarm shift; exec @ARGV' "$seconds" "$@"
+  elif command -v timeout >/dev/null 2>&1; then
+    timeout "$seconds" "$@"
   else
     "$@"
   fi

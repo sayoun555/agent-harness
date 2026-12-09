@@ -166,10 +166,27 @@ one_shot_notice() {  # one_shot_notice <id> <역할>
   printf '후속 작업(반려 수정·추가 요구·새 작업)은 새 에이전트가 새 프롬프트로 한다. 새 작업은 harness feature add 로 새 기능이 된다.\n\n'
 }
 
+# 다른 기능의 보관본이 새로 만든 파일 — 승인 · 재개 때 트리로 돌아온다. 같은 이름 · 번호로 새 파일을 만들면 그때 부딪힌다
+#   (현장 보고 AA4: 보관된 기능의 트러블슈팅 T22 와 그 사이 다른 기능이 새로 쓴 T22 가 겹쳤다). 보관본이 없으면 아무것도 싣지 않는다.
+parked_new_files_block() {  # parked_new_files_block <id>
+  local other kind ref files=""
+  while IFS=$'\t' read -r other kind ref; do
+    case "$kind" in
+      patch) [[ -f "$PROJECT_ROOT/$ref" ]] && files+="$(awk '/^diff --git / { p = $4; sub(/^b\//, "", p) } /^new file mode/ { print p }' "$PROJECT_ROOT/$ref")"$'\n' ;;
+      branch) files+="$(git diff --name-only --no-renames --diff-filter=A "$ref^" "$ref" 2>/dev/null || true)"$'\n' ;;
+    esac
+  done < <(jq -r --arg id "$1" '.features[] | select(.id != $id and (.parked.ref // "") != "") | [.id, (.parked.kind // ""), .parked.ref] | @tsv' "$(features_file)")
+  files="$(awk 'NF && !seen[$0]++' <<<"$files" | awk 'NR <= 30')"
+  [[ -n "$files" ]] || return 0
+  printf '\n[다른 기능의 보관본이 새로 만든 파일 — 승인 · 재개 때 트리로 돌아온다. 같은 이름 · 번호로 새 파일을 만들지 않는다]\n'
+  sed 's/^/- /' <<<"$files"
+}
+
 implement_prompt() {  # implement_prompt <id> <mode>
   one_shot_notice "$1" "구현"
   printf '너는 기능 하나를 구현하는 코더다. 이 저장소의 CLAUDE.md·AGENTS.md 규칙을 따른다.\n\n'
   feature_brief_block "$1"
+  parked_new_files_block "$1"
   design_reference_brief
   workspace_brief_block
   printf '\n'
@@ -239,6 +256,8 @@ emit_implement_prompt() {
   [[ "$mode" =~ ^($IMPLEMENT_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 sequential · isolated · shared · light"
   set_feature_criteria_scope "$id"   # 워크스페이스 · 기준 범위 (검증 프롬프트 · 대조표 판정과 같은 함수)
   local resumed=""
+  # 이 시도가 시작할 때의 트리 — 앞 시도를 되살리기 전에 남긴다(되살린 것도 이 시도의 변경이다). 범위 없는 보관이 이 뒤에 바뀐 것만 담는다(AA5)
+  has_flag --start "$@" && remember_attempt_start "$id"
   has_flag --start "$@" && resumed="$(resume_after_decision "$id" "$mode")"
   prompt="$(implement_prompt "$id" "$mode")"
   [[ -n "$resumed" ]] && prompt="$resumed"$'\n\n'"$prompt"

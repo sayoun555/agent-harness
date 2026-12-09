@@ -71,6 +71,22 @@ security_items_files() {  # security_items_files < 보안 기준 파일 목록 �
 # 보안 기준 항목 ID (기능 범위와 상관없이 있는 것 모두) — 보안 칸의 항목 검사에 쓴다
 security_criterion_ids() { ( CRITERIA_SCOPE=(); scoped_config_lines '.review.securityCriteria' | resolve_criteria_files | criterion_index | cut -f1 ); }
 
+# 보안 표시 "S2, S4 — 이유" 의 모양. 항목을 앞에 적으면 그 항목만 붙는다(BASH_REMATCH[1] 항목들 · [4] 이유)
+readonly SECURITY_MARK_PATTERN='^(S[0-9]+([[:space:]]*,[[:space:]]*S[0-9]+)*)[[:space:]]+(—|-)[[:space:]]+(.+)$'
+
+# 보안 표시의 항목 가운데 이 프로젝트 보안 기준에 없는 것 (빈칸으로, 없으면 빈 출력). 항목을 적지 않은 표시는 늘 빈 출력.
+#   feature add --security 와 design check 가 같은 함수를 쓴다 — check 가 보지 않아 통과한 설계가 import 도중에 멈췄다
+#   (앞서 넣은 기능은 원장에 남았다 — 워크플로우 문서를 쓰며 찾음).
+security_mark_unknown_items() {  # security_mark_unknown_items <보안 표시 글>
+  [[ "$1" =~ $SECURITY_MARK_PATTERN ]] || return 0
+  local known id unknown=()
+  known="$(security_criterion_ids)"
+  while IFS= read -r id; do grep -qxF "$id" <<<"$known" || unknown+=("$id"); done < <(split_commas "${BASH_REMATCH[1]}")
+  [[ ${#unknown[@]} -eq 0 ]] || printf '%s\n' "${unknown[*]}"
+}
+
+security_known_items_text() { security_criterion_ids | paste -sd ' ' -; }   # 있는 보안 항목 (빈칸으로) — 오류 문구에
+
 print_files() {  # print_files < 파일 목록 — 이어 붙여 출력
   local file
   while IFS= read -r file; do [[ -n "$file" ]] && { cat "$file"; echo; }; done

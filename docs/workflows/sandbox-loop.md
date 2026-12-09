@@ -86,7 +86,7 @@
 
 - **하는 일:** `uname -s` 가 Darwin 이면 `/usr/bin/sandbox-exec` 실행 가능, Linux 면 `bwrap` · `socat` 이 PATH 에 있는지 본다. 그 밖은 "이 OS(…)에서는 샌드박스를 켤 수 없다". 안 되면 한 줄, 되면 빈 출력.
 - **왜:** Claude Code 샌드박스가 macOS 는 Seatbelt, Linux · WSL2 는 bubblewrap 을 쓴다(머리 주석).
-- **빈 곳:** WSL1 은 `uname -s` 가 Linux 라 따로 알아보지 않는다. bwrap · socat 이 깔린 WSL1 이면 점검은 통과하고, claude 의 `failIfUnavailable` 이 막는 길만 남는다. WSL1 에서 돌려 본 기록은 확인하지 못함.
+- **WSL1:** `uname -s` 가 Linux 라 패키지만 보면 지나간다. 커널 이름(`uname -r`)이 "Microsoft" 면 WSL1 로 보고 멈춘다(WSL2 는 "microsoft-standard-WSL2"). 예전에는 알아보지 않아 claude 의 `failIfUnavailable` 에서야 멈췄다 — 이 문서를 쓰며 찾아 0.3.22 에서 고쳤다. WSL1 에서 실제로 돌려 본 기록은 확인하지 못함(커널 이름은 Microsoft 문서의 형식).
 
 ### `lib/sandbox.sh:sandbox_platform_notes` · `project_has_playwright_config`
 
@@ -111,7 +111,7 @@
 - **하는 일:** 모든 층의 `envFromCommands` 를 이름마다 하나로(처음 것) 모은다. 이름이 변수 모양이 아니거나 이미 환경에 값이 있으면 건너뛴다. 명령을 `with_timeout 10 bash -c` 로 지금 셸(샌드박스 밖)에서 돌려 첫 줄을 값으로 한다. 빈 출력은 넣지 않는다.
 - **왜 밖에서 계산:** macOS 의 `/usr/bin/java` 는 샌드박스 안에서 JDK 를 찾지 못한다("Unable to locate a Java Runtime"). JDK 경로는 기계마다 달라 프리셋에 경로로 적지 않는다(T8, 현장 보고 W1). 어느 시스템 호출이 막히는지는 T8 에서도 확인하지 못했다.
 - **왜 이미 있는 값은 그대로:** claude 가 그 값을 물려받는다(시험 단언 "이미 값이 있으면 그대로 둔다 — claude 가 물려받는다").
-- **10초:** 값의 근거는 확인하지 못함. `with_timeout` 은 perl 이 없으면 제한 없이 돈다(`lib/usage.sh:with_timeout`) — 머리 주석의 "10초 안에 끝나지 않으면 건너뛴다" 는 perl 이 있을 때만 참이다.
+- **10초:** 값의 근거는 확인하지 못함. `with_timeout` 은 perl 의 alarm, 없으면 coreutils 의 `timeout`, 둘 다 없으면 제한 없이 돈다(`lib/usage.sh:with_timeout`, 0.3.22 에서 `timeout` 을 더했다).
 - **시험:** `test_sandbox_passes_toolchain_allowances`(빈 출력 · 이미 있는 값).
 
 ### `lib/sandbox.sh:sandbox_settings_json`
@@ -139,7 +139,7 @@
 | 상황 | 어떻게 알아채나 | 다음 |
 |---|---|---|
 | 이 OS 에서 못 켬 | 사전 점검 | 종료 1, 모델 부르지 않음 |
-| WSL1 에 bwrap 이 있음 | 점검은 못 알아챔 | claude 의 failIfUnavailable |
+| WSL1 | `uname -r` 이 Microsoft | 점검이 멈춤(모델 안 부름) |
 | claude 가 샌드박스를 못 켬 | loop-end 기록 없음 | 보고서 대신, 종료 1 |
 | 저장소 · 캐시가 막힘 | 명령 실패 → 게이트 실패 | 목록에 더한다 |
 | Java · Gradle (macOS) | (프리셋이 연다) | 로컬 포트 · JAVA_HOME(T8) |

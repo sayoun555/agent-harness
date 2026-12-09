@@ -2,57 +2,141 @@
   "title": "끝나는 길 · 다시 도는 길",
   "summary": "루프는 바퀴 앞에서만 멈춘다 — 사람의 멈춤 요청 · 요금제 사용량. 끝날 때 트리에 남은 시도를 보관하고 원장을 커밋한다. 워크플로우가 끊기면 loop run 이 대신 정리한다. --wait-for-reset 이면 사용량이 내려갈 때까지 기다렸다가 사전 점검부터 다시 돈다.",
   "lanes": [
-    {"id": "human", "label": "사람", "color": "orange", "human": true},
-    {"id": "cli", "label": "loop run (셸)", "color": "yellow"},
-    {"id": "harness", "label": "하네스 CLI", "color": "blue"},
-    {"id": "wf", "label": "루프 워크플로우", "color": "purple"}
+    {
+      "id": "human",
+      "label": "사람",
+      "color": "orange",
+      "human": true
+    },
+    {
+      "id": "cli",
+      "label": "loop run (셸)",
+      "color": "yellow"
+    },
+    {
+      "id": "harness",
+      "label": "하네스 CLI",
+      "color": "blue"
+    },
+    {
+      "id": "wf",
+      "label": "루프 워크플로우",
+      "color": "purple"
+    }
   ],
   "steps": [
-    {"lane": "human", "title": "loop stop [--now]",
-     "text": "기본은 .harness/runs/stop 에 after-current 를 쓴다 — 지금 기능을 마치고 멈춘다. --now 는 now 를 쓰고 잠금 3줄의 headless claude 와 그 자손 프로세스를 끝낸다.",
-     "why": "멈출 명령이 없어 pid 를 찾아 죽였고, 기능이 verified · 진행 중인 채 남았다(현장 보고 K1). 파일로 요청하므로 대화 세션에서 돈 루프에도 걸린다(cmd_stop 출력).",
-     "code": ["commands/loop.sh:cmd_stop", "commands/loop.sh:kill_tree"],
-     "out": "stop 파일"},
-    {"lane": "harness", "title": "바퀴 앞에서 요청 읽기",
-     "text": "다음 loop tick 이 stop 파일을 읽고 지우며 trace 에 loop-stop accepted 를 남긴다. 루프는 stopped 로 바퀴를 끝내고 끝 점검(audit)을 건너뛴다. loop status 는 '요청을 받았다' 를 보인다.",
-     "why": "요청은 지켰지만 audit 이 9분 넘게 돌고 파일이 지워져 무시된 것으로 보였다(현장 보고 V1). 회귀는 다음 루프의 끝 점검이, 검증 뒤 바뀐 파일은 다음 사전 점검이 잡는다(feature-loop.js 주석). 시험: test_loop_status_shows_that_the_stop_was_accepted.",
-     "code": ["commands/loop.sh:cmd_tick", "commands/loop.sh:stop_accepted_at", "workflows/feature-loop.js"],
-     "next": false},
-    {"lane": "wf", "title": "사용량 멈춤",
-     "text": "바퀴 앞에서 셋 중 하나면 usage-limit: 사용량이 usageStopPercent(90) 이상, 지금 + 기능 하나가 쓴 최대 폭 ≥ 100(예상 멈춤), 이 루프가 쓴 세션 %p 가 usageBudgetPercent 에 닿거나 넘을 것. 이유 문장이 보고서로 간다.",
-     "why": "기준 아래에서 시작한 기능이 세션 10% 넘게 써 도중에 한도에 걸렸다(현장 보고 N2). 기능 하나에 12~24%p 가 들었고 두 저장소의 루프가 계정을 나눠 썼다(O6). 리셋으로 내려간 바퀴는 세지 않는다. 시험: workflow-sim-recovery 실행 4 · 9 · 10.",
-     "code": ["workflows/feature-loop.js:sessionPercentOf", "workflows/feature-loop.js"],
-     "out": "usage-limit (audit 뒤)"},
-    {"lane": "harness", "title": "끝 기록",
-     "text": "trace report --stop-reason R 이 loop-end 를 남긴다. 커밋 운용이고 stuck · ledger-unreadable · interrupted · stopped · preflight-failed 가 아니면 트리에 남은 시도를 park --resume 으로 보관한다. 바뀐 원장만 커밋한다.",
-     "why": "반려 직후 사용량으로 멈춘 시도가 '작업 트리가 깨끗하지 않다' 로 다음 실행을 막았다(현장 보고 O11). stuck 은 사람이 대조표를 낼 수 있어 둔다(trace.sh 주석). 시험: test_loop_end_parks_rejected_attempt_for_resume_in_commit_mode · test_loop_end_keeps_attempt_when_stuck.",
-     "code": ["commands/trace.sh:cmd_report", "commands/trace.sh:park_attempts_left_in_tree", "lib/features.sh:park_in_flight_for_resume"],
-     "out": "loop-end"},
-    {"lane": "cli", "title": "끊김 · --now 마무리",
-     "text": "claude 가 끝난 뒤 stop 파일이 now 면 진행 중 기능을 park 하고 stopped 보고서를 남긴다. loop-end 가 늘지 않았으면(오류 · 계정 한도 · 대기 한도) 진행 중 시도를 park --resume 으로 보관하고 interrupted 보고서를 남긴 뒤 종료 1.",
-     "why": "끊긴 시도를 두면 범위 없는 진행 중 기능이 다음 실행을 막고 커밋 운용은 사전 점검이 멈춘다(현장 보고 N2). 끊기기 전까지의 사유 · 대조표 · 질문을 원장 커밋으로 남긴다(J1). --now 의 보관에 --resume 을 붙이지 않는 이유는 확인하지 못함.",
-     "code": ["commands/loop.sh:run_once", "commands/loop.sh:finish_stopped_loop", "commands/loop.sh:stop_unfinished_loop"],
-     "out": "usage-limit 이면"},
-    {"lane": "cli", "title": "리셋 기다리기 (--wait-for-reset)",
-     "text": "마지막 loop-end 가 usage-limit 이면 loop.usageWaitSeconds(기본 600초)마다 사용량을 다시 읽는다. 멈춘 뒤 세션 % 가 내려가고 stop 이 꺼지면 다시 돈다. 못 읽으면 60초 뒤 다시, 잇달아 5번이면 끝. 주간 % 가 --weekly-cap 에 닿거나 멈춤 요청이 와도 끝.",
-     "why": "한도로 멈춘 뒤 다시 시작할 길이 없어 세션이 대기 명령을 따로 돌렸다(현장 보고 M2). 기준만 보면 예상 멈춤 뒤 곧바로 다시 돌다 또 멈춘다(N2). CLI 자동 업데이트 중 한 번 못 읽고 그만뒀다(Q2). 600 · 5 · 60 의 근거는 확인하지 못함.",
-     "code": ["commands/loop.sh:cmd_run", "commands/loop.sh:wait_for_usage_reset", "commands/loop.sh:wait_or_stop", "commands/loop.sh:last_loop_end_result"],
-     "out": "내려갔다"},
-    {"lane": "cli", "title": "사전 점검부터 다시",
-     "text": "기다림이 끝나면 ready_or_exit 부터 다시 돌고 run_once 로 새 headless claude 를 띄운다. 처음부터 사전 점검이 사용량으로만 막혔으면(below) 기준 아래로 내려오는 대로 돈다.",
-     "why": "기다리는 동안 사람이 원장을 바꿨을 수 있다(cmd_run 주석, 현장 보고 M2). 한도 위에서 루프가 실행기 5개를 띄운 뒤에야 멈췄다 — 사전 점검이 막고 기다린다(O5). 시험: test_loop_waits_for_usage_reset_and_stops_at_weekly_cap · test_loop_preflight_waits_when_usage_is_over_the_stop_line.",
-     "code": ["commands/loop.sh:ready_or_exit", "commands/loop.sh:run_once"],
-     "out": "새 실행"},
-    {"lane": "harness", "title": "보관본 되살리기",
-     "text": "다음 실행에서 그 기능의 구현을 시작할 때(feature start) 끊김 · 판단 대기로 보관한 변경을 지금 트리에 되살리고 '이어서 마무리하라' 를 지시문 맨 위에 붙인다. 충돌하면 보관본을 두고 알린다. 사람 park · 막힘의 보관본은 참고만 한다.",
-     "why": "판정을 받지 않은 작업이라 이어서 쓴다(현장 보고 N2). 결정 직후가 아니라 start 때 되살리는 것은 그동안 루프가 같은 트리에서 다른 기능을 하고 있을 수 있어서다(prompts.sh 주석, L1). 시험: test_unfinished_loop_parks_in_flight_attempt_for_resume · test_parked_by_hand_is_not_resumed.",
-     "code": ["lib/prompts.sh:resume_after_decision", "lib/record.sh:bring_back_changes"]}
+    {
+      "lane": "human",
+      "title": "loop stop [--now]",
+      "text": "기본은 .harness/runs/stop 에 after-current 를 쓴다 — 지금 기능을 마치고 멈춘다. --now 는 now 를 쓰고 잠금 3줄의 headless claude 와 그 자손 프로세스를 끝낸다.",
+      "why": "멈출 명령이 없어 pid 를 찾아 죽였고, 기능이 verified · 진행 중인 채 남았다(현장 보고 K1). 파일로 요청하므로 대화 세션에서 돈 루프에도 걸린다(cmd_stop 출력).",
+      "code": [
+        "commands/loop.sh:cmd_stop",
+        "commands/loop.sh:kill_tree"
+      ],
+      "out": "stop 파일"
+    },
+    {
+      "lane": "harness",
+      "title": "바퀴 앞에서 요청 읽기",
+      "text": "다음 loop tick 이 stop 파일을 읽고 지우며 trace 에 loop-stop accepted 를 남긴다. 루프는 stopped 로 바퀴를 끝내고 끝 점검(audit)을 건너뛴다. loop status 는 '요청을 받았다' 를 보인다.",
+      "why": "요청은 지켰지만 audit 이 9분 넘게 돌고 파일이 지워져 무시된 것으로 보였다(현장 보고 V1). 회귀는 다음 루프의 끝 점검이, 검증 뒤 바뀐 파일은 다음 사전 점검이 잡는다(feature-loop.js 주석). 시험: test_loop_status_shows_that_the_stop_was_accepted.",
+      "code": [
+        "commands/loop.sh:cmd_tick",
+        "commands/loop.sh:stop_accepted_at",
+        "workflows/feature-loop.js"
+      ],
+      "next": false
+    },
+    {
+      "lane": "wf",
+      "title": "사용량 멈춤",
+      "text": "바퀴 앞에서 셋 중 하나면 usage-limit: 사용량이 usageStopPercent(90) 이상, 지금 + 기능 하나가 쓴 최대 폭 ≥ 100(예상 멈춤), 이 루프가 쓴 세션 %p 가 usageBudgetPercent 에 닿거나 넘을 것. 이유 문장이 보고서로 간다.",
+      "why": "기준 아래에서 시작한 기능이 세션 10% 넘게 써 도중에 한도에 걸렸다(현장 보고 N2). 기능 하나에 12~24%p 가 들었고 두 저장소의 루프가 계정을 나눠 썼다(O6). 리셋으로 내려간 바퀴는 세지 않는다. 시험: workflow-sim-recovery 실행 4 · 9 · 10.",
+      "code": [
+        "workflows/feature-loop.js:sessionPercentOf",
+        "workflows/feature-loop.js"
+      ],
+      "out": "usage-limit (audit 뒤)"
+    },
+    {
+      "lane": "harness",
+      "title": "끝 기록",
+      "text": "trace report --stop-reason R 이 loop-end 를 남긴다. 커밋 운용이고 stuck · ledger-unreadable · interrupted · stopped · preflight-failed 가 아니면 트리에 남은 시도를 park --resume 으로 보관한다. 바뀐 원장만 커밋한다.",
+      "why": "반려 직후 사용량으로 멈춘 시도가 '작업 트리가 깨끗하지 않다' 로 다음 실행을 막았다(현장 보고 O11). stuck 은 사람이 대조표를 낼 수 있어 둔다(trace.sh 주석). 시험: test_loop_end_parks_rejected_attempt_for_resume_in_commit_mode · test_loop_end_keeps_attempt_when_stuck.",
+      "code": [
+        "commands/trace.sh:cmd_report",
+        "commands/trace.sh:park_attempts_left_in_tree",
+        "lib/features.sh:park_in_flight_for_resume"
+      ],
+      "out": "loop-end"
+    },
+    {
+      "lane": "cli",
+      "title": "끊김 · --now 마무리",
+      "text": "claude 가 끝난 뒤 stop 파일이 now 면 진행 중 기능을 park 하고 stopped 보고서를 남긴다. loop-end 가 늘지 않았으면(오류 · 계정 한도 · 대기 한도) 진행 중 시도를 park --resume 으로 보관하고 interrupted 보고서를 남긴 뒤 종료 1.",
+      "why": "끊긴 시도를 두면 범위 없는 진행 중 기능이 다음 실행을 막고 커밋 운용은 사전 점검이 멈춘다(현장 보고 N2). 끊기기 전까지의 사유 · 대조표 · 질문을 원장 커밋으로 남긴다(J1). --now 의 보관에 --resume 을 붙이지 않는 이유는 확인하지 못함.",
+      "code": [
+        "commands/loop.sh:run_once",
+        "commands/loop.sh:finish_stopped_loop",
+        "commands/loop.sh:stop_unfinished_loop"
+      ],
+      "out": "usage-limit 이면"
+    },
+    {
+      "lane": "cli",
+      "title": "리셋 기다리기 (--wait-for-reset)",
+      "text": "마지막 loop-end 가 usage-limit 이면 loop.usageWaitSeconds(기본 600초)마다 사용량을 다시 읽는다. 멈춘 뒤 세션 % 가 내려가고 stop 이 꺼지면 다시 돈다. 못 읽으면 60초 뒤 다시, 잇달아 5번이면 끝. 주간 % 가 --weekly-cap 에 닿거나 멈춤 요청이 와도 끝. 실행이 끝나기 전에 끊겼어도(loop-end 없음) 끊긴 뒤 사용량이 기준에 닿아 있으면 계정 한도로 끊긴 것이라 같이 기다린다.",
+      "why": "한도로 멈춘 뒤 다시 시작할 길이 없어 세션이 대기 명령을 따로 돌렸다(현장 보고 M2). 기준만 보면 예상 멈춤 뒤 곧바로 다시 돌다 또 멈춘다(N2). CLI 자동 업데이트 중 한 번 못 읽고 그만뒀다(Q2). 600 · 5 · 60 의 근거는 확인하지 못함.",
+      "code": [
+        "commands/loop.sh:cmd_run",
+        "commands/loop.sh:wait_for_usage_reset",
+        "commands/loop.sh:wait_or_stop",
+        "commands/loop.sh:last_loop_end_result"
+      ],
+      "out": "내려갔다"
+    },
+    {
+      "lane": "cli",
+      "title": "사전 점검부터 다시",
+      "text": "기다림이 끝나면 ready_or_exit 부터 다시 돌고 run_once 로 새 headless claude 를 띄운다. 처음부터 사전 점검이 사용량으로만 막혔으면(below) 기준 아래로 내려오는 대로 돈다.",
+      "why": "기다리는 동안 사람이 원장을 바꿨을 수 있다(cmd_run 주석, 현장 보고 M2). 한도 위에서 루프가 실행기 5개를 띄운 뒤에야 멈췄다 — 사전 점검이 막고 기다린다(O5). 시험: test_loop_waits_for_usage_reset_and_stops_at_weekly_cap · test_loop_preflight_waits_when_usage_is_over_the_stop_line.",
+      "code": [
+        "commands/loop.sh:ready_or_exit",
+        "commands/loop.sh:run_once"
+      ],
+      "out": "새 실행"
+    },
+    {
+      "lane": "harness",
+      "title": "보관본 되살리기",
+      "text": "다음 실행에서 그 기능의 구현을 시작할 때(feature start) 끊김 · 판단 대기로 보관한 변경을 지금 트리에 되살리고 '이어서 마무리하라' 를 지시문 맨 위에 붙인다. 충돌하면 보관본을 두고 알린다. 사람 park · 막힘의 보관본은 참고만 한다.",
+      "why": "판정을 받지 않은 작업이라 이어서 쓴다(현장 보고 N2). 결정 직후가 아니라 start 때 되살리는 것은 그동안 루프가 같은 트리에서 다른 기능을 하고 있을 수 있어서다(prompts.sh 주석, L1). 시험: test_unfinished_loop_parks_in_flight_attempt_for_resume · test_parked_by_hand_is_not_resumed.",
+      "code": [
+        "lib/prompts.sh:resume_after_decision",
+        "lib/record.sh:bring_back_changes"
+      ]
+    }
   ],
   "edges": [
-    {"from": 2, "to": 4, "label": "stopped (audit 건너뜀)"}
+    {
+      "from": 2,
+      "to": 4,
+      "label": "stopped (audit 건너뜀)"
+    }
   ],
   "exits": [
-    {"from": 5, "label": "끊김", "title": "종료 1 — 기다리지 않음", "text": "interrupted 는 --wait-for-reset 이어도 다시 돌지 않는다(die 로 끝난다)"},
-    {"from": 6, "label": "그만 기다림", "title": "종료 0", "text": "주간 상한 · 5번 못 읽음 · 멈춤 요청"}
+    {
+      "from": 5,
+      "label": "끊김",
+      "title": "종료 1 — 한도가 아닌 끊김",
+      "text": "끊긴 뒤 사용량이 기준 아래면(한도가 아닌 이유) --wait-for-reset 이어도 기다리지 않고 끝낸다. 한도로 끊겼으면 기다린다(test_loop_waits_for_reset_after_a_usage_cut)"
+    },
+    {
+      "from": 6,
+      "label": "그만 기다림",
+      "title": "종료 0",
+      "text": "주간 상한 · 5번 못 읽음 · 멈춤 요청"
+    }
   ]
 }

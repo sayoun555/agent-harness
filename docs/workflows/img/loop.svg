@@ -157,13 +157,15 @@
 <text x="1082.2" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">1. 할 일 0 → 종료 0.</text>
 <text x="1082.2" y="340" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">--wait-for-reset 이고</text>
 <text x="1082.2" y="356" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">사용량만 막혔으면 기다린다</text>
-<rect x="1068.2" y="642" width="196" height="128" rx="10" fill="#FFE1D5" stroke="#FFCABB"/>
-<rect x="1082.2" y="656" width="46" height="19" rx="9.5" fill="#FFCABB"/>
-<text x="1105.3" y="669.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#942822" text-anchor="middle">✕ 실패</text>
-<text x="1082.2" y="697" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#942822" text-anchor="start">preflight-failed</text>
-<text x="1082.2" y="720" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">problems 를 결과로 돌려주고</text>
-<text x="1082.2" y="736" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">바퀴를 돌지 않는다. loop-end</text>
-<text x="1082.2" y="752" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">를 남기지 않는다</text>
+<rect x="1068.2" y="626" width="196" height="160" rx="10" fill="#FFE1D5" stroke="#FFCABB"/>
+<rect x="1082.2" y="640" width="46" height="19" rx="9.5" fill="#FFCABB"/>
+<text x="1105.3" y="653.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#942822" text-anchor="middle">✕ 실패</text>
+<text x="1082.2" y="681" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#942822" text-anchor="start">preflight-failed</text>
+<text x="1082.2" y="704" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">problems 를 결과로 돌려주고</text>
+<text x="1082.2" y="720" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">바퀴를 돌지 않는다.</text>
+<text x="1082.2" y="736" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">loop-end(preflight-failed)를</text>
+<text x="1082.2" y="752" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">남겨 loop run 이 끊긴</text>
+<text x="1082.2" y="768" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">실행으로 보지 않는다</text>
 <rect x="1068.2" y="1932.5" width="196" height="128" rx="10" fill="#FFE1D5" stroke="#FFCABB"/>
 <rect x="1082.2" y="1946.5" width="46" height="19" rx="9.5" fill="#FFCABB"/>
 <text x="1105.3" y="1960" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#942822" text-anchor="middle">✕ 끊김</text>

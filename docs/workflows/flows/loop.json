@@ -2,71 +2,194 @@
   "title": "루프 한 바퀴",
   "summary": "사람 · cron 이 loop run 을 부르면 셸이 토큰 0 으로 점검하고 headless claude 의 루프 워크플로우를 띄운다. 워크플로우는 바퀴마다 사용량을 보고 대기 기능 하나를 골라 새 구현자 → 게이트 → 새 검증자 → 기록을 돌리고, 끝에 회귀 점검 · 보고서 · 원장 커밋을 남긴다.",
   "lanes": [
-    {"id": "cli", "label": "loop run (셸 · 모델 밖)", "color": "yellow"},
-    {"id": "harness", "label": "하네스 CLI (실행기가 부름)", "color": "blue"},
-    {"id": "wf", "label": "루프 워크플로우 (feature-loop.js)", "color": "purple"},
-    {"id": "agent", "label": "구현자 · 검증자 (새 에이전트)", "color": "green"}
+    {
+      "id": "cli",
+      "label": "loop run (셸 · 모델 밖)",
+      "color": "yellow"
+    },
+    {
+      "id": "harness",
+      "label": "하네스 CLI (실행기가 부름)",
+      "color": "blue"
+    },
+    {
+      "id": "wf",
+      "label": "루프 워크플로우 (feature-loop.js)",
+      "color": "purple"
+    },
+    {
+      "id": "agent",
+      "label": "구현자 · 검증자 (새 에이전트)",
+      "color": "green"
+    }
   ],
   "steps": [
-    {"lane": "cli", "title": "모델 전 점검 (토큰 0)",
-     "text": "셸이 먼저 feature preflight 를 돌리고, 고를 수 있는 대기 기능(앞 기능 · 사람 작업을 기다리지 않는 pending)을 센다. 점검이 실패하면 이유를 출력하고 종료 1, 할 일이 0 이면 종료 0 — 모델은 부르지 않는다.",
-     "why": "headless claude 를 띄우는 것만으로 토큰이 든다. cron · CI 트리거는 할 일이 없어도 부르므로 셸에서 먼저 거른다(83ed917 '할 일이 없으면 토큰 0'). 기다리는 기능만 남았으면 모델을 불러도 할 일이 없어 세지 않는다(pending_count 주석). 시험: test_loop_run_skips_model_when_nothing_pending · _when_preflight_fails.",
-     "code": ["commands/loop.sh:cmd_run", "commands/loop.sh:ready_or_exit", "commands/loop.sh:pending_count"],
-     "out": "준비됨"},
-    {"lane": "cli", "title": "headless claude 띄우기",
-     "text": "잠금(.harness/loop.lock)을 잡고 지난 멈춤 요청을 지운다. 워크플로우 사본(.harness/bin/feature-loop.js)을 맞추고, claude -p --output-format json 에 'Workflow 도구를 한 번 호출하라' 는 프롬프트를 넘긴다. 인자: maxIterations(기본 20) · parallel · agents · projectRoot. --detach 면 nohup 으로 떼어 띄운다.",
-     "why": "Workflow 도구가 작업 디렉터리 밖 scriptPath 를 거부해 프로젝트 안 사본으로 돈다(lib/shim.sh 주석). headless claude 는 마지막 턴 뒤 10분이면 워크플로우를 끊어, 기다림 한도 0(끝까지)을 넘긴다(현장 보고 J1). 대화 세션에서 띄우면 도구 시간 제한에 함께 끊겼다(J14).",
-     "code": ["commands/loop.sh:run_once", "commands/loop.sh:claude_command", "commands/loop.sh:loop_prompt", "lib/shim.sh:ensure_workflow_copy", "commands/loop.sh:acquire_lock"],
-     "out": "Workflow(feature-loop.js, args)"},
-    {"lane": "harness", "title": "워크플로우의 사전 점검",
-     "text": "워크플로우의 첫 명령 feature preflight --json. 사용량 · 설정 · 샌드박스 · 플러그인 · 원장 · 작업 트리 · 포맷을 보고, 끊긴 실행의 진행 중 표시를 풀고, 검증 뒤 바뀐 통과 기능을 다시 연다. 루프는 결과의 agents · models · effort · mode · mcp · autoCommit 으로 이번 실행을 정한다.",
-     "why": "워크플로우는 loop run 없이 대화 세션(스킬)에서도 불리므로 스스로 점검한다(feature-loop.js 주석 '호출하는 쪽(loop run · 스킬)'). 남은 진행 중 표시끼리 소유권에서 서로를 막았고(원장 퍼즈 5 · 현장 보고 J18), 검증 뒤 고친 파일이 검증 없이 남았다(C2).",
-     "code": ["commands/feature/prepare.sh:cmd_preflight", "commands/feature/prepare.sh:release_stale_in_flight", "commands/feature/prepare.sh:reopen_drifted_for_loop", "workflows/feature-loop.js"],
-     "out": "agents · models · mode · mcp"},
-    {"lane": "harness", "title": "바퀴마다 사용량 · 멈춤",
-     "text": "바퀴를 시작할 때마다 loop tick --json --spent N 한 번. 요금제 사용량(claude /usage, 모델 호출 없음)과 멈춤 요청 파일(읽으면 지운다)을 함께 돌려주고 누적 출력 토큰을 trace 에 남긴다. 기준(90%) 이상 · 지금 + 기능 하나의 최대 폭 ≥ 100% · 루프 몫 초과 · 멈춤 요청이면 다음 기능을 시작하지 않는다.",
-     "why": "기준 아래에서 시작한 기능이 세션 10% 넘게 써 도중에 계정 한도에 걸렸다(현장 보고 N2). 같은 계정의 다른 저장소 루프 몫을 남긴다(O6). 멈춤 요청을 같은 명령으로 물어 에이전트 호출이 늘지 않는다(K1). 읽지 못하면 멈추지 않는다(test_usage_unavailable_never_stops).",
-     "code": ["commands/loop.sh:cmd_tick", "lib/usage.sh:usage_json", "lib/trace.sh:trace_usage_tick", "workflows/feature-loop.js:sessionPercentOf"],
-     "out": "사용량 · stopRequested"},
-    {"lane": "harness", "title": "다음 기능 고르기",
-     "text": "feature next --json --fields id,attempts,figma,recheck. 고를 수 있는 기능 가운데 진행 중인 기능을 먼저, 그다음 원장 순서. 없으면 {} 이라 all-done, 응답이 없거나 거부면 ledger-unreadable 로 바퀴를 끝낸다.",
-     "why": "반려돼 변경이 남은 기능을 두고 다른 기능을 고르자 그 위에 쌓여 둘 다 소유권에 막혔다(현장 보고 J17). 앞 기능이 승인 대기면 그 변경 없이 구현돼 충돌했다(H7). 원장 전체 출력이 걸러져 루프가 멈췄다 — 필드만 읽는다(E9). 잃은 선택 응답을 완료로 끝냈다(E6).",
-     "code": ["commands/feature/query.sh:cmd_next", "lib/features.sh:next_pending_id"],
-     "out": "기능 id · attempts"},
-    {"lane": "agent", "title": "구현자 (시도마다 새로)",
-     "text": "새 에이전트에게 'feature start ID --mode sequential 을 실행하고 출력된 지시를 따르라' 한 줄만 준다. 지시문에는 기능 · 상세 설계 · 사람 결정 · 직전 실패 · 품질 기준이 들어가고 구현 시작 표시가 남는다. 결과는 needsDecision · question · summary · filesChanged.",
-     "why": "끝난 구현자에 후속 지시를 이어 붙여 25만 토큰을 넘었다(현장 보고 C1). 긴 지시문을 다른 에이전트가 중계하면 잘리거나 바뀌어 직접 받아 간다(B14). 지시문을 보기만 해도 진행 중이 되던 것을 start 로 나눴다(H6). 검증 뒤 다시 연 기능(recheck)은 구현자를 건너뛴다(J11).",
-     "code": ["workflows/feature-loop.js:implement", "workflows/feature-loop.js:spawn", "commands/feature/manage.sh:cmd_start", "lib/prompts.sh:emit_implement_prompt"],
-     "out": "filesChanged · needsDecision"},
-    {"lane": "wf", "title": "범위 → 게이트 → 검증 → 기록",
-     "text": "커밋 없는 운용이면 바꾼 파일을 범위로 적고(claim), 판단 요청이면 feature ask. 아니면 verify → 새 검증자 → review --verdict-file → record. 답을 잃으면 원장을 다시 읽어 이어 간다. 원장이 세지 않는 같은 결과가 두 번이면 stuck. 자세히는 '한 바퀴' 그림.",
-     "why": "판정 · 상태 전이는 CLI 가 하고 스크립트는 흐름만 정한다(feature-loop.js 머리 주석). 모델의 자기 평가는 믿기 어렵다(research/autonomous-coding.md). 거부된 게이트를 18바퀴 26분 돌았다 — 원장이 세지 않는 반복은 루프가 끊는다(현장 보고 E4).",
-     "code": ["workflows/feature-loop.js:runSequential", "workflows/feature-loop.js:gateReviewRecord", "workflows/feature-loop.js:repeatsWithoutProgress"],
-     "next": false},
-    {"lane": "harness", "title": "끝 점검 (audit)",
-     "text": "바퀴가 끝나면 feature audit --json. 검증 뒤 바뀐 통과 기능을 다시 열고, 통과한 기능의 acceptance 를 모두 다시 돌려 실패하면 pending 으로, testCommandWhen 이 audit(기본)인 곳은 전체 테스트를 한 번. 멈춤 요청으로 끝났으면 건너뛴다.",
-     "why": "acceptance 는 자기 기능만 본다. 뒤 기능이 앞 기능을 깨면 여기서 잡힌다 — 경량 첫 운행에서 회귀 셋이 루프 끝까지 숨었다(현장 보고 X1). 멈춤 뒤 audit 이 9분 넘게 돌아 멈춤이 무시된 것으로 보였다(V1). 시험: test_feature_audit_detects_regression.",
-     "code": ["commands/feature/gate.sh:cmd_audit", "commands/feature/gate.sh:audit_full_tests"],
-     "out": "regressed · testsFailed"},
-    {"lane": "harness", "title": "대기 판정 · 보고서 · 원장 커밋",
-     "text": "루프가 원장 요약을 읽어, 고를 기능이 없어도 앞 기능 · 사람 작업을 기다리는 기능이 있으면 waiting 으로 바꾼다. trace report --stop-reason 이 loop-end 를 남기고, 커밋 운용이면 트리에 남은 시도를 보관하고, report.md 를 만들고, 바뀐 원장만 커밋한다.",
-     "why": "기다리는 기능만 남았는데 all-done 이면 끝난 줄 안다(현장 보고 H7). 막힘 · 판단 대기는 원장만 바뀌어 stash 한 번에 잃었다(H8). 반려 직후 멈춘 시도가 다음 실행을 막았다(O11). 보고서는 모델 없이 trace 에서 만든다(later-requests 1).",
-     "code": ["workflows/feature-loop.js", "commands/trace.sh:cmd_report", "commands/trace.sh:park_attempts_left_in_tree", "commands/trace.sh:commit_ledger_at_loop_end", "lib/report.sh:build_report"],
-     "out": "결과 JSON · report.md"},
-    {"lane": "cli", "title": "끝까지 돌았나 · 비용 기록",
-     "text": "claude 가 끝나면 trace 의 loop-end 수를 실행 전과 견준다. 결과 JSON 의 비용 · 토큰 · 턴 · 시간을 loop-run 으로 남기고 로그 끝 40줄을 보인다. loop-end 가 늘지 않았으면 진행 중 시도를 보관하고 interrupted 보고서를 남긴 뒤 종료 1.",
-     "why": "claude 의 종료 코드는 워크플로우가 끊겨도 0 이고 로그 문구는 버전마다 달라, 워크플로우가 끝에 남기는 기록을 센다(현장 보고 J1). 비용 기록은 하네스가 해 모델 토큰이 늘지 않는다(test_loop_run_records_headless_cost).",
-     "code": ["commands/loop.sh:run_once", "commands/loop.sh:loop_end_count", "commands/loop.sh:run_cost_json", "commands/loop.sh:stop_unfinished_loop"]}
+    {
+      "lane": "cli",
+      "title": "모델 전 점검 (토큰 0)",
+      "text": "셸이 먼저 feature preflight 를 돌리고, 고를 수 있는 대기 기능(앞 기능 · 사람 작업을 기다리지 않는 pending)을 센다. 점검이 실패하면 이유를 출력하고 종료 1, 할 일이 0 이면 종료 0 — 모델은 부르지 않는다.",
+      "why": "headless claude 를 띄우는 것만으로 토큰이 든다. cron · CI 트리거는 할 일이 없어도 부르므로 셸에서 먼저 거른다(83ed917 '할 일이 없으면 토큰 0'). 기다리는 기능만 남았으면 모델을 불러도 할 일이 없어 세지 않는다(pending_count 주석). 시험: test_loop_run_skips_model_when_nothing_pending · _when_preflight_fails.",
+      "code": [
+        "commands/loop.sh:cmd_run",
+        "commands/loop.sh:ready_or_exit",
+        "commands/loop.sh:pending_count"
+      ],
+      "out": "준비됨"
+    },
+    {
+      "lane": "cli",
+      "title": "headless claude 띄우기",
+      "text": "잠금(.harness/loop.lock)을 잡고 지난 멈춤 요청을 지운다. 워크플로우 사본(.harness/bin/feature-loop.js)을 맞추고, claude -p --output-format json 에 'Workflow 도구를 한 번 호출하라' 는 프롬프트를 넘긴다. 인자: maxIterations(기본 20) · parallel · agents · projectRoot. --detach 면 nohup 으로 떼어 띄운다.",
+      "why": "Workflow 도구가 작업 디렉터리 밖 scriptPath 를 거부해 프로젝트 안 사본으로 돈다(lib/shim.sh 주석). headless claude 는 마지막 턴 뒤 10분이면 워크플로우를 끊어, 기다림 한도 0(끝까지)을 넘긴다(현장 보고 J1). 대화 세션에서 띄우면 도구 시간 제한에 함께 끊겼다(J14).",
+      "code": [
+        "commands/loop.sh:run_once",
+        "commands/loop.sh:claude_command",
+        "commands/loop.sh:loop_prompt",
+        "lib/shim.sh:ensure_workflow_copy",
+        "commands/loop.sh:acquire_lock"
+      ],
+      "out": "Workflow(feature-loop.js, args)"
+    },
+    {
+      "lane": "harness",
+      "title": "워크플로우의 사전 점검",
+      "text": "워크플로우의 첫 명령 feature preflight --json. 사용량 · 설정 · 샌드박스 · 플러그인 · 원장 · 작업 트리 · 포맷을 보고, 끊긴 실행의 진행 중 표시를 풀고, 검증 뒤 바뀐 통과 기능을 다시 연다. 루프는 결과의 agents · models · effort · mode · mcp · autoCommit 으로 이번 실행을 정한다.",
+      "why": "워크플로우는 loop run 없이 대화 세션(스킬)에서도 불리므로 스스로 점검한다(feature-loop.js 주석 '호출하는 쪽(loop run · 스킬)'). 남은 진행 중 표시끼리 소유권에서 서로를 막았고(원장 퍼즈 5 · 현장 보고 J18), 검증 뒤 고친 파일이 검증 없이 남았다(C2).",
+      "code": [
+        "commands/feature/prepare.sh:cmd_preflight",
+        "commands/feature/prepare.sh:release_stale_in_flight",
+        "commands/feature/prepare.sh:reopen_drifted_for_loop",
+        "workflows/feature-loop.js"
+      ],
+      "out": "agents · models · mode · mcp"
+    },
+    {
+      "lane": "harness",
+      "title": "바퀴마다 사용량 · 멈춤",
+      "text": "바퀴를 시작할 때마다 loop tick --json --spent N 한 번. 요금제 사용량(claude /usage, 모델 호출 없음)과 멈춤 요청 파일(읽으면 지운다)을 함께 돌려주고 누적 출력 토큰을 trace 에 남긴다. 기준(90%) 이상 · 지금 + 기능 하나의 최대 폭 ≥ 100% · 루프 몫 초과 · 멈춤 요청이면 다음 기능을 시작하지 않는다.",
+      "why": "기준 아래에서 시작한 기능이 세션 10% 넘게 써 도중에 계정 한도에 걸렸다(현장 보고 N2). 같은 계정의 다른 저장소 루프 몫을 남긴다(O6). 멈춤 요청을 같은 명령으로 물어 에이전트 호출이 늘지 않는다(K1). 읽지 못하면 멈추지 않는다(test_usage_unavailable_never_stops).",
+      "code": [
+        "commands/loop.sh:cmd_tick",
+        "lib/usage.sh:usage_json",
+        "lib/trace.sh:trace_usage_tick",
+        "workflows/feature-loop.js:sessionPercentOf"
+      ],
+      "out": "사용량 · stopRequested"
+    },
+    {
+      "lane": "harness",
+      "title": "다음 기능 고르기",
+      "text": "feature next --json --fields id,attempts,figma,recheck. 고를 수 있는 기능 가운데 진행 중인 기능을 먼저, 그다음 원장 순서. 없으면 {} 이라 all-done, 응답이 없거나 거부면 ledger-unreadable 로 바퀴를 끝낸다.",
+      "why": "반려돼 변경이 남은 기능을 두고 다른 기능을 고르자 그 위에 쌓여 둘 다 소유권에 막혔다(현장 보고 J17). 앞 기능이 승인 대기면 그 변경 없이 구현돼 충돌했다(H7). 원장 전체 출력이 걸러져 루프가 멈췄다 — 필드만 읽는다(E9). 잃은 선택 응답을 완료로 끝냈다(E6).",
+      "code": [
+        "commands/feature/query.sh:cmd_next",
+        "lib/features.sh:next_pending_id"
+      ],
+      "out": "기능 id · attempts"
+    },
+    {
+      "lane": "agent",
+      "title": "구현자 (시도마다 새로)",
+      "text": "새 에이전트에게 'feature start ID --mode sequential 을 실행하고 출력된 지시를 따르라' 한 줄만 준다. 지시문에는 기능 · 상세 설계 · 사람 결정 · 직전 실패 · 품질 기준이 들어가고 구현 시작 표시가 남는다. 결과는 needsDecision · question · summary · filesChanged.",
+      "why": "끝난 구현자에 후속 지시를 이어 붙여 25만 토큰을 넘었다(현장 보고 C1). 긴 지시문을 다른 에이전트가 중계하면 잘리거나 바뀌어 직접 받아 간다(B14). 지시문을 보기만 해도 진행 중이 되던 것을 start 로 나눴다(H6). 검증 뒤 다시 연 기능(recheck)은 구현자를 건너뛴다(J11).",
+      "code": [
+        "workflows/feature-loop.js:implement",
+        "workflows/feature-loop.js:spawn",
+        "commands/feature/manage.sh:cmd_start",
+        "lib/prompts.sh:emit_implement_prompt"
+      ],
+      "out": "filesChanged · needsDecision"
+    },
+    {
+      "lane": "wf",
+      "title": "범위 → 게이트 → 검증 → 기록",
+      "text": "커밋 없는 운용이면 바꾼 파일을 범위로 적고(claim), 판단 요청이면 feature ask. 아니면 verify → 새 검증자 → review --verdict-file → record. 답을 잃으면 원장을 다시 읽어 이어 간다. 원장이 세지 않는 같은 결과가 두 번이면 stuck. 자세히는 '한 바퀴' 그림.",
+      "why": "판정 · 상태 전이는 CLI 가 하고 스크립트는 흐름만 정한다(feature-loop.js 머리 주석). 모델의 자기 평가는 믿기 어렵다(research/autonomous-coding.md). 거부된 게이트를 18바퀴 26분 돌았다 — 원장이 세지 않는 반복은 루프가 끊는다(현장 보고 E4).",
+      "code": [
+        "workflows/feature-loop.js:runSequential",
+        "workflows/feature-loop.js:gateReviewRecord",
+        "workflows/feature-loop.js:repeatsWithoutProgress"
+      ],
+      "next": false
+    },
+    {
+      "lane": "harness",
+      "title": "끝 점검 (audit)",
+      "text": "바퀴가 끝나면 feature audit --json. 검증 뒤 바뀐 통과 기능을 다시 열고, 통과한 기능의 acceptance 를 모두 다시 돌려 실패하면 pending 으로, testCommandWhen 이 audit(기본)인 곳은 전체 테스트를 한 번. 멈춤 요청으로 끝났으면 건너뛴다.",
+      "why": "acceptance 는 자기 기능만 본다. 뒤 기능이 앞 기능을 깨면 여기서 잡힌다 — 경량 첫 운행에서 회귀 셋이 루프 끝까지 숨었다(현장 보고 X1). 멈춤 뒤 audit 이 9분 넘게 돌아 멈춤이 무시된 것으로 보였다(V1). 시험: test_feature_audit_detects_regression.",
+      "code": [
+        "commands/feature/gate.sh:cmd_audit",
+        "commands/feature/gate.sh:audit_full_tests"
+      ],
+      "out": "regressed · testsFailed"
+    },
+    {
+      "lane": "harness",
+      "title": "대기 판정 · 보고서 · 원장 커밋",
+      "text": "루프가 원장 요약을 읽어, 고를 기능이 없어도 앞 기능 · 사람 작업을 기다리는 기능이 있으면 waiting 으로 바꾼다. trace report --stop-reason 이 loop-end 를 남기고, 커밋 운용이면 트리에 남은 시도를 보관하고, report.md 를 만들고, 바뀐 원장만 커밋한다.",
+      "why": "기다리는 기능만 남았는데 all-done 이면 끝난 줄 안다(현장 보고 H7). 막힘 · 판단 대기는 원장만 바뀌어 stash 한 번에 잃었다(H8). 반려 직후 멈춘 시도가 다음 실행을 막았다(O11). 보고서는 모델 없이 trace 에서 만든다(later-requests 1).",
+      "code": [
+        "workflows/feature-loop.js",
+        "commands/trace.sh:cmd_report",
+        "commands/trace.sh:park_attempts_left_in_tree",
+        "commands/trace.sh:commit_ledger_at_loop_end",
+        "lib/report.sh:build_report"
+      ],
+      "out": "결과 JSON · report.md"
+    },
+    {
+      "lane": "cli",
+      "title": "끝까지 돌았나 · 비용 기록",
+      "text": "claude 가 끝나면 trace 의 loop-end 수를 실행 전과 견준다. 결과 JSON 의 비용 · 토큰 · 턴 · 시간을 loop-run 으로 남기고 로그 끝 40줄을 보인다. loop-end 가 늘지 않았으면 진행 중 시도를 보관하고 interrupted 보고서를 남긴 뒤 종료 1.",
+      "why": "claude 의 종료 코드는 워크플로우가 끊겨도 0 이고 로그 문구는 버전마다 달라, 워크플로우가 끝에 남기는 기록을 센다(현장 보고 J1). 비용 기록은 하네스가 해 모델 토큰이 늘지 않는다(test_loop_run_records_headless_cost).",
+      "code": [
+        "commands/loop.sh:run_once",
+        "commands/loop.sh:loop_end_count",
+        "commands/loop.sh:run_cost_json",
+        "commands/loop.sh:stop_unfinished_loop"
+      ]
+    }
   ],
   "edges": [
-    {"from": 7, "to": 4, "label": "다음 바퀴"},
-    {"from": 7, "to": 8, "label": "20바퀴 · stuck"},
-    {"from": 4, "to": 8, "label": "한도 · 멈춤 · 예산"},
-    {"from": 5, "to": 8, "label": "고를 기능 없음"}
+    {
+      "from": 7,
+      "to": 4,
+      "label": "다음 바퀴"
+    },
+    {
+      "from": 7,
+      "to": 8,
+      "label": "20바퀴 · stuck"
+    },
+    {
+      "from": 4,
+      "to": 8,
+      "label": "한도 · 멈춤 · 예산"
+    },
+    {
+      "from": 5,
+      "to": 8,
+      "label": "고를 기능 없음"
+    }
   ],
   "exits": [
-    {"from": 1, "label": "모델 안 부름", "title": "토큰 0 으로 끝", "text": "점검 실패 → 이유 출력 · 종료 1. 할 일 0 → 종료 0. --wait-for-reset 이고 사용량만 막혔으면 기다린다"},
-    {"from": 3, "label": "실패", "title": "preflight-failed", "text": "problems 를 결과로 돌려주고 바퀴를 돌지 않는다. loop-end 를 남기지 않는다"},
-    {"from": 10, "label": "끊김", "title": "interrupted · 종료 1", "text": "진행 중 시도를 park --resume, 보고서 — '끝나는 길' 그림"}
+    {
+      "from": 1,
+      "label": "모델 안 부름",
+      "title": "토큰 0 으로 끝",
+      "text": "점검 실패 → 이유 출력 · 종료 1. 할 일 0 → 종료 0. --wait-for-reset 이고 사용량만 막혔으면 기다린다"
+    },
+    {
+      "from": 3,
+      "label": "실패",
+      "title": "preflight-failed",
+      "text": "problems 를 결과로 돌려주고 바퀴를 돌지 않는다. loop-end(preflight-failed)를 남겨 loop run 이 끊긴 실행으로 보지 않는다"
+    },
+    {
+      "from": 10,
+      "label": "끊김",
+      "title": "interrupted · 종료 1",
+      "text": "진행 중 시도를 park --resume, 보고서 — '끝나는 길' 그림"
+    }
   ]
 }

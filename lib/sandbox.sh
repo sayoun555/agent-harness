@@ -110,6 +110,12 @@ sandbox_platform_problem() {
     Darwin)
       [[ -x /usr/bin/sandbox-exec ]] || echo "macOS 에 sandbox-exec 가 없다 — 샌드박스를 켤 수 없다" ;;
     Linux)
+      # WSL1 은 uname -s 가 Linux 라 패키지만 보면 지나간다. 커널 이름(uname -r)이 "Microsoft" 면 WSL1 — WSL2 는 "microsoft-standard-WSL2".
+      #   bubblewrap 이 돌지 않아 claude 의 failIfUnavailable 에서야 멈췄다(워크플로우 문서를 쓰며 찾음). 모델을 부르기 전에 알린다.
+      case "$(uname -r 2>/dev/null)" in
+        *WSL2*) ;;
+        *Microsoft*) echo "WSL1 에서는 샌드박스를 켤 수 없다(bubblewrap 이 돌지 않는다) — WSL2 로 옮기거나 샌드박스를 끈다"; return 0 ;;
+      esac
       command -v bwrap >/dev/null 2>&1 || missing+=(bubblewrap)
       command -v socat >/dev/null 2>&1 || missing+=(socat)
       [[ ${#missing[@]} -eq 0 ]] || echo "샌드박스에 필요한 패키지가 없다: ${missing[*]} — sudo apt-get install bubblewrap socat (WSL1 은 안 된다, WSL2 를 쓴다)" ;;

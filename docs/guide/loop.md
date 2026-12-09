@@ -98,7 +98,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 **macOS 의 브라우저 e2e.** 샌드박스(Seatbelt) 안에서는 Playwright 의 Chromium 이 뜨지 않는다. Chromium 은 시작할 때 Mach 서비스를 등록하는데, Claude Code 샌드박스에는 등록을 여는 설정이 없다(`allowMachLookup` 은 조회만 연다). 단일 프로세스 모드는 컨텍스트를 하나만 만들 수 있어 Playwright Test 와 맞지 않는다. 그래서 웹 e2e 가 acceptance 인 기능이 남았으면 macOS 에서는 샌드박스를 끄고 돌린다 — 켜 두면 사전 점검이 알린다. 검증자의 화면 확인(Playwright MCP)은 MCP 라 샌드박스 밖에서 돈다. 개발 서버의 파일 감시는 nextjs 프리셋이 `allowMachLookup: ["com.apple.FSEvents"]` 로 연다([트러블슈팅 T13](../troubleshooting/T13-macos-sandbox-chromium-and-file-watch.md)).
 
-워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(프리셋 것도 함께 적는다). 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기 · Java · Gradle · Docker · 로컬 포트)와 고친 까닭은 [트러블슈팅](../troubleshooting/README.md)에 있다.
+워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(배열은 통째로 바꾸는 설정 규칙) — 프리셋 것도 함께 적는다. 워크스페이스 프로젝트에서 루트의 `loop.headless.sandbox` 에 적은 목록은 **모든 워크스페이스 스택의** 프리셋 목록을 대신한다: spring · nextjs 가 같이 있으면 Maven · Gradle · npm 주소를 모두 다시 적어야 한다. 실제로 쓰이는 목록은 `harness feature preflight` 의 "샌드박스 루프(loop run): 통신 …" 줄에 나온다. 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기 · Java · Gradle · Docker · 로컬 포트)와 고친 까닭은 [트러블슈팅](../troubleshooting/README.md)에 있다.
 
 **경량 모드.** `harness options on light`(= `loop.mode: "light"`)로 켠다(비우면 표준). 구현자가 강한 모델 · 높은 추론 노력(예: Opus xhigh)이라 기능마다 에이전트를 여럿 띄울 필요가 적을 때 쓴다.
 
@@ -113,7 +113,9 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 기능마다 검증자가 없으니, 자기 acceptance 는 통과하고 다른 기능의 테스트를 깬 변경은 전체 테스트가 기능마다 돌지 않으면 루프 끝 묶음 검증에서야 보인다 — 현장 첫 운행에서 기능 8개 중 3개가 그랬다(보고 X1). 그래서 경량 모드는 `harness options on tests-per-feature` 를 함께 켜기를 권하고, 전체 테스트가 루프 끝에만 도는 곳이 있으면 init · 세션 시작 · 사전 점검이 그곳 이름과 켜는 명령을 알린다. 전체 테스트가 느린 곳(시뮬레이터 테스트 등)은 빼고 켤 수 있다.
 
-기능 2개 시뮬레이션에서 에이전트는 구현자 2 · 묶음 검증자 1 · 실행기 14(`haiku`)였다 — 기능마다의 검증자와 재시도 구현자가 없다. 대가는 검증 전에 기록된다는 것이다: 같은 루프의 뒤 기능이 반려될 기능 위에 쌓일 수 있고, 반려는 다음 루프에서 고친다. 사용량 한도 · 예산 · 사람의 멈춤으로 끝나면 묶음 검증은 다음 실행 끝으로 미룬다(검토 전 표시가 남는다 — 세션 요약 · 보고서에 나온다). 루프 없이도 같다: 구현 → `feature record ID` → 다 만든 뒤 검증 서브에이전트 하나에 `harness prompt review --batch` → `harness feature review-batch`.
+기능 2개 시뮬레이션에서 에이전트는 구현자 2 · 묶음 검증자 1 · 실행기 14(`haiku`)였다 — 기능마다의 검증자와 재시도 구현자가 없다. 대가는 검증 전에 기록된다는 것이다: 같은 루프의 뒤 기능이 반려될 기능 위에 쌓일 수 있고, 반려는 다음 루프에서 고친다. 묶음 검증은 두 곳에서 한다(현장 보고 AA1): 실행 첫머리에는 앞 실행이 남긴 검토 전 기능을 새 기능보다 먼저, 실행 끝에는 이번 실행 몫을. 끝의 것은 계정 한도(기준 · 한도 예상) · 토큰 예산 · 사람의 멈춤으로 끝났으면 다음 실행 첫머리로 미루고, 루프 몫(`loop.usageBudgetPercent`)으로 끝났으면 한다 — 몫은 새 기능을 시작하지 않는 기준이라서다. 검토 전 표시는 세션 요약 · 보고서에 나온다. 루프 없이도 같다: 구현 → `feature record ID` → 다 만든 뒤 검증 서브에이전트 하나에 `harness prompt review --batch` → `harness feature review-batch`.
+
+끝 단계(묶음 검증 · 끝 점검) 사이에 고를 기능이 생기면 — 반려 · 끝 점검이 다시 연 기능, 그 사이 승인으로 풀린 기능 — 루프는 `all-done` 이 아니라 `more-work` 로 끝나고 `loop run` 이 한 번 더 돈다(현장 보고 AA3). 승인(`feature approve`)도 풀린 기능을 알린다.
 
 **모델.** `loop.models.runner` · `implementer` · `reviewer` 에 모델 별칭(haiku · sonnet · opus)이나 모델 id 를 적으면 그 역할의 하위 에이전트를 그 모델로 띄운다. 기본은 실행기(runner)만 `haiku` 다 — 하네스 명령 하나를 실행하고 출력 원문을 돌려줄 뿐이고, 루프에서 가장 자주 뜨는 에이전트다. 구현자 · 검증자는 품질에 바로 닿아 비워 둔다(세션 모델). 사전 점검(루프의 첫 실행기)은 설정을 읽기 전이라 세션 모델로 돈다. 실행기를 세션 모델로 돌리려면 `runner` 를 비운다.
 

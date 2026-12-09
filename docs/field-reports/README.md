@@ -31,6 +31,7 @@
 | 보고 D — 커밋 없는 운용의 기록·보관 (5건) | [D-no-commit-records.md](D-no-commit-records.md) |
 | 보고 E — 진행 중인 기능과 루프의 반복 (9건) | [E-in-progress-and-loop-repeats.md](E-in-progress-and-loop-repeats.md) |
 | 하네스 스스로 찾은 것 | [found-by-harness.md](found-by-harness.md) |
+| 하네스 스스로 찾은 것 (2) — 워크플로우 문서를 쓰며 찾은 16~25 · 고치지 않은 것 | [found-by-harness-2.md](found-by-harness-2.md) |
 | 원장 퍼즈가 찾은 것 | [found-by-ledger-fuzz.md](found-by-ledger-fuzz.md) |
 | Windows 지원에서 찾은 것 | [found-on-windows.md](found-on-windows.md) |
 | 그 뒤 추가 | [later-requests.md](later-requests.md) |

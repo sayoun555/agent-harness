@@ -203,9 +203,9 @@ check_components_are_verifiable() {
 }
 
 check_feature_breakdown() {
-  local doc="$1" id desc acceptance screen deps workspaces count=0 above="" ledger_ids
+  local doc="$1" id desc acceptance screen deps workspaces security unknown count=0 above="" ledger_ids
   ledger_ids="$(design_ledger_ids)"
-  while IFS="$CELL" read -r id desc acceptance screen deps workspaces; do
+  while IFS="$CELL" read -r id desc acceptance screen deps workspaces security; do
     [[ -z "$id$desc$acceptance" ]] && continue
     count=$((count + 1))
     [[ "$id" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || problem "기능 id 는 영문 소문자 kebab-case: '$id'"
@@ -217,8 +217,11 @@ check_feature_breakdown() {
     fi
     check_feature_depends "$doc" "$id" "$deps" "$above" "$ledger_ids"
     check_feature_workspaces "$id" "$workspaces"
+    # 보안 칸의 항목은 import 가 feature add --security 로 넘긴다 — 같은 함수로 미리 본다
+    unknown="$(security_mark_unknown_items "$security")"
+    [[ -z "$unknown" ]] || problem "기능 $id 의 보안 칸에 이 프로젝트 보안 기준에 없는 항목: $unknown (있는 것: $(security_known_items_text))"
     above="$above"$'\n'"$id"
-  done < <(feature_rows_json "$doc" | jq -r --arg c "$CELL" '.[] | [.id, .description, .acceptance, .screen, (.dependsOn | join(",")), (.workspaces | join(","))] | join($c)')
+  done < <(feature_rows_json "$doc" | jq -r --arg c "$CELL" '.[] | [.id, .description, .acceptance, .screen, (.dependsOn | join(",")), (.workspaces | join(",")), .security] | join($c)')
   [[ "$count" -eq 0 ]] && problem "기능 분해가 비어 있다"
   return 0
 }

@@ -41,7 +41,13 @@ cmd_record() {
   fi
 
   before="$(base_tree)"
+  # 검토 전 표시와 기록 전후 트리(묶음 검증이 볼 diff)는 커밋 운용이면 커밋 전에 쓴다 — 원장이 그 커밋에 함께 담긴다. 커밋 뒤에 쓰면
+  #   트리에 원장 수정이 남았다. 커밋은 작업 트리 전체를 담으니(git add -A) 기록 뒤 기준 트리는 지금 트리의 스냅숏과 내용이 같다.
+  if [[ "$unreviewed" == true ]] && auto_commit_enabled; then
+    set_feature_fields "$id" "$(jq -cn --arg from "$before" --arg to "$(current_tree)" '{unreviewed: true, recordedChange: {from: $from, to: $to}}')"
+  fi
   if ! record_passing "$id" "" "$STATUS_BLOCKED"; then
+    clear_feature_field "$id" unreviewed; clear_feature_field "$id" recordedChange
     set_feature_fields "$id" "$(jq -cn --arg f "$RECORD_FAILURE" --arg d "$RECORD_ERROR" '{lastFailure: $f, lastFailureDetail: $d}')"
     set_aside_changes "$id" "commit-failed"
     trace_add record "$(jq -cn --arg id "$id" '{feature: $id, result: "commit-failed"}')"
@@ -50,7 +56,7 @@ cmd_record() {
     return "$EXIT_GATE_FAILED"
   fi
   if [[ "$unreviewed" == true ]]; then
-    set_feature_fields "$id" "$(jq -cn --arg from "$before" --arg to "$(base_tree)" '{unreviewed: true, recordedChange: {from: $from, to: $to}}')"
+    auto_commit_enabled || set_feature_fields "$id" "$(jq -cn --arg from "$before" --arg to "$(base_tree)" '{unreviewed: true, recordedChange: {from: $from, to: $to}}')"
     RECORD_REF="$RECORD_REF · 검토 전"
   fi
   trace_add record "$(jq -cn --arg id "$id" --arg ref "$RECORD_REF" --argjson u "$unreviewed" '{feature: $id, result: "passing", ref: $ref} + (if $u then {unreviewed: true} else {} end)')"
@@ -79,13 +85,30 @@ cmd_approve() {
       '{feature: $id, result: "gate-failed", step: $step, detail: $detail}' | with_failed_log)"
     die "$EXIT_GATE_FAILED" "승인 전 게이트 실패($FAILED_STEP) — 커밋하지 않았다. awaiting-approval 유지, 변경은 $(parked_ref "$id") 에 그대로 있다"$'\n'"$FAILED_DETAIL"
   fi
+  # 보관 표시는 기록 전에 지운다 — 커밋 운용이면 원장이 승인 커밋에 함께 담기는데, 커밋 뒤에 지우면 커밋된 원장이 지운 브랜치를
+  #   가리키고 트리에는 원장 수정이 남았다(워크플로우 문서를 쓰며 찾음). 기록이 실패하면 표시를 되살려 보관본으로 되돌린다.
+  local parked
+  parked="$(jq -c --arg id "$id" '.features[] | select(.id == $id) | .parked' "$(features_file)")"
+  set_feature_fields "$id" '{"parked":null}'
   if ! record_passing "$id" " (사람 승인)" "$STATUS_AWAITING"; then
+    set_feature_fields "$id" "$(jq -cn --argjson p "$parked" '{parked: $p}')"
     undo_bring_back "$id"   # 커밋 없는 운용이면 보관한 패치만 되돌린다 — 트리 전체를 HEAD 로 돌리면 기준선에만 있는 통과 코드까지 지운다
     die "$EXIT_GATE_FAILED" "$RECORD_FAILURE — awaiting-approval 유지, 변경은 $(parked_ref "$id") 에 그대로 있다"$'\n'"$RECORD_ERROR"
   fi
-  drop_parked "$id"
+  delete_parked_store "$(jq -r '.kind' <<<"$parked")" "$(jq -r '.ref' <<<"$parked")"
   trace_add approve "$(jq -cn --arg id "$id" --arg ref "$RECORD_REF" '{feature: $id, result: "passing", ref: $ref}')"
   echo "✅ approve $id → passing ($RECORD_REF)"
+  freed_by_approval "$id"
+}
+
+# 승인으로 풀린 기능 — 이 기능을 앞 기능으로 기다리던 기능이 이제 고를 수 있으면 알린다. 루프가 할 일 없이 끝난 뒤에 승인하면
+#   풀린 기능이 다음 실행까지 그대로 있었다(현장 보고 AA3). 루프가 돌고 있으면 다음 바퀴에 고른다.
+freed_by_approval() {  # freed_by_approval <id>
+  local freed
+  freed="$(jq -r --arg id "$1" "$JQ_READY"' .features as $all
+    | [.features[] | select((.dependsOn // []) | index($id)) | select(ready($all)) | .id] | join(", ")' "$(features_file)")"
+  [[ -z "$freed" ]] && return 0
+  echo "🔓 $1 을 기다리던 기능이 풀렸다: $freed — 돌고 있는 루프는 다음 바퀴에 고르고, 루프가 없으면 harness loop run"
 }
 
 # ── 커밋 운용 병렬: 워크트리 구현 결과 가져오기 ─────────────────────────

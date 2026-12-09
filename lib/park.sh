@@ -31,18 +31,27 @@ restore_clean_tree_keeping_ledger() {
   rm -f "$backup"
 }
 
-# park_changes <id> <commit-message> → 보관한 브랜치 이름 (변경이 없으면 빈 출력)
+# park_changes <id> <commit-message> [경로...] → 보관한 브랜치 이름 (변경이 없으면 빈 출력)
+#   경로를 주면 그 경로만 담고 그 경로만 HEAD 로 되돌린다 — 이 시도가 시작한 뒤 바뀐 경로(lib/record.sh attempt_paths).
+#   주지 않으면 트리 전체(원장 빼고)를 담고 트리를 HEAD 로 되돌린다(시작 기록이 없는 시도).
 park_changes() {
-  local id="$1" message="$2" tree commit branch
-  has_changes_outside_ledger || return 0
-  git add -A -- . "$(ledger_pathspec)"
-  tree="$(git write-tree)"
+  local id="$1" message="$2" tree commit branch; shift 2
+  if [[ $# -eq 0 ]]; then
+    has_changes_outside_ledger || return 0
+    git add -A -- . "$(ledger_pathspec)"
+    tree="$(git write-tree)"
+  else
+    [[ -n "$(diff_with_base "--name-only" "$@")" ]] || return 0
+    tree="$(with_temp_index paths_tree "$@")" || return 1
+  fi
   commit="$(git commit-tree "$tree" -p HEAD -m "$message")"
   branch="$(parked_branch "$id")"
   git branch -f "$branch" "$commit"
-  restore_clean_tree_keeping_ledger
+  if [[ $# -eq 0 ]]; then restore_clean_tree_keeping_ledger; else restore_from_base "$@"; fi
   printf '%s\n' "$branch"
 }
+
+paths_tree() { git read-tree HEAD && git add -A -- "$@" && git write-tree; }   # paths_tree <경로...> — HEAD + 그 경로의 지금 내용 (임시 인덱스에서)
 
 # unpark_changes <branch> — 보관한 변경을 작업 트리로 되가져온다 (커밋하지 않음)
 #   HEAD 가 그사이 앞으로 갔으면 충돌할 수 있다. 충돌하면 되돌리고 1 을 반환한다.
