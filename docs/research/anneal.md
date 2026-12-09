@@ -1,0 +1,80 @@
+# Anneal — 같은 이름의 프로젝트 넷에서 가져올 것이 있는가
+
+조사한 날: 2026-12-09. 원문은 각 저장소의 README · 코드 · CHANGELOG 를 `gh api` 로 직접 읽었다. 실측은 Claude Code 2.1.332, macOS, 모델 haiku.
+**왜 조사했나.** 사용자가 "Anneal 을 보고 우리가 얻을 게 있는지 확인하라" 고 했다. 이름이 같은 프로젝트가 넷이라 모두 보았다.
+
+## 결론
+
+| 저장소 | 무엇 | 가져올 것 |
+|---|---|---|
+| mosonlab/anneal (별 201, MIT, TypeScript) | 스펙 → 계획 → 계획 검토 → 구현 → 코드 검토 둘 → 수정 처분 → 문서 → 회귀 검증 → 병합을 사람 없이 도는 12단계 체인. Postgres · 웹 콘솔 · 다중 러너 | **headless 세션의 사용자 설정 격리**(아래 실측), 공급자 장애를 시도로 세지 않기, blind 검증을 시험으로 지키기 |
+| google/anneal (별 1,546) | Rust 프로그램을 Lean 4 로 형식 검증 | 없음 — Rust · 형식 검증을 다루지 않는다. "찾기(믿지 않음)와 확인(작은 커널)을 나눈다" 는 원칙은 우리의 "에이전트가 만들고 결정론 CLI 가 판정" 과 같다 |
+| tinytownsoftware/anneal (별 23) | 로컬 모델용 루프. 작업자를 `--no-extensions --no-skills --no-context-files` 로 띄움 | mosonlab 과 같은 결론(작업자 문맥을 비운다)의 둘째 근거 |
+| KazzyAPI/anneal (별 0, 하루짜리) | 실수를 SQLite(FTS5)에 적고 필요할 때 찾아 꺼냄, 반복은 AGENTS.md 로 승격 | 효과 근거가 없다. 우리 보고서의 "반복 반려 기준 → 프로젝트 기준" 제안과 겹친다 |
+
+## 실측 1 — headless 세션이 사용자 전역 설정을 얼마나 싣나
+
+빈 git 폴더에서 `claude -p --model haiku --tools "" --output-format json` 의 입력 토큰 합(입력 + 캐시 쓰기 + 캐시 읽기), 그리고 모델에게 직접 물어 본 것(전역 CLAUDE.md 의 한 줄이 보이나, Context7 MCP 지시가 보이나).
+
+| 설정 | 입력 토큰 | 전역 CLAUDE.md | MCP 지시 |
+|---|---|---|---|
+| 기본 | 40,504 | 보임 | 보임 |
+| `--setting-sources project,local` | 3,997 | 안 보임 | 안 보임 |
+| `--strict-mcp-config` 만 | 13,173 | 보임 | 안 보임 |
+| `--disable-slash-commands` 만 | 40,504 | 보임 | 보임 |
+| `--safe-mode` | 3,236 | 안 보임 | 안 보임 |
+
+- 이 기계에서 headless 세션 시작 비용의 약 9할(약 36,500 토큰)은 Claude Code 자체가 아니라 사용자 범위 설정이었다 — 사용자 MCP 서버(약 27,000), 전역 CLAUDE.md 와 그 밖(약 9,000). 값은 사용자의 설정에 따라 다르다.
+- 예전에 잰 "에이전트 시작 비용 약 39,000 토큰"([explorer-accuracy.md](explorer-accuracy.md), [claude-design.md](claude-design.md))에도 이것이 섞여 있었다.
+- 조사 에이전트가 도구를 켠 채로 잰 값: 기본 42,437 → `--setting-sources project,local --strict-mcp-config` 19,826. MCP 9 → 0, skills 101 → 20, 사용자 훅 5개 실행 → 0.
+
+## 실측 2 — 루프의 하위 에이전트(구현자 · 검증자)에도 실리나
+
+도구를 `Read` 하나로 제한한 에이전트를 `--agents` 로 정의하고 headless 세션이 띄우게 했다.
+
+| 세션 설정 | 하위 에이전트에 전역 CLAUDE.md | MCP 지시 |
+|---|---|---|
+| 기본 | 보임 | 안 보임 |
+| `--setting-sources project,local` | 안 보임 | — |
+
+도구를 제한한 하위 에이전트에도 **사용자의 전역 CLAUDE.md 는 실린다.** 루프의 구현자 · 검증자는 사용자 개인 규칙(문서 쓰기 · 트러블슈팅 등)을 그대로 받는다. 현장 보고 AA4 의 트러블슈팅 목차 충돌도 구현자들이 그 규칙대로 트러블슈팅 문서를 쓰면서 생겼다.
+
+## 가져올 후보와 위험
+
+### 1. 루프를 사용자 설정과 떼어 놓기 (`--setting-sources project,local`)
+
+- **얻는 것:** 세션 시작 비용(이 기계 약 36,000 토큰)과 사용자 개인 규칙 · 훅 · MCP 가 루프에 섞이는 것. 사용자의 `ask` 규칙이 headless 루프의 명령을 막은 일(T2)도 없어진다.
+- **이미 할 수 있다:** `loop.headless.claudeArgs` 에 적으면 된다. 하네스가 기본으로 할지 · 선택 기능으로 둘지가 남은 결정이다.
+- **함께 처리할 것:**
+  - 사용자 설정의 모델 · effort(예: `model`, `effortLevel`)가 빠진다 — `loop.models` · `loop.effort` 를 비우면 품질이 조용히 바뀐다. 격리하면 모델 · effort 를 명시해야 한다.
+  - 사용자 범위에 설치하고 사용자 설정으로 켠 하네스 플러그인은 빠진다 — 하네스가 자기 위치를 `--plugin-dir` 로 넘기면 된다. 프로젝트 설정으로 켠 플러그인(`init` 의 기본)은 남는다(조사 에이전트 확인).
+  - 사용자 범위의 Playwright · Figma MCP 가 빠지면 화면 확인 검증자 · Figma 정의가 깨진다 — 필요한 서버를 `--mcp-config` 로 넘기거나 프로젝트 범위로 둔다.
+  - 사용자의 deny 규칙도 빠진다. 샌드박스와 하네스 가드 훅이 일부를 메운다.
+  - 사용자 개인 규칙(문서 쓰기 등)이 루프에 더는 가지 않는다 — 루프에서도 원하면 프로젝트 CLAUDE.md 로 옮긴다. **사람이 정할 일이다.**
+
+### 2. 검증자가 응답하지 못하면 반려로 세지 않기
+
+- `workflows/feature-loop.js:gateReviewRecord` 는 검증자 에이전트가 API 오류로 죽어 `agent()` 가 null 을 돌려주면 빈 대조표(`NO_VERDICT`)를 내 "빠진 항목" 반려로 시도를 하나 센다. 두 번이면 막힌다. 코드로 확인했고, 현장에서 일어난 기록은 없다.
+- mosonlab/anneal 은 공급자 용량 거절을 에이전트 실패로 세던 것을 v0.8 에서 고쳤다(CHANGELOG).
+- 고칠 방향: null(에이전트가 죽음)과 `verdictWritten: false`(일은 했지만 못 씀)를 가른다. null 이면 한 번 다시 띄우고, 그래도면 시도로 세지 않고 멈춘다.
+
+### 3. blind 검증을 시험으로 지키기
+
+- mosonlab/anneal 은 "blind 리뷰가 실제로는 앞 단계 출력을 받고 있던" 것을 v0.2.0 에서 고치고 v0.4.0 에서 화이트리스트로 강제했다.
+- 우리 검증 지시문에는 직전 실패 · 앞 대조표가 실리지 않는다(`commands/review.sh:print_feature_context`). 그러나 그것을 지키는 시험은 없다 — "들어가지 않는다" 를 단언하는 시험을 더한다.
+
+### 하지 않을 것
+
+| mosonlab/anneal 장치 | 왜 가져오지 않나 |
+|---|---|
+| 다른 계열(GPT · Claude) 2중 코드 검토 | OpenAI 계정 · 다른 CLI 가 필요하다. anneal 도 blind 검토를 선택 단계로 두고 비용 때문에 게이트에서 뺐다(ADR 0009). 우리 현장 보고에 검증자가 놓친 결함 사례가 없다 |
+| 지적마다 채택 · 기각 처분 | 구현자가 지적을 논증으로 넘길 길이 생긴다. 지금은 CLI 가 대조표로 판정한다 — 더 엄격하다 |
+| 계획 검토 단계 · 12단계 체인 | 에이전트를 띄울 때마다 시작 비용이 곱해진다. 우리는 설계 단계(대화 세션의 검토)가 그 자리를 맡는다 |
+| 머지 트레인 · 리스 · Postgres · 웹 콘솔 | 여러 러너가 동시에 병합할 때의 문제다. 우리는 기록을 순서대로 남기고 변경 해시로 묶는다 |
+| 환경변수 화이트리스트 | JAVA_HOME 같은 빌드 도구가 깨질 위험이 크다(현장 보고 W) |
+
+## 근거로 쓰지 않은 것
+
+- mosonlab/anneal README 의 "Two blind code reviews" 는 템플릿과 어긋난다 — 두 번째 검토는 `optional: true` 이고 첫 검토는 앞 출력을 받는다.
+- "prevents host CLAUDE.md, settings, hooks, plugins, memory, … skills" 라는 코드 주석은 일부만 맞았다 — 조사 에이전트의 실측에서 내장 플러그인과 skills 20개는 여전히 실렸다. 메모리는 확인하지 못함.
+- ADR 의 비용 근거("cost more than they caught" 등)에는 수치가 없다.

@@ -10,6 +10,7 @@ agent-harness 가 왜 이렇게 생겼는지의 근거.
 | [base-assessment.md](base-assessment.md) | 이전 하네스가 좋은 베이스였는지, 무엇을 물려받았는지, 어떻게 확정할지 |
 | [explorer-accuracy.md](explorer-accuracy.md) | 찾기 전용 에이전트(Haiku)가 긴 코드에서 정확한가 — 질문 12개 · 함정 3개 · 지어냄 대조, 시작 고정 비용 |
 | [autonomous-coding.md](autonomous-coding.md) | Anthropic 참고 구현(claude-quickstarts/autonomous-coding)과 나란히 — 같은 뼈대, 하네스가 더한 것과 이유, 가져온 것 · 가져오지 않은 것 |
+| [anneal.md](anneal.md) | 같은 이름의 프로젝트 넷(mosonlab · google · tinytownsoftware · KazzyAPI) — headless 세션이 사용자 전역 설정을 얼마나 싣는지 실측(40,504 → 3,997 토큰), 가져올 것 · 가져오지 않을 것 |
 
 ## 설계 결정과 근거
 
