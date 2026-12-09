@@ -95,14 +95,19 @@ count_public_methods() {
     | grep -vE '(^|[[:space:]])(class|record|interface|enum)[[:space:]]' || true; } | wc -l | tr -d ' '
 }
 
-check_forbidden_imports() {  # check_forbidden_imports <file>
+# 금지 규칙은 소스(source.extensions)에만 건다. 규칙에 everyFile: true 를 적으면 소스가 아닌 텍스트 파일(문서 · 설정)도
+#   그 규칙으로 본다 — 흔적 문구 금지처럼 문서에도 걸어야 하는 규칙이 있다. 예전에는 files 가 "*" 여도 .md 가 규칙에 닿지
+#   않았다(현장 보고 AA6). 모든 규칙을 문서에 걸지 않는 것은, 코드 의존성 규칙이 그 패턴을 예로 든 문서까지 막기 때문이다.
+#   바이너리는 보지 않는다(grep -I).
+check_forbidden_imports() {  # check_forbidden_imports <file> [every-file-only]
   local file="$1" rule glob pattern hits
   [[ -z "$FORBIDDEN_IMPORTS" ]] && return 0
   while IFS= read -r rule; do
+    [[ -n "${2:-}" && "$(jq -r '.everyFile // false' <<<"$rule")" != true ]] && continue
     glob="$(jq -r .files <<<"$rule")"
     ws_path_matches_any "$file" "$glob" || continue
     pattern="$(jq -r .pattern <<<"$rule")"
-    hits="$(grep -m 3 -nE -- "$pattern" "$file" 2>/dev/null || true)"
+    hits="$(grep -m 3 -nIE -- "$pattern" "$file" 2>/dev/null || true)"
     [[ -z "$hits" ]] && continue
     if [[ "$(jq -r '.severity // "warn"' <<<"$rule")" == "block" ]]; then
       report_block "import:$(jq -r .id <<<"$rule")" "$file" "$(jq -r .message <<<"$rule")"$'\n'"$hits"
@@ -155,16 +160,21 @@ check_file() {
   fi
 }
 
+others=0
 while IFS= read -r file; do
   [[ -z "$file" ]] && continue
   use_workspace_for_path "$file" && load_check_rules
-  is_checked_source "$file" || continue
-  checked=$((checked + 1))
-  check_file "$file"
+  if is_checked_source "$file"; then
+    checked=$((checked + 1))
+    check_file "$file"
+  elif [[ -f "$file" ]] && grep -q '"everyFile":true' <<<"$FORBIDDEN_IMPORTS"; then
+    others=$((others + 1))   # 소스가 아닌 파일 — everyFile 금지 규칙만
+    check_forbidden_imports "$file" every-file-only
+  fi
 done < <(candidate_files "$@")
 use_root_config
 
-[[ "$checked" -eq 0 ]] && { echo "⏭️  check: 검사할 소스 없음 (source.extensions)"; exit 0; }
+[[ "$checked" -eq 0 && "$others" -eq 0 ]] && { echo "⏭️  check: 검사할 소스 없음 (source.extensions)"; exit 0; }
 [[ "$warned" -eq 1 && "${HARNESS_STRICT:-0}" == "1" ]] && blocked=1
 [[ "$blocked" -eq 1 ]] && { echo "❌ check 실패 — 차단 항목을 고친다. 우회하지 않는다."; exit "$EXIT_GATE_FAILED"; }
-[[ "$warned" -eq 1 ]] && echo "✅ check 통과 (경고 있음)" || echo "✅ check 통과 (${checked}개 파일)"
+[[ "$warned" -eq 1 ]] && echo "✅ check 통과 (경고 있음)" || echo "✅ check 통과 (${checked}개 파일$([[ "$others" -gt 0 ]] && echo " · 소스 밖 ${others}개는 everyFile 금지 규칙만"))"

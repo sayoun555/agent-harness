@@ -5379,6 +5379,27 @@ test_park_keeps_index_without_head_commit() {
   assert_contains "$(git status --porcelain -- src/keep.js)" "A  src/keep.js" "(스테이징한 파일은 그대로)"
 }
 
+# 금지 규칙은 소스에만 건다. everyFile 을 적은 규칙은 문서 · 설정도 본다 — files 가 "*" 여도 .md 가 규칙에 닿지 않았다(현장 보고 AA6)
+test_forbidden_rule_with_every_file_checks_docs() {
+  jq '.rules.forbiddenImports = [
+        {id: "no-trace", files: "*", pattern: "흔적문구", message: "흔적", severity: "block", everyFile: true},
+        {id: "no-infra", files: "*", pattern: "import infra", message: "의존성", severity: "block"}]' .harness/project.json > p.tmp \
+    && mv p.tmp .harness/project.json && git add -A && git commit -qm "규칙"
+  mkdir -p docs && printf '# 문서\n흔적문구 가 들어갔다\n예: import infra 는 쓰지 않는다\n' > docs/note.md
+  printf '\x00\x01흔적문구' > docs/blob.bin
+  local out
+  out="$(h check 2>&1)"
+  assert_contains "$out" "⛔ [import:no-trace] docs/note.md"
+  assert_not_contains "$out" "no-infra] docs/note.md" "(everyFile 이 없는 규칙은 문서에 걸지 않는다)"
+  assert_not_contains "$out" "docs/blob.bin" "(바이너리는 보지 않는다)"
+  assert_exit 1 h check
+  printf '# 문서\n깨끗하다\n' > docs/note.md; rm docs/blob.bin
+  assert_contains "$(h check 2>&1)" "소스 밖 1개는 everyFile 금지 규칙만"
+  # 소스에는 두 규칙 모두
+  echo '// 흔적문구' >> src/math.js
+  assert_contains "$(h check 2>&1)" "⛔ [import:no-trace] src/math.js"
+}
+
 # 출력 없이 실패한 단계(grep -q 로 쓴 acceptance)는 빈 요약 · 빈 로그 대신 종료 코드를 사유로 남긴다
 test_gate_failure_without_output_reports_exit_code() {
   add_feature sub "빼기" 'grep -q "sub" src/math.js'

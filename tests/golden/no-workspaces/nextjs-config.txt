@@ -60,6 +60,7 @@
       }
     ],
     "maxPublicMethods": "",
+    "_forbiddenImportsAbout": "금지 패턴 [{id, files(글롭), pattern(ERE), message, severity: warn|block, everyFile?}]. 기본은 소스(source.extensions)에만 건다. everyFile: true 면 소스가 아닌 텍스트 파일(문서 · 설정)도 본다 — 흔적 문구 금지처럼 문서에도 걸어야 하는 규칙(현장 보고 AA6). 바이너리는 보지 않는다.",
     "forbiddenImports": [],
     "sizePolicy": "warn",
     "_sizePolicyAbout": "warn: 크기 초과는 경고와 검증 컨텍스트에만. block-growth: 새로 만들었거나 이번에 커져서 maxFileLines 를 넘은 파일이 게이트를 막는다.",

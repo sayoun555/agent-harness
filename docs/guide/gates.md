@@ -22,6 +22,15 @@
 
 막는가: 경고
 
+### `check` — 금지 패턴 (`rules.forbiddenImports`)
+
+규칙마다 파일 글롭 · 패턴(ERE) · 메시지, `severity: block` 이면 차단(기본 경고). 의존성 방향(도메인이 바깥 층을 import 하지 않는다)이나 흔적 문구 금지처럼 프로젝트가 정한다.
+기본은 소스 확장자(`source.extensions`)의 파일에만 건다. `everyFile: true` 를 적은 규칙은 소스가 아닌 텍스트 파일(문서 · 설정)에도 건다 — 문서만 바뀐 변경에서 흔적 문구가 지나갔다(현장 보고 AA6). 모든 규칙을 문서에 걸지 않는 것은, 코드 의존성 규칙이 그 패턴을 예로 든 문서까지 막기 때문이다. 바이너리는 보지 않는다.
+
+```json
+{"id": "no-tool-trace", "files": "*", "pattern": "Co-Authored-By", "message": "흔적 문구", "severity": "block", "everyFile": true}
+```
+
 ### `test-guard`
 
 테스트 케이스·assertion 합계 감소, skip 증가
