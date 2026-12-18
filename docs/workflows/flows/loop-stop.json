@@ -79,7 +79,7 @@
       "code": [
         "commands/loop.sh:run_once",
         "commands/loop.sh:finish_stopped_loop",
-        "commands/loop.sh:stop_unfinished_loop"
+        "commands/loop.sh:record_unfinished_loop"
       ],
       "out": "usage-limit 이면"
     },

@@ -33,6 +33,7 @@ source "$HARNESS_HOME/lib/mcp.sh"
 source "$HARNESS_HOME/lib/agents.sh"
 source "$HARNESS_HOME/lib/usage.sh"
 source "$HARNESS_HOME/lib/sandbox.sh"
+source "$HARNESS_HOME/lib/session_usage.sh"
 require_commands git jq
 project_is_plugged_in || die "$EXIT_CONFIG" "이 프로젝트에 하네스가 없다 (harness init)"
 cd "$PROJECT_ROOT"
@@ -95,8 +96,10 @@ ready_or_exit() {  # ready_or_exit [wait-reset 0|1] → 0 준비됨 · USAGE_WAI
 # ── 실행 ────────────────────────────────────────────────────────────
 loop_prompt() {  # loop_prompt <max> <parallel>
   local args
+  # models: 사전 점검을 돌리는 첫 실행기부터 역할별 모델로 돌게 넘긴다(lib/common.sh:models_json). 정한 값이 없으면 넣지 않는다.
   args="$(jq -cn --argjson m "$1" --argjson p "$2" --argjson a "$(plugin_agents_json)" --arg root "$PROJECT_ROOT" \
-    '{maxIterations: $m, parallel: $p, agents: $a, projectRoot: $root}')"
+    --argjson models "$(models_json)" \
+    '{maxIterations: $m, parallel: $p, agents: $a, projectRoot: $root} + (if $models == null then {} else {models: $models} end)')"
   cat <<EOF
 하네스 루프를 실행한다. 다른 일은 하지 않는다.
 Workflow 도구를 다음 인자로 한 번 호출한다: { "scriptPath": "$(workflow_copy_path)", "args": $args }
@@ -126,14 +129,18 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
   while IFS= read -r extra; do [[ -n "$extra" ]] && CLAUDE_ARGS+=("$extra"); done < <(cfg_lines '.loop.headless.claudeArgs')
   [[ -n "$1" ]] && CLAUDE_ARGS+=(--plugin-dir "$1")
   # 격리(loop.headless.isolate): 사용자 범위 설정(~/.claude — 전역 CLAUDE.md · MCP · 훅 · 플러그인 · 권한 · 모델)을 싣지 않는다.
-  #   빈 폴더의 headless 세션 시작 입력이 40,504 → 3,997 토큰, 도구를 제한한 하위 에이전트에도 실리던 전역 CLAUDE.md 가 빠진다
-  #   (docs/research/anneal.md 실측). 사용자 설정으로만 켠 하네스 플러그인은 빠지므로 그때는 이 하네스를 직접 싣는다.
+  #   이 기계 실측: 루프 세션 첫 요청 47,856 → 20,000 토큰, 검증자 정의 하위 에이전트 첫 요청 7,674 → 3,848(전역 CLAUDE.md 가 빠진다).
+  #   요청마다 다시 실리는 값이다(docs/research/worker-session-cost.md — 앞 조사의 3,997 은 도구 없는 세션 값, T18).
+  #   사용자 설정으로만 켠 하네스 플러그인은 빠지므로 그때는 이 하네스를 직접 싣는다.
+  local loaded="$1"
   if loop_isolated; then
     CLAUDE_ARGS+=(--setting-sources project,local)
     if [[ -z "$1" ]] && ! plugin_enabled_for_project && [[ -f "$HARNESS_HOME/.claude-plugin/plugin.json" ]]; then
-      CLAUDE_ARGS+=(--plugin-dir "$HARNESS_HOME")
+      CLAUDE_ARGS+=(--plugin-dir "$HARNESS_HOME"); loaded="$HARNESS_HOME"
     fi
   fi
+  # 실은 플러그인 폴더를 알린다 — 워크플로우 인자(loop_prompt)와 세션 안의 사전 점검이 그 정의의 이름을 쓴다(lib/agents.sh:plugin_loaded_by_loop)
+  [[ -n "$loaded" ]] && export HARNESS_PLUGIN_DIR="$loaded"
   sandbox_enabled && CLAUDE_ARGS+=(--settings "$(sandbox_settings_json)")   # 샌드박스 안에서 (lib/sandbox.sh)
   return 0
 }
@@ -282,11 +289,25 @@ run_once() {  # run_once <max> <parallel> <wait-ms>
   [[ "$(loop_end_count)" -gt "$ends_before" ]] || finished=false
   trace_add loop-run "$(jq -cn --arg log "${log#"$PROJECT_ROOT"/}" --argjson code "$code" --argjson finished "$finished" \
     --argjson cost "$(run_cost_json "$result")" '{log: $log, exitCode: $code, finished: $finished} + $cost')"
+  record_worker_usage "$result"
   append_result_text "$result" "$log"
   tail -n 40 "$log"
+  # 멈춤 · 끊김은 아래에서 보고서를 다시 만든다(loop-usage 가 이미 trace 에 있어 함께 실린다)
   if [[ "$(cat "$STOP_FILE" 2>/dev/null)" == now ]]; then finish_stopped_loop "$log"; return 0; fi
   if [[ "$finished" != true ]]; then record_unfinished_loop "$log" "$code"; return "$UNFINISHED"; fi
+  # 끝까지 돈 실행: 워크플로우는 세션 안에서 보고서를 만들어 그때는 워커별 사용량이 없다 — 세션이 끝난 지금 다시 만든다
+  bash "$HARNESS_HOME/commands/trace.sh" report >/dev/null 2>&1 || true
   [[ "$code" -eq 0 ]] || die "$EXIT_GATE_FAILED" "loop: claude 가 $code 로 끝났다 — $log"
+}
+
+# 세션이 끝난 뒤 워커(구현자 · 검증자 · 실행기)마다 쓴 토큰을 대화 기록에서 읽어 trace 에 loop-usage 로 남긴다(lib/session_usage.sh).
+#   보고서의 "워커별 사용량" 이 이것을 읽는다. 결과 JSON 은 모델별 합계만 준다. 읽지 못해도 까닭을 남기고 루프는 그대로 간다.
+record_worker_usage() {  # record_worker_usage <결과 파일>
+  local payload
+  payload="$(worker_usage_json "$1" 2>/dev/null)" || payload=""
+  jq -e 'type == "object" and has("available")' <<<"$payload" >/dev/null 2>&1 \
+    || payload='{"available":false,"reason":"대화 기록을 읽다가 실패했다(형식이 바뀌었을 수 있다)"}'
+  trace_add loop-usage "$payload"
 }
 
 # headless 결과(JSON)의 비용 · 토큰 · 턴 · 시간 → trace 칸 (JSON 이 아니면 {}). 구독이면 비용은 청구액이 아니라 API 단가로 환산한 값이다.

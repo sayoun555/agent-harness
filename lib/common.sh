@@ -177,6 +177,22 @@ is_feature_design_file() {  # <설계 문서 경로 — 프로젝트 기준 또�
 in_harness_loop() { [[ "${HARNESS_LOOP:-0}" == 1 ]]; }
 loop_isolated() { [[ "$(cfg '.loop.headless.isolate')" == true ]]; }   # 루프를 사용자 범위 설정과 떼어 돌린다(commands/loop.sh)
 
+# 루프 하위 에이전트의 역할별 모델(loop.models) 가운데 정한 값만. 없으면 null — 루프는 세션 모델을 쓴다.
+#   사전 점검(feature preflight --json)이 돌려주고, loop run 은 워크플로우 인자로도 넘긴다. 사전 점검을 돌리는 첫 실행기는
+#   그 결과를 받기 전이라 세션 모델(예: opus)로 돌았다 — 현장 실행 기록에서 실행기 13개 가운데 preflight 하나만 opus 였다
+#   (docs/research/worker-session-cost.md).
+models_json() {
+  load_config
+  jq -c '(.loop.models // {}) | {runner, implementer, reviewer} | with_entries(select((.value // "") != "")) | if . == {} then null else . end' <<<"$RESOLVED_CONFIG"
+}
+
+# Claude Code 의 사용자 설정 폴더(대화 기록 projects/ 가 여기 있다)와 전역 설정 파일(사용자 · local 범위 MCP 가 여기 있다).
+#   CLAUDE_CONFIG_DIR 이 있으면 둘 다 그 아래다 — 실측: CLAUDE_CONFIG_DIR=<폴더> claude mcp add --scope local … 이 <폴더>/.claude.json 을 고쳤다.
+claude_config_dir() { printf '%s\n' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; }
+claude_global_config() {
+  if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then printf '%s/.claude.json\n' "$CLAUDE_CONFIG_DIR"; else printf '%s/.claude.json\n' "$HOME"; fi
+}
+
 # section_body <doc> <제목> [prefix] → 주석(<!-- -->)을 뺀 "## 제목" 절 본문
 #   제목 비교에 awk 의 == 를 쓰지 않는다. == 는 로케일 정렬 규칙을 따라서, 한글 정렬이
 #   없는 로케일(CI 의 macOS 등)에서는 서로 다른 한글 제목이 모두 "같다" 로 나온다.

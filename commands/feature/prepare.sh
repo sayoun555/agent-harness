@@ -326,7 +326,7 @@ check_models_config() {
     local joined="${missing[*]:-}"   # bash 3.2 의 ${배열[*]//…} 는 원소마다 바꿔서, 먼저 이은 뒤 바꾼다
     joined="${joined// / · loop.models.}"
     [[ ${#missing[@]} -eq 0 ]] || PREFLIGHT_PROBLEMS+=("루프 격리(loop.headless.isolate)를 켰는데 loop.models.$joined 가 비었다 — 격리하면 사용자 설정의 모델이 빠져 기본 모델로 돈다. project.json 에 적는다(예: opus)")
-    PREFLIGHT_NOTES+=("루프 격리: 사용자 범위 설정(전역 CLAUDE.md · MCP · 훅 · 권한 · effort)을 싣지 않는다. 화면 확인 · Figma 에 쓰는 MCP 는 프로젝트 범위(.mcp.json)여야 루프에서 보인다")
+    PREFLIGHT_NOTES+=("루프 격리: 사용자 범위 설정(전역 CLAUDE.md · MCP · 훅 · 권한 · effort)을 싣지 않는다. 화면 확인 · Figma 에 쓰는 MCP 는 이 프로젝트의 범위(.mcp.json 또는 claude mcp add --scope local)여야 루프에서 보인다")
   fi
   return 0
 }
@@ -342,10 +342,6 @@ check_mode_config() {
   [[ "$mode" == light && "$(cfg '.loop.parallel')" -gt 1 ]] && PREFLIGHT_NOTES+=("경량 모드(loop.mode: light)는 순차로 돈다 — loop.parallel 은 쓰지 않는다")
   [[ "$mode" == light && -f "$(features_file)" ]] && [[ -n "$(unreviewed_ids)" ]] && PREFLIGHT_NOTES+=("검토 전으로 기록된 기능이 있다($(unreviewed_ids | paste -sd, - | sed 's/,/, /g')) — 이번 루프 끝에 함께 검증한다")
   return 0
-}
-
-models_json() {   # 정한 값만 (없으면 null — 루프는 세션 모델을 쓴다)
-  jq -c '(.loop.models // {}) | {runner, implementer, reviewer} | with_entries(select((.value // "") != "")) | if . == {} then null else . end' <<<"$RESOLVED_CONFIG"
 }
 
 # 샌드박스 루프(loop.headless.sandbox.enabled): 이 기계에서 켤 수 없으면 시작하지 않는다 — claude 도 failIfUnavailable 로 멈추지만
@@ -421,11 +417,13 @@ cmd_preflight() {
   local figma_notice
   figma_notice="$(figma_mcp_notice)"
   [[ -n "$figma_notice" ]] && PREFLIGHT_NOTES+=("$figma_notice")
-  local ok=true problems_json='[]' notes_json='[]' mcp_json workspaces_json=null
+  local ok=true problems_json='[]' notes_json='[]' mcp_json workspaces_json=null line
+  # MCP 는 막지 않는다. 연결 상태만 싣는다 (루프가 검증자 지시를 고른다).
+  #   하나만 막는다: 루프 격리 때문에 지금 쓰던 MCP 가 루프에서 빠질 때 — 화면 확인 같은 검증이 조용히 빠진다(lib/mcp.sh:isolation_mcp_problems).
+  mcp_json="$(mcp_status_json)"
+  while IFS= read -r line; do [[ -n "$line" ]] && PREFLIGHT_PROBLEMS+=("$line"); done < <(isolation_mcp_problems "$mcp_json")
   [[ ${#PREFLIGHT_PROBLEMS[@]} -gt 0 ]] && { ok=false; problems_json="$(printf '%s\n' "${PREFLIGHT_PROBLEMS[@]}" | lines_to_json)"; }
   [[ ${#PREFLIGHT_NOTES[@]} -gt 0 ]] && notes_json="$(printf '%s\n' "${PREFLIGHT_NOTES[@]}" | lines_to_json)"
-  # MCP 는 막지 않는다. 연결 상태만 싣는다 (루프가 검증자 지시를 고른다).
-  mcp_json="$(mcp_status_json)"
   # 워크스페이스가 있을 때만 싣는다. 루프가 기능의 workspaces 를 함께 읽고 MCP 지시를 그 기능에 맞춰 고른다.
   has_workspaces && workspaces_json="$(workspaces_summary_json)"
   emit "$(json_mode_of "$@")" \

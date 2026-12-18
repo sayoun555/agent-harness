@@ -28,3 +28,13 @@ M25	lib/record.sh	 || apply_merging_shared_records "$PROJECT_ROOT/$ref" >> "$log
 M26	commands/feature/gate.sh	  if [[ "$FLOW_DOC_NEEDED" == yes ]]; then	  if false; then	flow_docs_option	게이트의 워크플로우 문서 검사
 M27	commands/feature/gate.sh	  if [[ -n "$STEP_LOG" && -z "$(tr -d '[:space:]' < "$STEP_LOG")" ]]; then	  if false; then	without_output	출력 없는 실패의 종료 코드(T15)
 M28	tests/run.sh	trap '[[ $? -eq 127 ]] && fail "없는 명령 · 함수를 불렀다(종료 127) — 단언 함수 이름의 오타인지 본다"' ERR	:	runner_catches	시험 러너 self-canary
+M29	lib/session_usage.sh	messages: (group_by(.id) | map(last))	messages: .	records_worker_usage	워커별 사용량: 겹쳐 적힌 응답을 한 번만 센다
+M30	lib/session_usage.sh	[inputs | fromjson? | select(	[inputs | fromjson | select(	records_worker_usage	워커별 사용량: 잘린 줄을 건너뛴다
+M31	lib/session_usage.sh	(($usage | map(.file)) + ($meta | map(.file)))	($usage | map(.file))	records_worker_usage	워커별 사용량: 응답 없이 죽은 워커도 보인다
+M32	lib/session_usage.sh	| select(.transcript != .result) ]	| select(false) ]	worker_usage_reports_mismatch	워커별 사용량: 결과 JSON 과 어긋남 감지
+M33	lib/report.sh	elif $end != null and $end.ts > $u.ts then	elif false then	worker_usage_unavailable	보고서: 대화 세션 실행에 앞 실행 사용량을 싣지 않는다
+M34	lib/mcp.sh	[[ -f "$global" ]] && jq -e	false && jq -e	isolation_mcp_local	루프 격리: local 범위 MCP 를 루프에 닿음으로 센다
+M35	commands/feature/prepare.sh	done < <(isolation_mcp_problems "$mcp_json")	done < <(true)	isolation_mcp_local	루프 격리: 사용자 범위에만 있는 MCP 면 사전 점검이 멈춘다
+M36	commands/loop.sh	+ (if $models == null then {} else {models: $models} end)	+ {}	passes_models	loop run 이 모델을 워크플로우 인자로 넘긴다
+M37	commands/loop.sh	  bash "$HARNESS_HOME/commands/trace.sh" report >/dev/null 2>&1 || true	  :	records_worker_usage	끝까지 돈 실행은 세션이 끝난 뒤 보고서를 다시 만든다
+M38	lib/agents.sh	  if ! plugin_loaded_by_loop; then	  if true; then	names_agents_of_plugin	격리 루프가 실은 하네스의 전용 에이전트 이름을 넘긴다

@@ -2389,6 +2389,94 @@ test_loop_run_records_headless_cost() {
   assert_not_contains "$(cat .harness/runs/*.log)" "total_cost_usd"
 }
 
+# ── 워커별 사용량 (docs/design/worker-usage.md) ──────────────────────
+# fake_transcripts <설정 폴더> <세션 id> → Claude Code 대화 기록 모양의 가짜:
+#   본 세션 1 요청(겹친 줄 둘) · 구현자 2 요청(겹친 줄 포함) · 실행기 1 요청(+ 끊겨 잘린 줄) · 응답 없이 죽은 검증자
+fake_transcripts() {
+  local base="$1/projects/-fake-project" sid="$2" wf
+  wf="$base/$sid/subagents/workflows/wf_1"
+  mkdir -p "$wf"
+  { echo '{"type":"user","message":{"content":"루프"}}'; fake_reply h1 claude-opus-5-5 2 100 1000 10; fake_reply h1 claude-opus-5-5 2 100 1000 10; } > "$base/$sid.jsonl"
+  { fake_reply m1 claude-opus-5-5 1 200 2000 20; fake_reply m1 claude-opus-5-5 1 200 2000 20; fake_reply m2 claude-opus-5-5 1 0 3000 30; } > "$wf/agent-a1.jsonl"
+  echo '{"description":"구현:a#1","agentType":"agent-harness:harness-implementer","model":"opus","workflowPhase":"Loop"}' > "$wf/agent-a1.meta.json"
+  { fake_reply r1 claude-haiku-5-5 3 50 500 5; printf '%s' '{"type":"assistant","message":{"id":"r2","usa'; } > "$wf/agent-b2.jsonl"
+  echo '{"description":"선택#1","agentType":"agent-harness:harness-runner","model":"haiku","workflowPhase":"Loop"}' > "$wf/agent-b2.meta.json"
+  echo '{"type":"user","message":{"content":"검증"}}' > "$wf/agent-c3.jsonl"
+  echo '{"description":"검증:a#1","agentType":"agent-harness:harness-reviewer","model":"opus","workflowPhase":"Loop"}' > "$wf/agent-c3.meta.json"
+}
+fake_reply() {  # fake_reply <message id> <모델> <입력> <캐시 쓰기> <캐시 읽기> <출력> → assistant 줄 하나
+  jq -cn --arg id "$1" --arg m "$2" --argjson i "$3" --argjson w "$4" --argjson r "$5" --argjson o "$6" \
+    '{type: "assistant", message: {id: $id, model: $m, usage: {input_tokens: $i, cache_creation_input_tokens: $w, cache_read_input_tokens: $r, output_tokens: $o}}}'
+}
+# fake_transcripts 의 모델별 합. 첫 인자로 opus 출력 토큰을 바꿔 어긋남을 만든다.
+fake_model_usage() {
+  jq -cn --argjson o "${1:-60}" '{"claude-opus-5-5": {inputTokens: 4, cacheCreationInputTokens: 300, cacheReadInputTokens: 6000, outputTokens: $o},
+    "claude-haiku-5-5": {inputTokens: 3, cacheCreationInputTokens: 50, cacheReadInputTokens: 500, outputTokens: 5}}'
+}
+
+# loop run 이 세션이 끝난 뒤 대화 기록에서 워커마다 쓴 토큰을 읽어 trace(loop-usage) · 보고서에 싣는다.
+#   같은 응답이 내용 블록마다 겹쳐 적힌 줄은 한 번(현장 기록: 줄 72 · 고유 응답 35), 잘린 줄은 건너뛰고, 응답 없이 죽은 워커도 보인다
+test_loop_run_records_worker_usage_from_transcripts() {
+  add_feature a "첫째" 'true'
+  local bin cfg ev report
+  cfg="$(mktemp -d)"
+  fake_transcripts "$cfg" sess-1
+  bin="$(fake_loop_claude "$(jq -cn --argjson mu "$(fake_model_usage)" '{type: "result", session_id: "sess-1", result: "끝", total_cost_usd: 0.5, modelUsage: $mu}')")"
+  assert_exit 0 env PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run
+  ev="$(jq -c 'select(.event == "loop-usage")' .harness/trace.jsonl)"
+  assert_eq "$(jq -c '{available, matches, n: (.workers | length), host: .host.requests}' <<<"$ev")" '{"available":true,"matches":true,"n":3,"host":1}'
+  assert_eq "$(jq -c '.workers[0] | {label, role, feature, requests, input, cacheRead, output}' <<<"$ev")" \
+    '{"label":"구현:a#1","role":"harness-implementer","feature":"a","requests":2,"input":5202,"cacheRead":5000,"output":50}' "(겹친 줄은 한 번)"
+  assert_eq "$(jq -c '.workers[1] | {label, requests, input}' <<<"$ev")" '{"label":"선택#1","requests":1,"input":553}' "(잘린 줄은 건너뛴다)"
+  assert_eq "$(jq -c '.workers[2] | {label, role, requests}' <<<"$ev")" '{"label":"검증:a#1","role":"harness-reviewer","requests":0}' "(응답 없이 죽은 워커)"
+  report="$(cat .harness/runs/report.md)"
+  assert_contains "$report" "## 워커별 사용량 — 마지막 실행"
+  assert_contains "$report" "결과 JSON 의 모델별 합계와 같다"
+  assert_contains "$report" "| harness-implementer | 1 | 2 | 5,202 | 5,000 | 50 |"
+  assert_contains "$report" "| 본 세션(워크플로우를 띄움) | 1 | 1 | 1,102 | 1,000 | 10 |"
+  assert_contains "$report" "| a | 2 | 2 | 5,202 | 5,000 | 50 |" "(기능별 — 구현 · 검증 워커 둘)"
+  assert_contains "$report" "| 구현:a#1 | harness-implementer | claude-opus-5-5 | 2 | 5,202 | 5,000 | 50 |"
+}
+
+# 기록 형식이 바뀌어 합계가 결과 JSON 과 어긋나면 보고서 머리와 하네스 이상 신호에 그대로 적는다(표는 기록 기준)
+test_worker_usage_reports_mismatch_with_result_totals() {
+  add_feature a "첫째" 'true'
+  local bin cfg report
+  cfg="$(mktemp -d)"
+  fake_transcripts "$cfg" sess-2
+  bin="$(fake_loop_claude "$(jq -cn --argjson mu "$(fake_model_usage 61)" '{type: "result", session_id: "sess-2", result: "끝", modelUsage: $mu}')")"
+  assert_exit 0 env PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run
+  assert_eq "$(jq -c 'select(.event == "loop-usage") | {matches, mismatch}' .harness/trace.jsonl)" \
+    '{"matches":false,"mismatch":[{"model":"claude-opus-5-5","field":"outputTokens","transcript":60,"result":61}]}'
+  report="$(cat .harness/runs/report.md)"
+  assert_contains "$report" "**대화 기록의 합계가 결과 JSON 과 다르다** — claude-opus-5-5 outputTokens 기록 60 · 결과 61"
+  assert_contains "$report" "워커별 사용량: 대화 기록의 합계가 결과 JSON 과 달랐다"
+}
+
+# 기록을 찾지 못하면 까닭을 남기고 루프는 그대로 끝난다. 그 뒤 대화 세션에서 돈 실행(loop-end 만 있다)은
+#   앞 실행의 값을 이번 것처럼 보이지 않는다
+test_worker_usage_unavailable_and_later_session_runs() {
+  add_feature a "첫째" 'true'
+  local bin cfg
+  cfg="$(mktemp -d)"
+  bin="$(fake_loop_claude '{"type":"result","session_id":"no-such-session","result":"끝"}')"
+  assert_exit 0 env PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run
+  assert_eq "$(jq -r 'select(.event == "loop-usage") | .available' .harness/trace.jsonl)" "false"
+  assert_contains "$(cat .harness/runs/report.md)" "읽지 못했다: 대화 기록을 찾지 못했다"
+  echo '{"ts":"2099-01-01T00:00:00Z","event":"loop-end","result":"all-done"}' >> .harness/trace.jsonl
+  h trace report >/dev/null 2>&1
+  assert_contains "$(cat .harness/runs/report.md)" "마지막 실행은 loop run 밖(대화 세션)에서 돌아"
+}
+
+# loop run 은 역할별 모델을 워크플로우 인자로도 넘긴다 — 사전 점검을 돌리는 첫 실행기부터 haiku(현장 기록에서 그것만 opus 였다)
+test_loop_run_passes_models_to_workflow() {
+  add_feature a "첫째" 'true'
+  local bin
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run
+  assert_contains "$(cat "$bin/prompt")" '"models":{"runner":"haiku"}'
+}
+
 test_loop_run_refuses_second_run_while_locked() {
   add_feature a "첫째" 'true'
   sleep 30 & local holder=$!
@@ -5513,6 +5601,55 @@ test_loop_isolation_drops_user_settings() {
   assert_eq "$(mcp_state "$(PATH="$bin:$PATH" h mcp --json)")" "absent" "(사용자 범위 — 루프에 없다)"
   echo '{"mcpServers": {"playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]}}}' > .mcp.json
   assert_eq "$(mcp_state "$(PATH="$bin:$PATH" h mcp --json)")" "connected" "(프로젝트 범위 — 루프에 실린다)"
+}
+
+# 루프 격리와 MCP: local 범위(claude mcp add --scope local — 전역 설정 파일의 projects[<실제 경로>].mcpServers)도 격리한 루프에 실린다
+#   (실측: --setting-sources project,local 세션에 도구 25개). 사용자 범위에만 있는 화면 확인 MCP 는 사전 점검이 멈추고 고칠 명령을 보인다 —
+#   0.3.23 은 화면 확인 검증을 조용히 빼고 돌았다
+test_loop_isolation_mcp_local_scope_and_dropped_server() {
+  add_feature a "에이" 'true'
+  h options on loop-isolation >/dev/null 2>&1
+  jq '.loop.models = {implementer: "opus", reviewer: "opus"}' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  recommend_playwright
+  local bin cfg out problems
+  cfg="$(mktemp -d)"
+  bin="$(fake_claude_bin 'playwright: npx -y @playwright/mcp@latest - ✔ Connected')"
+  out="$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h feature preflight --json)"
+  problems="$(jq -r '.problems | join(" ")' <<<"$out")"
+  assert_contains "$problems" "MCP playwright 는 사용자 범위에만 있다"
+  assert_contains "$problems" "claude mcp add-json --scope local playwright"
+  assert_eq "$(jq -r '.mcp[0] | "\(.state) \(.droppedByIsolation)"' <<<"$out")" "absent playwright"
+  assert_contains "$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h feature preflight)" "격리한 루프에는 실리지 않는다"
+  # local 범위로 더하면 루프에 실린다
+  jq -n --arg p "$(cd "$(project_root)" && pwd -P)" '{projects: {($p): {mcpServers: {playwright: {command: "npx"}}}}}' > "$cfg/.claude.json"
+  out="$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h feature preflight --json)"
+  assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "사용자 범위에만"
+  assert_eq "$(jq -r '.mcp[0] | "\(.state) \(.droppedByIsolation // "-")"' <<<"$out")" "connected -"
+  # 격리를 끄면 사용자 범위 그대로 쓴다 — 막지 않는다
+  rm "$cfg/.claude.json"
+  h options off loop-isolation >/dev/null 2>&1
+  out="$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h feature preflight --json)"
+  assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "사용자 범위에만"
+  assert_eq "$(jq -r '.mcp[0].state' <<<"$out")" "connected"
+}
+
+# 루프 격리로 loop run 이 이 하네스를 --plugin-dir 로 실으면, 프로젝트 설정에서 켜지 않았어도 전용 에이전트 이름을 넘긴다 —
+#   실제 루프가 하네스를 실어 놓고 실행기 13개를 모두 기본 에이전트로 띄웠다(docs/research/worker-session-cost.md)
+test_isolated_loop_names_agents_of_plugin_it_loads() {
+  add_feature a "에이" 'true'
+  mkdir -p .claude
+  echo '{}' > .claude/settings.json; echo '{}' > .claude/settings.local.json   # 이 프로젝트 설정에서는 플러그인을 켜지 않았다
+  git add -A && git commit -qm "플러그인 끔"
+  assert_contains "$(h loop run --dry-run)" '"agents":{}' "(격리하지 않고 켜지도 않았으면 기본 에이전트)"
+  h options on loop-isolation >/dev/null 2>&1
+  jq '.loop.models = {implementer: "opus", reviewer: "opus"}' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "격리"
+  local out
+  out="$(h loop run --dry-run)"
+  assert_contains "$out" "--plugin-dir"
+  assert_contains "$out" '"runner":"agent-harness:harness-runner"'
+  assert_eq "$(HARNESS_PLUGIN_DIR="$ROOT" h feature preflight --json | jq -r '.agents.reviewer')" "agent-harness:harness-reviewer" "(세션 안의 사전 점검 — 물려받은 HARNESS_PLUGIN_DIR)"
+  assert_eq "$(HARNESS_PLUGIN_DIR=/no/such/dir h feature preflight --json | jq -c '.agents')" "{}" "(실린 플러그인이 아니면 그대로)"
 }
 
 # 출력 없이 실패한 단계(grep -q 로 쓴 acceptance)는 빈 요약 · 빈 로그 대신 종료 코드를 사유로 남긴다

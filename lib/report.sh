@@ -12,6 +12,7 @@ readonly IDLE_CRITERION_REVIEWS=10
 # 표 칸에 넣을 수 있게: 줄바꿈은 공백, | 는 \|. 길면 자른다.
 readonly JQ_REPORT_DEFS='
 def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|") | if length > 400 then .[0:400] + " …" else . end;
+def thousands: tostring as $s | if ($s | length) <= 3 then $s else (($s[0:-3] | tonumber) | thousands) + "," + $s[-3:] end;
 def minutes($a; $b): ((($b | fromdateiso8601) - ($a | fromdateiso8601)) / 60 | floor);
 def problem: (.result == "fail") or (.result == "reject") or (.result == "reopened") or (.result == "overlap")
   or (.result == "regressed") or (.result == "commit-failed") or (.event == "ask") or (.event == "park") or (.event == "reset");
@@ -115,6 +116,46 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
                   "| 시각 | 비용(USD) | 출력 토큰 | 입력 · 캐시 읽기 · 캐시 쓰기 | 턴 | 분 |", "|---|---|---|---|---|---|",
                   (.[] | "| \(.ts) | \(((.costUsd * 100) | round) / 100) | \(.outputTokens // 0) | \(.inputTokens // 0) · \(.cacheReadTokens // 0) · \(.cacheWriteTokens // 0) | \(.turns // 0) | \(((.durationMs // 0) / 60000) | floor) |"), "")
             end ),
+        # 워커별 사용량 — loop run 이 세션이 끝난 뒤 대화 기록에서 읽어 남긴 마지막 loop-usage(commands/loop.sh:record_worker_usage).
+        #   마지막 loop-end 가 그보다 뒤면 마지막 실행은 loop run 밖(대화 세션)에서 돌았다 — 앞 실행 값을 이번 것처럼 보이지 않는다.
+        ( ([$t[] | select(.event == "loop-usage")] | last) as $u
+          | ([$t[] | select(.event == "loop-end")] | last) as $end
+          | def row: "| \(.requests | thousands) | \(.input | thousands) | \(.cacheRead | thousands) | \(.output | thousands) |";
+            def total: {requests: (map(.requests) | add), input: (map(.input) | add), cacheRead: (map(.cacheRead) | add), output: (map(.output) | add)};
+          if $u == null then empty
+          elif $end != null and $end.ts > $u.ts then
+            ("## 워커별 사용량", "", "마지막 실행은 loop run 밖(대화 세션)에서 돌아 워커별 사용량을 읽지 않았다 — loop run 으로 돌린 실행만 잰다. 앞 실행의 값은 `.harness/trace.jsonl` 의 loop-usage 에 있다.", "")
+          elif $u.available != true then
+            ("## 워커별 사용량", "", "읽지 못했다: \($u.reason // "" | cell)", "")
+          else
+            ("## 워커별 사용량 — 마지막 실행", "",
+             "세션 `\(($u.session // "")[0:8])` · 워커 \($u.workers | length)개. "
+             + (if $u.matches == true then "대화 기록의 합계가 결과 JSON 의 모델별 합계와 같다."
+                elif $u.matches == false then "**대화 기록의 합계가 결과 JSON 과 다르다** — "
+                  + ($u.mismatch[0:3] | map("\(.model) \(.field) 기록 \(.transcript | thousands) · 결과 \(.result | thousands)") | join(" · "))
+                  + ". Claude Code 의 기록 형식이 바뀌었을 수 있다. 아래 표는 기록 기준이다."
+                else "결과 JSON 에 모델별 합계가 없어 맞춰 보지 못했다." end),
+             "",
+             "입력 = 새 입력 + 캐시 쓰기 + 캐시 읽기. 시스템 프롬프트 · 도구 정의 같은 시작 문맥이 요청마다 다시 실리므로 요청 수에 비례한다. 대화 기록에서 읽었다(모델 호출 없음).",
+             "",
+             "| 역할 | 워커 | 요청 | 입력 | 그중 캐시 읽기 | 출력 |", "|---|---|---|---|---|---|",
+             ($u.workers | group_by(.role) | map({role: .[0].role, n: length} + total) | sort_by(-.input)[]
+               | "| \(.role | cell) | \(.n) " + row),
+             "| 본 세션(워크플로우를 띄움) | 1 " + ($u.host | row),
+             "",
+             ( [$u.workers[] | select(.feature != null)] | group_by(.feature)
+               | map({feature: .[0].feature, n: length} + total) | sort_by(-.input)
+               | if length == 0 then empty
+                 else ("### 기능별", "", "라벨에 기능 id 가 있는 워커(구현 · 게이트 · 검증 · 기록 …)만 묶는다. 묶음 검증처럼 여러 기능을 한 번에 본 워커는 나누지 않는다.", "",
+                       "| 기능 | 워커 | 요청 | 입력 | 그중 캐시 읽기 | 출력 |", "|---|---|---|---|---|---|",
+                       (.[] | "| \(.feature | cell) | \(.n) " + row), "")
+                 end ),
+             "### 입력이 큰 워커", "",
+             "| 워커 | 역할 | 모델 | 요청 | 입력 | 그중 캐시 읽기 | 출력 |", "|---|---|---|---|---|---|---|",
+             ($u.workers[0:10][] | "| \(.label | cell) | \(.role | cell) | \(.model | cell) " + row),
+             (if ($u.workers | length) > 10 then "", "나머지 \(($u.workers | length) - 10)개는 `.harness/trace.jsonl` 의 loop-usage 에 있다." else empty end),
+             "")
+          end ),
         "## 기능을 넘어 반복된 반려 기준",
         "",
         "품질 기준 ID(Q2 · P1 …)만 센다. REQ(요구) · REG(회귀)는 기능마다 다른 내용이라 반복으로 보지 않는다.",
@@ -179,6 +220,7 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
             ($t[] | select(.event == "preflight" and .result == "released-stale") | "- \(.ts) 끊긴 실행이 남긴 진행 중 표시를 풀었다: \(.features)"),
             ($t[] | select(.event == "review-side-effects") | "- \(.ts) \(.feature) 검증 중 바뀐 파일을 검증자가 일을 시작한 때로 되돌렸다(검증하며 띄운 서버 · 도구의 부작용, T7): \(.files | cell) — 바뀐 내용은 \(.backup)"),
             ($t[] | select(.event == "loop-park") | "- \(.ts) 루프가 끝날 때 트리에 남은 시도를 보관했다" + (if .parked != "" then ": \(.parked) — 다음 구현이 되살려 이어서 한다" else "" end) + (if .kept != "" then " · 보관하지 못함: \(.kept)" else "" end)),
+            ($t[] | select(.event == "loop-usage" and .matches == false) | "- \(.ts) 워커별 사용량: 대화 기록의 합계가 결과 JSON 과 달랐다 — Claude Code 의 기록 형식이 바뀌었을 수 있다(lib/session_usage.sh)"),
             ($t[] | select(.event == "loop-run" and .exitCode != 0) | "- \(.ts) 헤드리스 루프가 종료 코드 \(.exitCode) 로 끝남 (\(.log))") ]
           | if length == 0 then "없음." else .[] end ),
         "",

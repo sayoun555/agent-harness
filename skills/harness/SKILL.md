@@ -134,11 +134,12 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 2. 워크플로우 경로를 얻어 Workflow 도구로 실행한다.
    ```bash
    .harness/bin/harness path workflow
-   .harness/bin/harness feature preflight --json | jq -c .agents
+   .harness/bin/harness feature preflight --json | jq -c '{agents, models: (.models // {})}'
    .harness/bin/harness path project
    ```
-   `Workflow({ scriptPath: "<첫 줄 출력>", args: { maxIterations: 20, agents: <둘째 줄 출력>, projectRoot: "<셋째 줄 출력>" } })`
+   `Workflow({ scriptPath: "<첫 줄 출력>", args: { maxIterations: 20, agents: <둘째 줄의 agents>, models: <둘째 줄의 models>, projectRoot: "<셋째 줄 출력>" } })`
    agents 를 넘기면 루프의 첫 명령부터 하네스 전용 에이전트를 쓴다(비어 있으면 기본 에이전트).
+   models 를 넘기면 사전 점검을 돌리는 첫 실행기부터 정한 모델(기본 haiku)로 돈다 — 넘기지 않으면 첫 실행기만 이 세션의 모델로 돈다.
    이 세션에 그 정의가 없으면(플러그인이 이 세션에 켜져 있지 않으면) 루프가 기본 에이전트로 바꿔 계속한다.
    projectRoot 를 넘기면 세션의 작업 디렉터리가 프로젝트 루트가 아니어도 루트에서 명령을 실행한다.
    경로는 프로젝트 안의 사본이다. 원본 경로로 바꾸지 않는다(작업 디렉터리 밖이라 거부된다).

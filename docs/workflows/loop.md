@@ -37,7 +37,7 @@
 ## 단계
 
 1. **셸 → 모델 전 점검** → `feature preflight` 와 고를 수 있는 대기 기능 수. 실패면 종료 1, 0개면 종료 0 — 모델을 부르지 않는다. `commands/loop.sh:cmd_run` · `ready_or_exit` · `pending_count`
-2. **셸 → headless claude** → 잠금 · 지난 멈춤 요청 지우기 · 워크플로우 사본 · `claude -p --output-format json` 에 Workflow 호출 프롬프트. `run_once` · `claude_command` · `loop_prompt` · `lib/shim.sh:ensure_workflow_copy`
+2. **셸 → headless claude** → 잠금 · 지난 멈춤 요청 지우기 · 워크플로우 사본 · `claude -p --output-format json` 에 Workflow 호출 프롬프트(인자에 역할별 모델 — 사전 점검 실행기부터 그 모델). `run_once` · `claude_command` · `loop_prompt` · `lib/shim.sh:ensure_workflow_copy`
 3. **하네스 → 워크플로우의 사전 점검** → 끊긴 진행 중 표시를 풀고 검증 뒤 바뀐 기능을 다시 연다. 결과로 이번 실행의 에이전트 · 모델 · 모드를 정한다. `commands/feature/prepare.sh:cmd_preflight`
 4. **하네스 → 바퀴마다 사용량 · 멈춤** → `loop tick` 한 번. 한도 · 예상 · 몫 · 멈춤 요청이면 8 로. `commands/loop.sh:cmd_tick` · `workflows/feature-loop.js:sessionPercentOf`
 5. **하네스 → 다음 기능** → 진행 중인 기능 먼저, 그다음 원장 순서. 없으면 8 로. `commands/feature/query.sh:cmd_next` · `lib/features.sh:next_pending_id`
@@ -45,7 +45,7 @@
 7. **워크플로우 → 범위 → 게이트 → 검증 → 기록** → 결과를 세고 4 로(아래 "한 바퀴"). `workflows/feature-loop.js:runSequential` · `gateReviewRecord`
 8. **하네스 → 끝 점검** → 통과 기능의 acceptance 재실행 · 전체 테스트. 멈춤이면 건너뛴다. `commands/feature/gate.sh:cmd_audit`
 9. **하네스 → 대기 판정 · 보고서 · 원장 커밋** → `trace report --stop-reason`. `commands/trace.sh:cmd_report` · `lib/report.sh:build_report`
-10. **셸 → 끝까지 돌았나** → `loop-end` 수 비교 · 비용 기록. 끊겼으면 보관 · 종료 1. `commands/loop.sh:run_once` · `loop_end_count` · `stop_unfinished_loop`
+10. **셸 → 끝까지 돌았나 · 비용 · 워커별 사용량** → `loop-end` 수 비교 · 비용 기록 · 대화 기록에서 워커별 사용량(흐름: [worker-usage.md](worker-usage.md)). 끊겼으면 보관 · 종료 1, 끝까지 돌았으면 보고서를 다시 만든다. `commands/loop.sh:run_once` · `loop_end_count` · `record_worker_usage` · `record_unfinished_loop`
 
 ### 한 바퀴 — 구현에서 기록까지
 
@@ -76,7 +76,7 @@
 2. **하네스 → 다음 tick 이 요청을 읽고 지운다** → stopped, audit 건너뜀. `cmd_tick`
 3. **워크플로우 → 사용량 멈춤** → usage-limit. `sessionPercentOf`
 4. **하네스 → 끝 기록** → loop-end, 남은 시도 보관, 원장 커밋. `park_attempts_left_in_tree`
-5. **셸 → 끊김 · `--now` 마무리** → 보관 · 보고서. `finish_stopped_loop` · `stop_unfinished_loop`
+5. **셸 → 끊김 · `--now` 마무리** → 보관 · 보고서. `finish_stopped_loop` · `record_unfinished_loop`
 6. **셸 → 리셋 기다리기** → 600초마다 사용량. `wait_for_usage_reset` · `wait_or_stop`
 7. **셸 → 사전 점검부터 다시** → `ready_or_exit` · `run_once`
 8. **하네스 → 보관본 되살리기** → 다음 `feature start` 에서. `lib/prompts.sh:resume_after_decision`
@@ -91,7 +91,7 @@
 
 ### `commands/loop.sh:run_once` · `loop_end_count`
 
-- **하는 일:** 잠금 1~3줄에 loop run pid · 로그 · claude pid 를 적고 그 자리에서 claude 가 된다(`exec`). 끝나면 trace 의 `loop-end` 수를 실행 전과 견주고, 결과 JSON 의 비용 · 토큰 · 턴을 `loop-run` 으로 남긴다(`run_cost_json`).
+- **하는 일:** 잠금 1~3줄에 loop run pid · 로그 · claude pid 를 적고 그 자리에서 claude 가 된다(`exec`). 끝나면 trace 의 `loop-end` 수를 실행 전과 견주고, 결과 JSON 의 비용 · 토큰 · 턴을 `loop-run` 으로, 워커별 사용량을 `loop-usage` 로 남긴다(`run_cost_json` · `record_worker_usage` — [worker-usage.md](worker-usage.md)).
 - **왜 pid:** `loop stop --now` 가 끝낼 대상이다(현장 보고 K1). **왜 `loop-end` 를 세나:** 끊겨도 종료 코드는 0 이고 로그 문구는 버전마다 다르다(J1). 시험: `test_loop_run_waits_for_workflow_and_fails_when_cut` · `test_loop_run_records_headless_cost`.
 
 ### `workflows/feature-loop.js:runHarness` · `lastJsonLine` · `spawn`
@@ -149,7 +149,7 @@
 - **하는 일:** `unreviewed_ids` 마다 대조표 파일이 있으면 판정한다. 승인 → `unreviewed` · `recordedChange` 지움. 반려 → `record_failure`("리뷰 반려(기록 뒤 검증)") · pending. 파일 없음 → missing.
 - **왜:** 기록된 코드는 park 가 보관하지 않는다 — 다음 시도가 그 위에서 고친다(Z2). 시험: `test_light_mode_records_gated_feature_and_batch_review_settles_it`.
 
-### `commands/loop.sh:cmd_stop` · `finish_stopped_loop` · `stop_unfinished_loop`
+### `commands/loop.sh:cmd_stop` · `finish_stopped_loop` · `record_unfinished_loop`
 
 - **하는 일:** 기본은 stop 파일만. `--now` 는 claude 트리를 끝내고, `run_once` 가 진행 중 기능을 `park_in_flight_for_resume`(다음 구현이 되살림) 후 stopped 보고서. 끊긴 실행도 같은 보관 후 interrupted 보고서 — `--wait-for-reset` 이고 끊긴 뒤 사용량이 기준에 닿아 있으면 리셋을 기다리고, 아니면 종료 1.
 - **바뀐 것(0.3.22):** 예전에는 `--now` 가 되살리지 않는 보관(`park`)을 해 다음 구현자가 하던 일을 처음부터 다시 했고, 그 이유는 기록에 없었다. 끊긴 실행은 `--wait-for-reset` 이어도 바로 종료 1 이었다. 시험: `test_loop_stop_now_ends_running_loop_and_parks_in_flight` · `test_loop_waits_for_reset_after_a_usage_cut`.

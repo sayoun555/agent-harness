@@ -24,6 +24,8 @@
 | `--disable-slash-commands` 만 | 40,504 | 보임 | 보임 |
 | `--safe-mode` | 3,236 | 안 보임 | 안 보임 |
 
+> 2026-12-18 덧붙임: 이 표는 도구를 하나도 주지 않은(`--tools ""`) 세션 값이다. 도구를 그대로 둔 세션은 47,856 → 20,000, 루프의 검증자 하위 에이전트 요청 하나는 7,674 → 3,848 이었다([worker-session-cost.md](worker-session-cost.md)). 이 조건 없이 3,997 을 옮긴 곳을 고쳤다(T18).
+
 - 이 기계에서 headless 세션 시작 비용의 약 9할(약 36,500 토큰)은 Claude Code 자체가 아니라 사용자 범위 설정이었다 — 사용자 MCP 서버(약 27,000), 전역 CLAUDE.md 와 그 밖(약 9,000). 값은 사용자의 설정에 따라 다르다.
 - 예전에 잰 "에이전트 시작 비용 약 39,000 토큰"([explorer-accuracy.md](explorer-accuracy.md), [claude-design.md](claude-design.md))에도 이것이 섞여 있었다.
 - 조사 에이전트가 도구를 켠 채로 잰 값: 기본 42,437 → `--setting-sources project,local --strict-mcp-config` 19,826. MCP 9 → 0, skills 101 → 20, 사용자 훅 5개 실행 → 0.

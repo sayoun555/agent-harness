@@ -614,6 +614,35 @@ async function runReviewerUnavailable() {
   }
 }
 
+// 실행 15: loop run 이 args.models 를 넘기면 사전 점검을 돌리는 첫 실행기부터 그 모델로 뜬다. 넘기지 않으면 첫 실행기만
+//   세션 모델(model 없음)이다 — 현장 실행 기록에서 실행기 13개 가운데 preflight 하나만 opus 였다(docs/research/worker-session-cost.md).
+//   사전 점검 뒤에는 둘 다 결과의 모델(기본 haiku)이다.
+async function runModelsFromArgs() {
+  for (const [args, expected] of [[{ models: { runner: 'haiku' } }, 'haiku'], [{}, undefined]]) {
+    const project = makeProject(LEDGER)
+    addFeature(project, 'a', 'a', 'test -f src/a.js')
+    const firstModel = {}
+    async function agent(prompt, opts = {}) {
+      const keys = schemaKeys(opts)
+      if (keys.includes('exitCode')) {
+        if (!(opts.label in firstModel)) firstModel[opts.label] = opts.model
+        return runCommandNode(project, prompt)
+      }
+      if (keys.includes('filesChanged')) return { needsDecision: true, question: '어느 쪽?', summary: '', filesChanged: [] }
+      throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+    }
+    try {
+      const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: () => {}, args, budget: noBudget })
+      await run()
+      assert.equal(firstModel.preflight, expected, `사전 점검 실행기의 모델 (args ${JSON.stringify(args)})`)
+      assert.equal(firstModel['선택#1'], 'haiku', '사전 점검 뒤에는 결과의 모델')
+    } finally {
+      rmSync(project, { recursive: true, force: true })
+    }
+  }
+  console.log('✓ 실행 15: args.models 를 받으면 사전 점검 실행기부터 그 모델로 뜬다')
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -629,6 +658,7 @@ try {
   await runLightLeftoverAndBudget()
   await runApprovedDuringEnd()
   await runReviewerUnavailable()
+  await runModelsFromArgs()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

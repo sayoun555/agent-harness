@@ -39,8 +39,8 @@
     {
       "lane": "cli",
       "title": "headless claude 띄우기",
-      "text": "잠금(.harness/loop.lock)을 잡고 지난 멈춤 요청을 지운다. 워크플로우 사본(.harness/bin/feature-loop.js)을 맞추고, claude -p --output-format json 에 'Workflow 도구를 한 번 호출하라' 는 프롬프트를 넘긴다. 인자: maxIterations(기본 20) · parallel · agents · projectRoot. --detach 면 nohup 으로 떼어 띄운다.",
-      "why": "Workflow 도구가 작업 디렉터리 밖 scriptPath 를 거부해 프로젝트 안 사본으로 돈다(lib/shim.sh 주석). headless claude 는 마지막 턴 뒤 10분이면 워크플로우를 끊어, 기다림 한도 0(끝까지)을 넘긴다(현장 보고 J1). 대화 세션에서 띄우면 도구 시간 제한에 함께 끊겼다(J14).",
+      "text": "잠금(.harness/loop.lock)을 잡고 지난 멈춤 요청을 지운다. 워크플로우 사본(.harness/bin/feature-loop.js)을 맞추고, claude -p --output-format json 에 'Workflow 도구를 한 번 호출하라' 는 프롬프트를 넘긴다. 인자: maxIterations(기본 20) · parallel · agents · models · projectRoot. --detach 면 nohup 으로 떼어 띄운다.",
+      "why": "Workflow 도구가 작업 디렉터리 밖 scriptPath 를 거부해 프로젝트 안 사본으로 돈다(lib/shim.sh 주석). headless claude 는 마지막 턴 뒤 10분이면 워크플로우를 끊어, 기다림 한도 0(끝까지)을 넘긴다(현장 보고 J1). 대화 세션에서 띄우면 도구 시간 제한에 함께 끊겼다(J14). models 는 사전 점검을 돌리는 첫 실행기부터 정한 모델로 돌게 넘긴다 — 넘기지 않던 때는 그 하나만 세션 모델(opus)이었다(시뮬레이션 실행 15).",
       "code": [
         "commands/loop.sh:run_once",
         "commands/loop.sh:claude_command",
@@ -139,14 +139,15 @@
     },
     {
       "lane": "cli",
-      "title": "끝까지 돌았나 · 비용 기록",
-      "text": "claude 가 끝나면 trace 의 loop-end 수를 실행 전과 견준다. 결과 JSON 의 비용 · 토큰 · 턴 · 시간을 loop-run 으로 남기고 로그 끝 40줄을 보인다. loop-end 가 늘지 않았으면 진행 중 시도를 보관하고 interrupted 보고서를 남긴 뒤 종료 1.",
-      "why": "claude 의 종료 코드는 워크플로우가 끊겨도 0 이고 로그 문구는 버전마다 달라, 워크플로우가 끝에 남기는 기록을 센다(현장 보고 J1). 비용 기록은 하네스가 해 모델 토큰이 늘지 않는다(test_loop_run_records_headless_cost).",
+      "title": "끝까지 돌았나 · 비용 · 워커별 사용량",
+      "text": "claude 가 끝나면 trace 의 loop-end 수를 실행 전과 견준다. 결과 JSON 의 비용 · 토큰 · 턴 · 시간을 loop-run 으로, 대화 기록에서 센 워커별 사용량을 loop-usage 로 남기고 로그 끝 40줄을 보인다. loop-end 가 늘지 않았으면 진행 중 시도를 보관하고 interrupted 보고서를 남긴 뒤 종료 1. 끝까지 돌았으면 보고서를 다시 만든다(워커별 사용량 절).",
+      "why": "claude 의 종료 코드는 워크플로우가 끊겨도 0 이고 로그 문구는 버전마다 달라, 워크플로우가 끝에 남기는 기록을 센다(현장 보고 J1). 비용 · 사용량 기록은 하네스가 해 모델 토큰이 늘지 않는다(test_loop_run_records_headless_cost). 결과 JSON 은 모델별 합만 줘서 워커별 값은 대화 기록에서 읽는다 — 흐름은 worker-usage.md.",
       "code": [
         "commands/loop.sh:run_once",
         "commands/loop.sh:loop_end_count",
         "commands/loop.sh:run_cost_json",
-        "commands/loop.sh:stop_unfinished_loop"
+        "commands/loop.sh:record_worker_usage",
+        "commands/loop.sh:record_unfinished_loop"
       ]
     }
   ],

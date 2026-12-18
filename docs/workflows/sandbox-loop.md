@@ -125,7 +125,7 @@
 
 ### `commands/loop.sh:claude_command` · `run_once`
 
-- **하는 일:** `claude_command` 는 `-p --output-format json` + `loop.headless.claudeArgs` + `--plugin-dir` + (켜져 있으면) `--settings`. `run_once` 는 잠금에 pid · 기록을 적고, 프롬프트를 표준 입력으로 넘기며 `exec` 로 claude 가 된다. 끝나면 `loop-run` trace 를 남기고, `loop-end` 기록이 늘지 않았으면 `stop_unfinished_loop` 로 보고서를 대신 남긴다.
+- **하는 일:** `claude_command` 는 `-p --output-format json` + `loop.headless.claudeArgs` + `--plugin-dir` + (켜져 있으면) `--settings`. `run_once` 는 잠금에 pid · 기록을 적고, 프롬프트를 표준 입력으로 넘기며 `exec` 로 claude 가 된다. 끝나면 `loop-run` trace 를 남기고, `loop-end` 기록이 늘지 않았으면 `record_unfinished_loop` 로 보고서를 대신 남긴다.
 - **왜 설정을 인자로:** 하네스가 샌드박스를 거는 곳은 이 한 곳이다. 그래서 대화 세션에서 스킬로 도는 루프에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다(lib/sandbox.sh 머리 주석).
 - **왜 끝까지 돌았나를 기록 수로:** claude 의 종료 코드는 워크플로우가 끊겨도 0 이다(`loop_end_count` 주석).
 

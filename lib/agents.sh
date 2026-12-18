@@ -27,6 +27,13 @@ plugin_enabled_for_project() {
   return 1
 }
 
+# loop run 이 이 하네스를 --plugin-dir 로 직접 실었는가 — HARNESS_PLUGIN_DIR 은 commands/loop.sh:claude_command 가 내보내고
+#   headless claude 와 그 안의 명령(사전 점검)이 물려받는다(HARNESS_LOOP 와 같은 길). 실었으면 정의가 그 세션에 있다.
+#   프로젝트 설정에서 켜지 않았어도 이름을 준다. 실측: 루프 격리를 켜고 플러그인을 켜지 않은 프로젝트의 실제 루프가
+#   이 하네스를 실어 놓고도 실행기 13개를 모두 기본 에이전트(workflow-subagent)로 띄웠다 — 실행기 하나 약 28,000 토큰,
+#   정의를 쓴 현장 실행기는 약 21,000(docs/research/worker-session-cost.md).
+plugin_loaded_by_loop() { [[ -n "${HARNESS_PLUGIN_DIR:-}" && -f "$HARNESS_PLUGIN_DIR/.claude-plugin/plugin.json" ]]; }
+
 # 같은 폴더면 같은 글자로 (Windows 는 claude 가 C:\x 로, Git Bash 가 /c/x 로 쓴다 — canonical_path 가 맞추고 대소문자는 여기서)
 comparable_path() {
   local path
@@ -84,8 +91,10 @@ figma_mcp_connected() {
 #   없으면 루프는 화면 확인 검증을 기본 에이전트로 띄운다 — 기본 에이전트는 켜진 MCP 를 모두 물려받아 시작 문맥이 크다
 #   (잰 값: 도구 지정 없음 24,204 토큰 · Bash + Figma + Playwright 13,020 · Bash 만 4,513, docs/guide/agents-and-mcp.md "운용 가이드").
 plugin_agents_json() {  # plugin_agents_json [mcp 상태 JSON] → {runner, implementer, reviewer[, figma…][, browserReviewer]} 또는 {}
-  plugin_enabled_for_project || { echo '{}'; return 0; }
-  [[ "$(plugin_install_state)" == missing ]] && { echo '{}'; return 0; }
+  if ! plugin_loaded_by_loop; then
+    plugin_enabled_for_project || { echo '{}'; return 0; }
+    [[ "$(plugin_install_state)" == missing ]] && { echo '{}'; return 0; }
+  fi
   local figma=false browser=false
   [[ -n "$(pending_figma_features)" ]] && figma_mcp_connected && figma=true
   jq -e --arg names "^($BROWSER_MCP_NAMES)\$" '[.[] | select(.state == "connected" and (.reviewHint // "") != "")]

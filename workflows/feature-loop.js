@@ -296,7 +296,9 @@ function implement(feature, mode, schema, extra = {}) {
 let EFFORT = {}
 function effortFor(role) { return EFFORT[role] ? { effort: EFFORT[role] } : {} }
 // 역할별 모델(loop.models). 비면 세션 모델. 실행기는 명령 원문만 돌려주니 가벼운 모델로 충분하다(현장 보고 Q P2-6)
-let MODELS = {}
+// 호출하는 쪽(loop run · 스킬)이 args.models 로 넘기면 사전 점검을 돌리는 첫 실행기부터 그 모델이다 — 넘기지 않던 때는
+//   preflight 실행기만 세션 모델(opus)로 돌았다(현장 실행 기록, docs/research/worker-session-cost.md).
+let MODELS = (args && args.models) || {}
 function modelFor(role) { return MODELS[role] ? { model: MODELS[role] } : {} }
 
 // 범위를 판단 요청보다 먼저 적는다. 판단 대기로 떠나며 보관할 때 그 기능의 파일만 치우게.
@@ -441,7 +443,7 @@ for (const note of preflight.notes || []) log(note)
 const AUTO_COMMIT = preflight.autoCommit !== false
 AGENTS = preflight.agents || {}
 EFFORT = preflight.effort || {}
-MODELS = preflight.models || {}
+MODELS = preflight.models || MODELS
 if (preflight.models) log(`모델: 실행기 ${MODELS.runner || '세션 모델'} · 구현 ${MODELS.implementer || '세션 모델'} · 검증 ${MODELS.reviewer || '세션 모델'}`)
 if (preflight.effort) log(`추론 노력: 구현 ${EFFORT.implementer || '세션 값'} · 검증 ${EFFORT.reviewer || '세션 값'}`)
 if (AGENTS.implementer && !agentsUnavailable) log('하네스 전용 에이전트 사용 (도구를 필요한 것만 가진 정의)')

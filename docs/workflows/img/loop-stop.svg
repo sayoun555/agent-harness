@@ -80,8 +80,8 @@
 <text x="441.9" y="933" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">loop.sh:run_once</text>
 <text x="441.9" y="948" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">loop.sh:finish_stopped_</text>
 <text x="441.9" y="963" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">loop</text>
-<text x="441.9" y="978" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">loop.sh:stop_unfinished_</text>
-<text x="441.9" y="993" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">loop</text>
+<text x="441.9" y="978" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">loop.sh:record_</text>
+<text x="441.9" y="993" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#8E6B01" text-anchor="start">unfinished_loop</text>
 <rect x="427.9" y="1088" width="196" height="168" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
 <rect x="427.9" y="1088" width="5" height="168" rx="2.5" fill="#AD8301"/>
 <circle cx="452.9" cy="1113" r="11" fill="#AD8301"/>

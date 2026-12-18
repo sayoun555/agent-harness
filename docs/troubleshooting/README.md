@@ -36,5 +36,8 @@
 | [T15](T15-silent-gate-failure-detail.md) | 출력 없이 실패한 게이트의 사유가 비었다 | 다음 구현자가 무엇이 틀렸는지 모른다 | `commands/feature/gate.sh` · `lib/cli.sh` |
 | [T16](T16-flow-figure-layout.md) | 워크플로우 그림에서 글자가 넘치고 화살표 · 이름표가 가려졌다 | 그림이 읽히지 않는다 | `lib/flow_svg.jq` |
 | [T17](T17-park-half-reverts-moved-file.md) | 보관이 옮긴 파일을 반만 되돌려 통과 기능 74개가 회귀로 열렸다 | 트리가 컴파일되지 않고, 끝 점검이 통과 기능을 모두 다시 연다 | `lib/changes.sh` · `lib/record.sh` · `commands/feature/gate.sh` |
+| [T18](T18-isolation-figure-without-conditions.md) | 루프 격리의 효과를 측정 조건 없이 옮겨 적었다(도구 없는 세션의 3,997) | 구조 판단에 틀린 숫자를 썼다 | `presets/_options.json` · `docs/guide/loop.md` · `commands/loop.sh` |
+| [T19](T19-isolation-drops-user-mcp-silently.md) | 루프 격리가 local 범위 MCP 를 못 보고, 사용자 범위 화면 확인 MCP 를 조용히 뺐다 | 격리하면 화면 확인 검증이 빠진 채 돈다 | `lib/mcp.sh` · `commands/feature/prepare.sh` |
+| [T20](T20-loaded-plugin-agents-unused.md) | 격리한 루프가 하네스를 실어 놓고도 전용 에이전트를 쓰지 않았다 | 실행기 한 번 약 28,000 토큰(전용이면 약 8,400) | `lib/agents.sh` · `commands/loop.sh` |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)
