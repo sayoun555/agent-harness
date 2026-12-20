@@ -139,6 +139,8 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
       CLAUDE_ARGS+=(--plugin-dir "$HARNESS_HOME"); loaded="$HARNESS_HOME"
     fi
   fi
+  # 에이전트별 MCP 정의(prepare_agent_mcp) — 서버가 그 에이전트에게만 붙는다
+  [[ -n "${HARNESS_AGENT_DEFS:-}" ]] && CLAUDE_ARGS+=(--agents "$HARNESS_AGENT_DEFS")
   # 실은 플러그인 폴더를 알린다 — 워크플로우 인자(loop_prompt)와 세션 안의 사전 점검이 그 정의의 이름을 쓴다(lib/agents.sh:plugin_loaded_by_loop)
   [[ -n "$loaded" ]] && export HARNESS_PLUGIN_DIR="$loaded"
   sandbox_enabled && CLAUDE_ARGS+=(--settings "$(sandbox_settings_json)")   # 샌드박스 안에서 (lib/sandbox.sh)
@@ -166,6 +168,7 @@ cmd_run() {
   [[ -z "$weekly_cap" || ( "$weekly_cap" =~ ^[1-9][0-9]*$ && "$weekly_cap" -le 100 ) ]] || die "$EXIT_USAGE" "--weekly-cap 은 1~100 의 정수(%)"
 
   require_features_file
+  prepare_agent_mcp   # 사전 점검보다 먼저 — 사전 점검이 이 정의로 화면 확인 · Figma 에이전트의 연결을 센다
   local ready=0
   ready_or_exit "$wait_reset" || ready=$?
   if [[ "$detach" -eq 1 && "$dry_run" -eq 0 ]]; then   # 사용량 대기도 떼어 낸 쪽이 잠금을 잡고 한다
@@ -298,6 +301,20 @@ run_once() {  # run_once <max> <parallel> <wait-ms>
   # 끝까지 돈 실행: 워크플로우는 세션 안에서 보고서를 만들어 그때는 워커별 사용량이 없다 — 세션이 끝난 지금 다시 만든다
   bash "$HARNESS_HOME/commands/trace.sh" report >/dev/null 2>&1 || true
   [[ "$code" -eq 0 ]] || die "$EXIT_GATE_FAILED" "loop: claude 가 $code 로 끝났다 — $log"
+}
+
+# 에이전트별 MCP: 붙일 수 있는 역할(화면 확인 · Figma)의 정의를 .harness/runs/agents.json 에 쓰고 HARNESS_AGENT_DEFS 로 알린다(lib/agents.sh).
+#   claude --agents 로 넘겨 그 에이전트에게만 서버가 붙는다. 이 셸의 사전 점검과 세션 안의 사전 점검이 같은 파일로 이름 · 연결을 센다.
+#   비밀값은 쓰지 않는다 — 서버가 이 프로세스의 환경 변수를 물려받는다(실측, T21). 붙일 역할이 없으면 아무것도 하지 않는다(예전과 같다).
+prepare_agent_mcp() {
+  local roles=() role defs="$RUNS_DIR/agents.json"
+  rm -f "$defs"
+  for role in $AGENT_MCP_ROLES; do [[ "$(agent_mcp_role_state "$role")" == ready ]] && roles+=("$role"); done
+  [[ ${#roles[@]} -gt 0 ]] || return 0
+  mkdir -p "$RUNS_DIR"
+  agent_mcp_defs_json "${roles[@]}" > "$defs"
+  jq -e 'type == "object" and length > 0' "$defs" >/dev/null 2>&1 || { rm -f "$defs"; return 0; }
+  export HARNESS_AGENT_DEFS="$defs"
 }
 
 # 세션이 끝난 뒤 워커(구현자 · 검증자 · 실행기)마다 쓴 토큰을 대화 기록에서 읽어 trace 에 loop-usage 로 남긴다(lib/session_usage.sh).

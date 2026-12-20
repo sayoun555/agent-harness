@@ -28,6 +28,36 @@
 .harness/bin/harness mcp
 ```
 
+## 에이전트별 MCP — 쓰는 에이전트에게만 붙인다
+
+`loop run` 은 MCP 서버를 그것을 쓰는 에이전트에게만 붙인다(설계: [agent-mcp.md](../design/agent-mcp.md), 기본 켜짐 `loop.headless.agentMcp.enabled`).
+
+| 에이전트 | 붙는 서버 | 붙는 조건 |
+|---|---|---|
+| 화면 확인 검증자 | `harness-playwright` | 프로젝트가 화면 확인을 권하고, 이 사용자가 playwright MCP 를 어느 범위에든 설정해 뒀고, `npx` 가 있다 |
+| Figma 구현자 · 검증자 | `harness-figma` | 이 컴퓨터 환경에 `FIGMA_API_KEY` 가 있고, `npx` 가 있다 |
+| 그 밖(구현자 · 검증자 · 실행기 · 본 세션) | 없음 | — |
+
+- **어떻게:** `loop run` 이 플러그인의 정의(`agents/*.md`)를 읽어, 서버를 적은 정의를 `.harness/runs/agents.json` 에 쓰고 `claude --agents` 로 넘긴다. 플러그인 에이전트는 정의 안의 서버를 무시해서(공식 문서) 이렇게 다시 넘긴다.
+- **왜:** 서버가 본 세션 · 다른 에이전트에 실리지 않는다. 루프 격리를 켜도 빠지지 않는다(T19 가 루프에서는 생기지 않는다). 컴퓨터마다의 사용자 MCP 설정에 기대지 않는다 — 다른 컴퓨터에서도 node(`npx`)와 키만 있으면 된다.
+- **이름이 `harness-…` 인 까닭:** 세션에 같은 이름의 서버가 있으면 에이전트가 둘을 다 받았다(실측, T21).
+- **대화 세션(스킬)으로 돌리는 루프**는 `--agents` 를 넘길 수 없어 예전처럼 세션의 MCP 를 쓴다.
+- **끄기:** `loop.headless.agentMcp.enabled` 를 `false` 로. 이 컴퓨터에서 `npx` 로 띄우지 못하면(사전 점검이 알린다) `loop.headless.agentMcp.<browser|figma>.definition` 을 그 컴퓨터에서 도는 명령으로 바꾼다.
+
+### Figma 키 두는 곳 — 컴퓨터마다
+
+하네스는 키를 저장하지도 출력하지도 않는다. 서버가 `loop run` 을 띄운 셸의 환경 변수 `FIGMA_API_KEY` 를 물려받는다(실측, T21). 정의 파일에 `${FIGMA_API_KEY}` 를 적어도 펼쳐지지 않는다.
+
+| 컴퓨터 | 예 |
+|---|---|
+| macOS | 키체인에 넣고(`security add-generic-password -a "$USER" -s figma-api-key -w`), `~/.zprofile` 에 `export FIGMA_API_KEY="$(security find-generic-password -s figma-api-key -w)"` |
+| Linux | `secret-tool store --label=figma service figma` 로 넣고, `~/.profile` 에 `export FIGMA_API_KEY="$(secret-tool lookup service figma)"`. 없으면 `~/.profile` 에 직접(파일 권한 600) |
+| Windows | 사용자 환경 변수: PowerShell `[Environment]::SetEnvironmentVariable('FIGMA_API_KEY', '<키>', 'User')` 뒤 새 터미널 |
+| CI | 저장소 비밀값을 작업의 `env: FIGMA_API_KEY: ${{ secrets.FIGMA_API_KEY }}` 로 |
+
+- cron 으로 돌리면 셸 설정을 읽지 않을 수 있다 — cron 줄에서 직접 내보내거나 `loop schedule` 이 내는 줄 앞에 붙인다.
+- **확인하지 못한 것:** 네이티브 Windows 에서 `npx` 를 그대로 띄울 수 있는지. 이 저장소에서 돌려 보지 못했다. 안 되면 사전 점검이 "npx 가 필요한데 이 컴퓨터에 없다" 를 내거나 서버가 뜨지 않는다 — 그때는 `definition.command` 를 그 컴퓨터에 맞게 바꾼다.
+
 ## 운용 가이드 — 서브에이전트 비용
 
 서브에이전트는 시작할 때 세션의 CLAUDE.md, 메모리, 켜진 플러그인·MCP 의 스킬과 도구 목록을 모두 싣는다. 기능마다 구현·검증 에이전트를 띄우므로 이 비용이 기능 수만큼 곱해진다.

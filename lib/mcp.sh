@@ -129,32 +129,51 @@ mcp_status_json() {
   if has_workspaces; then workspace_mcp_status_json "$cli_available" "$states" "$all_states"; return; fi
   start_command="$(cfg '.app.startCommand')"
 
-  local result='[]' item detect state dropped
+  local result='[]' item detect state dropped via
   while IFS= read -r item; do
     detect="$(jq -r '.detect' <<<"$item")"
     if [[ "$cli_available" -eq 1 ]]; then state="$(state_for "$detect" "$states")"; else state="$MCP_UNKNOWN"; fi
     dropped="$(dropped_by_isolation "$detect" "$state" "$all_states")"
-    result="$(jq -c --argjson item "$item" --arg state "$state" --arg start "${start_command:-앱 실행 명령}" --arg dropped "$dropped" \
+    via="$(mcp_via_agent "$(jq -r '.name' <<<"$item")")"
+    [[ -n "$via" ]] && { state="$MCP_CONNECTED"; dropped=""; }
+    result="$(jq -c --argjson item "$item" --arg state "$state" --arg start "${start_command:-앱 실행 명령}" --arg dropped "$dropped" --arg via "$via" \
       '. + [($item | del(.detect) | .state = $state
              | .reviewHint = ((.reviewHint // "") | gsub("\\{startCommand\\}"; $start))
-             | if $dropped == "" then . else .droppedByIsolation = $dropped end)]' <<<"$result")"
+             | if $dropped == "" then . else .droppedByIsolation = $dropped end
+             | if $via == "" then . else .via = $via end)]' <<<"$result")"
   done < <(load_config; jq -c '(.mcp.recommended // [])[]' <<<"$RESOLVED_CONFIG")
   printf '%s\n' "$result"
 }
 
 workspace_mcp_status_json() {  # workspace_mcp_status_json <cli 있음 1|0> <루프에 실리는 서버 상태들> <모든 서버 상태들>
-  local result='[]' entry detect state dropped
+  local result='[]' entry detect state dropped via
   while IFS= read -r entry; do
     detect="$(jq -r '.item.detect' <<<"$entry")"
     if [[ "$1" -eq 1 ]]; then state="$(state_for "$detect" "$2")"; else state="$MCP_UNKNOWN"; fi
     dropped="$(dropped_by_isolation "$detect" "$state" "${3:-}")"
-    result="$(jq -c --argjson entry "$entry" --arg state "$state" --arg dropped "$dropped" \
+    via="$(mcp_via_agent "$(jq -r '.item.name' <<<"$entry")")"
+    [[ -n "$via" ]] && { state="$MCP_CONNECTED"; dropped=""; }
+    result="$(jq -c --argjson entry "$entry" --arg state "$state" --arg dropped "$dropped" --arg via "$via" \
       '. + [($entry.item | del(.detect) | .state = $state
              | .reviewHint = ((.reviewHint // "") | gsub("\\{startCommand\\}"; ($entry.starts | if length > 0 then join(" 또는 ") else "앱 실행 명령" end)))
              | .workspaces = $entry.workspaces
-             | if $dropped == "" then . else .droppedByIsolation = $dropped end)]' <<<"$result")"
+             | if $dropped == "" then . else .droppedByIsolation = $dropped end
+             | if $via == "" then . else .via = $via end)]' <<<"$result")"
   done < <(workspace_mcp_recommendations | jq -c '.[]')
   printf '%s\n' "$result"
+}
+
+# 권하는 MCP 가 에이전트별 MCP 로 붙어 있으면 그 서버 이름(아니면 빈 출력) — loop run 이 --agents 로 넘긴 화면 확인 검증자 정의
+#   (lib/agents.sh). 그러면 세션 · 격리와 상관없이 연결로 센다. 대화 세션(HARNESS_AGENT_DEFS 없음)은 예전처럼 세션의 MCP 를 본다.
+#   루프 격리는 loop run 에만 걸린다. 격리를 켰고 loop run 이 붙일 수 있으면(역할 준비됨) 사람이 따로 돌린 사전 점검도 그렇게 센다 —
+#   아니면 loop run 이 붙일 서버를 "격리로 빠진다" 고 잘못 막는다(T19 의 막음은 붙일 수 없을 때만).
+mcp_via_agent() {  # mcp_via_agent <권하는 MCP 이름>
+  declare -F agent_def_has >/dev/null || return 0   # lib/agents.sh 를 싣지 않은 명령(harness mcp) — 대화 세션과 같다
+  [[ "$1" =~ ^($BROWSER_MCP_NAMES)$ ]] || return 0
+  if agent_def_has harness-browser-reviewer || { loop_isolated && [[ "$(agent_mcp_role_state browser)" == ready ]]; }; then
+    cfg '.loop.headless.agentMcp.browser.server'
+  fi
+  return 0
 }
 
 # 격리 때문에 빠지는 서버 이름 (아니면 빈 출력): 격리했고, 루프에서는 연결이 아닌데, 모든 범위로 보면 연결돼 있다
@@ -188,7 +207,8 @@ mcp_status_text() {
   jq -r '
     def icon: if . == "connected" then "✅" elif . == "needs-auth" then "🔑" elif . == "unknown" then "❔" else "➕" end;
     .[] |
-    if (.droppedByIsolation // "") != "" then "⛔ MCP \(.name): 연결돼 있지만 사용자 범위(\(.droppedByIsolation))라 격리한 루프에는 실리지 않는다 — 위 사전 점검 문제의 명령으로 이 프로젝트에 더한다"
+    if (.via // "") != "" then "✅ MCP \(.name): 화면 확인 검증자에게만 붙인다(\(.via), loop run) — 루프 검증자가 \(.purpose)"
+    elif (.droppedByIsolation // "") != "" then "⛔ MCP \(.name): 연결돼 있지만 사용자 범위(\(.droppedByIsolation))라 격리한 루프에는 실리지 않는다 — 위 사전 점검 문제의 명령으로 이 프로젝트에 더한다"
     elif .state == "connected" then "\(.state | icon) MCP \(.name): 연결됨 — 루프 검증자가 \(.purpose)"
     elif .state == "needs-auth" then "\(.state | icon) MCP \(.name): 인증 필요 — Claude Code 에서 /mcp 로 인증하면 \(.purpose)"
     elif .state == "unknown" then "\(.state | icon) MCP \(.name): claude CLI 가 없어 확인 못 함"

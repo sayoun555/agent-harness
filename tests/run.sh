@@ -5,6 +5,8 @@
 #   bash tests/run.sh 이름패턴    이름에 패턴이 들어간 테스트만
 #
 set -uo pipefail
+# 이 컴퓨터의 Figma 키가 시험에 새지 않게 — 있으면 loop run 이 Figma 에이전트에 서버를 붙인다(lib/agents.sh, docs/design/agent-mcp.md)
+unset FIGMA_API_KEY
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HARNESS="$ROOT/bin/harness"
@@ -5609,7 +5611,8 @@ test_loop_isolation_drops_user_settings() {
 test_loop_isolation_mcp_local_scope_and_dropped_server() {
   add_feature a "에이" 'true'
   h options on loop-isolation >/dev/null 2>&1
-  jq '.loop.models = {implementer: "opus", reviewer: "opus"}' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  # 에이전트별 MCP 를 끈 경우다 — 켜져 있으면 loop run 이 검증자에게 직접 붙여 막지 않는다(test_loop_run_attaches_mcp_only_to_agents_that_use_it)
+  jq '.loop.models = {implementer: "opus", reviewer: "opus"} | .loop.headless.agentMcp.enabled = false' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
   recommend_playwright
   local bin cfg out problems
   cfg="$(mktemp -d)"
@@ -5650,6 +5653,45 @@ test_isolated_loop_names_agents_of_plugin_it_loads() {
   assert_contains "$out" '"runner":"agent-harness:harness-runner"'
   assert_eq "$(HARNESS_PLUGIN_DIR="$ROOT" h feature preflight --json | jq -r '.agents.reviewer')" "agent-harness:harness-reviewer" "(세션 안의 사전 점검 — 물려받은 HARNESS_PLUGIN_DIR)"
   assert_eq "$(HARNESS_PLUGIN_DIR=/no/such/dir h feature preflight --json | jq -c '.agents')" "{}" "(실린 플러그인이 아니면 그대로)"
+}
+
+# 에이전트별 MCP(docs/design/agent-mcp.md): loop run 이 claude --agents 로 넘기는 정의 안에 서버를 적어, 쓰는 에이전트에게만 붙인다 —
+#   화면 확인 검증자에게 harness-playwright, Figma 구현자 · 검증자에게 harness-figma. 화면 확인은 그 MCP 를 이 사용자가 설정해 둔 때만
+#   (예전처럼 사람이 고른 것), Figma 는 키가 환경에 있을 때만. 키 값은 정의에 쓰지 않는다(서버가 환경에서 물려받는다, T21)
+test_loop_run_attaches_mcp_only_to_agents_that_use_it() {
+  add_feature a "에이" 'true'
+  recommend_playwright
+  local cfg bin out defs=.harness/runs/agents.json
+  cfg="$(mktemp -d)"
+  bin="$(fake_claude_bin '')"
+  printf '#!/bin/sh\nexit 0\n' > "$bin/npx"; chmod +x "$bin/npx"
+  out="$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h loop run --dry-run)"
+  assert_not_contains "$out" "--agents" "(화면 확인 MCP 를 설정해 두지 않은 사용자)"
+  echo '{"mcpServers": {"playwright": {"command": "npx"}}}' > "$cfg/.claude.json"
+  out="$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h loop run --dry-run)"
+  assert_contains "$out" "--agents"
+  assert_eq "$(jq -c 'keys' "$defs")" '["harness-browser-reviewer"]' "(Figma 키가 없으면 Figma 에이전트는 없다)"
+  assert_eq "$(jq -c '."harness-browser-reviewer" | {tools, servers: [.mcpServers[] | keys[]]}' "$defs")" \
+    '{"tools":["Bash","Read","Grep","Glob","mcp__harness-playwright"],"servers":["harness-playwright"]}'
+  assert_contains "$(jq -r '."harness-browser-reviewer".prompt' "$defs")" "너는 하네스가 띄운 독립 검증자다" "(플러그인 정의의 본문)"
+  out="$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" FIGMA_API_KEY=secret-xyz h loop run --dry-run)"
+  assert_eq "$(jq -c 'keys' "$defs")" '["harness-browser-reviewer","harness-figma-implementer","harness-figma-reviewer"]'
+  assert_eq "$(jq -c '."harness-figma-implementer".tools' "$defs")" '["Bash","Read","Edit","Write","Grep","Glob","mcp__harness-figma"]'
+  assert_not_contains "$(cat "$defs") $out" "secret-xyz" "(키는 정의 · 출력에 없다)"
+  # 루프 격리여도 막지 않는다 — 서버가 세션이 아니라 그 에이전트에 붙는다. 세션 안의 사전 점검은 정의 파일로 이름을 고른다
+  h options on loop-isolation >/dev/null 2>&1
+  jq '.loop.models = {implementer: "opus", reviewer: "opus"}' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "격리"
+  out="$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h feature preflight --json)"
+  assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "사용자 범위에만"
+  assert_eq "$(jq -r '.mcp[0] | "\(.state) \(.via)"' <<<"$out")" "connected harness-playwright"
+  out="$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" HARNESS_AGENT_DEFS="$PWD/$defs" h feature preflight --json)"
+  assert_eq "$(jq -r '.agents.browserReviewer' <<<"$out")" "harness-browser-reviewer"
+  # 서버를 띄울 명령이 이 컴퓨터에 없으면 붙이지 않고 알린다(세션의 MCP 를 쓴다)
+  jq '.loop.headless.agentMcp.browser.definition.command = "no-such-mcp-launcher"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "명령 없음"
+  assert_not_contains "$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h loop run --dry-run)" "--agents"
+  assert_contains "$(PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" h feature preflight --json | jq -r '.notes | join(" ")')" "no-such-mcp-launcher 가 필요한데 이 컴퓨터에 없다"
 }
 
 # 출력 없이 실패한 단계(grep -q 로 쓴 acceptance)는 빈 요약 · 빈 로그 대신 종료 코드를 사유로 남긴다

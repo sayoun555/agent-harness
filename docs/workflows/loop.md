@@ -37,7 +37,7 @@
 ## 단계
 
 1. **셸 → 모델 전 점검** → `feature preflight` 와 고를 수 있는 대기 기능 수. 실패면 종료 1, 0개면 종료 0 — 모델을 부르지 않는다. `commands/loop.sh:cmd_run` · `ready_or_exit` · `pending_count`
-2. **셸 → headless claude** → 잠금 · 지난 멈춤 요청 지우기 · 워크플로우 사본 · `claude -p --output-format json` 에 Workflow 호출 프롬프트(인자에 역할별 모델 — 사전 점검 실행기부터 그 모델). `run_once` · `claude_command` · `loop_prompt` · `lib/shim.sh:ensure_workflow_copy`
+2. **셸 → headless claude** → 잠금 · 지난 멈춤 요청 지우기 · 워크플로우 사본 · `claude -p --output-format json` 에 Workflow 호출 프롬프트(인자에 역할별 모델 — 사전 점검 실행기부터 그 모델). 화면 확인 · Figma 에이전트 정의는 서버를 적어 `--agents` 로. `run_once` · `claude_command` · `loop_prompt` · `lib/shim.sh:ensure_workflow_copy` · `prepare_agent_mcp`
 3. **하네스 → 워크플로우의 사전 점검** → 끊긴 진행 중 표시를 풀고 검증 뒤 바뀐 기능을 다시 연다. 결과로 이번 실행의 에이전트 · 모델 · 모드를 정한다. `commands/feature/prepare.sh:cmd_preflight`
 4. **하네스 → 바퀴마다 사용량 · 멈춤** → `loop tick` 한 번. 한도 · 예상 · 몫 · 멈춤 요청이면 8 로. `commands/loop.sh:cmd_tick` · `workflows/feature-loop.js:sessionPercentOf`
 5. **하네스 → 다음 기능** → 진행 중인 기능 먼저, 그다음 원장 순서. 없으면 8 로. `commands/feature/query.sh:cmd_next` · `lib/features.sh:next_pending_id`
@@ -92,6 +92,7 @@
 ### `commands/loop.sh:run_once` · `loop_end_count`
 
 - **하는 일:** 잠금 1~3줄에 loop run pid · 로그 · claude pid 를 적고 그 자리에서 claude 가 된다(`exec`). 끝나면 trace 의 `loop-end` 수를 실행 전과 견주고, 결과 JSON 의 비용 · 토큰 · 턴을 `loop-run` 으로, 워커별 사용량을 `loop-usage` 로 남긴다(`run_cost_json` · `record_worker_usage` — [worker-usage.md](worker-usage.md)).
+- **`prepare_agent_mcp`(사전 점검보다 먼저):** 화면 확인 · Figma 에이전트가 쓸 MCP 서버를 그 정의에 적어 `.harness/runs/agents.json` 으로 만들고 `claude --agents` 로 넘긴다. 왜: 서버가 본 세션 · 다른 에이전트에 실리지 않고, 격리해도 빠지지 않는다. 사전 점검이 같은 파일(`HARNESS_AGENT_DEFS`)로 이름 · 연결을 센다 — 흐름 · 실측은 [agent-mcp 설계](../design/agent-mcp.md) · T21.
 - **왜 pid:** `loop stop --now` 가 끝낼 대상이다(현장 보고 K1). **왜 `loop-end` 를 세나:** 끊겨도 종료 코드는 0 이고 로그 문구는 버전마다 다르다(J1). 시험: `test_loop_run_waits_for_workflow_and_fails_when_cut` · `test_loop_run_records_headless_cost`.
 
 ### `workflows/feature-loop.js:runHarness` · `lastJsonLine` · `spawn`

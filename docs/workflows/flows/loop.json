@@ -39,14 +39,15 @@
     {
       "lane": "cli",
       "title": "headless claude 띄우기",
-      "text": "잠금(.harness/loop.lock)을 잡고 지난 멈춤 요청을 지운다. 워크플로우 사본(.harness/bin/feature-loop.js)을 맞추고, claude -p --output-format json 에 'Workflow 도구를 한 번 호출하라' 는 프롬프트를 넘긴다. 인자: maxIterations(기본 20) · parallel · agents · models · projectRoot. --detach 면 nohup 으로 떼어 띄운다.",
-      "why": "Workflow 도구가 작업 디렉터리 밖 scriptPath 를 거부해 프로젝트 안 사본으로 돈다(lib/shim.sh 주석). headless claude 는 마지막 턴 뒤 10분이면 워크플로우를 끊어, 기다림 한도 0(끝까지)을 넘긴다(현장 보고 J1). 대화 세션에서 띄우면 도구 시간 제한에 함께 끊겼다(J14). models 는 사전 점검을 돌리는 첫 실행기부터 정한 모델로 돌게 넘긴다 — 넘기지 않던 때는 그 하나만 세션 모델(opus)이었다(시뮬레이션 실행 15).",
+      "text": "잠금(.harness/loop.lock)을 잡고 지난 멈춤 요청을 지운다. 워크플로우 사본(.harness/bin/feature-loop.js)을 맞추고, claude -p --output-format json 에 'Workflow 도구를 한 번 호출하라' 는 프롬프트를 넘긴다. 인자: maxIterations(기본 20) · parallel · agents · models · projectRoot. 화면 확인 · Figma 에이전트의 정의는 서버를 적어 --agents 로 넘긴다. --detach 면 nohup 으로 떼어 띄운다.",
+      "why": "Workflow 도구가 작업 디렉터리 밖 scriptPath 를 거부해 프로젝트 안 사본으로 돈다(lib/shim.sh 주석). headless claude 는 마지막 턴 뒤 10분이면 워크플로우를 끊어, 기다림 한도 0(끝까지)을 넘긴다(현장 보고 J1). 대화 세션에서 띄우면 도구 시간 제한에 함께 끊겼다(J14). models 는 사전 점검을 돌리는 첫 실행기부터 정한 모델로 돌게 넘긴다 — 넘기지 않던 때는 그 하나만 세션 모델(opus)이었다(시뮬레이션 실행 15). --agents: MCP 서버를 그것을 쓰는 에이전트에게만 붙인다 — 본 세션에 실리지 않고 격리해도 빠지지 않는다(T21, docs/design/agent-mcp.md).",
       "code": [
         "commands/loop.sh:run_once",
         "commands/loop.sh:claude_command",
         "commands/loop.sh:loop_prompt",
         "lib/shim.sh:ensure_workflow_copy",
-        "commands/loop.sh:acquire_lock"
+        "commands/loop.sh:acquire_lock",
+        "commands/loop.sh:prepare_agent_mcp"
       ],
       "out": "Workflow(feature-loop.js, args)"
     },

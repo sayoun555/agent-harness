@@ -38,3 +38,8 @@ M35	commands/feature/prepare.sh	done < <(isolation_mcp_problems "$mcp_json")	don
 M36	commands/loop.sh	+ (if $models == null then {} else {models: $models} end)	+ {}	passes_models	loop run 이 모델을 워크플로우 인자로 넘긴다
 M37	commands/loop.sh	  bash "$HARNESS_HOME/commands/trace.sh" report >/dev/null 2>&1 || true	  :	records_worker_usage	끝까지 돈 실행은 세션이 끝난 뒤 보고서를 다시 만든다
 M38	lib/agents.sh	  if ! plugin_loaded_by_loop; then	  if true; then	names_agents_of_plugin	격리 루프가 실은 하네스의 전용 에이전트 이름을 넘긴다
+M39	lib/agents.sh	select(. != "" and (startswith("mcp__") | not))	select(. != "")	attaches_mcp_only	에이전트별 MCP: 정의의 MCP 도구를 하네스 서버 하나로 바꾼다
+M40	lib/agents.sh	  mcp_configured_anywhere "(^|:)($BROWSER_MCP_NAMES)\$"	  true	attaches_mcp_only	에이전트별 MCP: 화면 확인은 사람이 그 MCP 를 설정해 둔 때만
+M41	lib/agents.sh	    [[ -n "${!var:-}" ]] || { echo "no-env:$var"; return 0; }	    :	attaches_mcp_only	에이전트별 MCP: 필요한 환경 변수(키)가 없으면 붙이지 않는다
+M42	commands/loop.sh	  [[ -n "${HARNESS_AGENT_DEFS:-}" ]] && CLAUDE_ARGS+=(--agents "$HARNESS_AGENT_DEFS")	  :	attaches_mcp_only	loop run 이 에이전트 정의를 --agents 로 넘긴다
+M43	lib/mcp.sh	    cfg '.loop.headless.agentMcp.browser.server'	    :	attaches_mcp_only	에이전트에 붙는 화면 확인 MCP 를 연결로 센다(격리여도 막지 않는다)

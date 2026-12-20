@@ -344,6 +344,15 @@ check_mode_config() {
   return 0
 }
 
+# 에이전트별 MCP(lib/agents.sh): 화면 확인을 쓰는데 서버를 띄울 명령(npx 등)이 이 컴퓨터에 없으면 알린다 — 그러면 loop run 은
+#   예전처럼 세션의 MCP 를 쓴다. Figma 쪽 빈 키는 figma_mcp_notice 가 기능 이름과 함께 알린다.
+note_agent_mcp_gaps() {
+  local state
+  state="$(agent_mcp_role_state browser)"
+  [[ "$state" == no-command:* ]] && PREFLIGHT_NOTES+=("화면 확인 MCP 를 검증자에게만 붙이려면 ${state#no-command:} 가 필요한데 이 컴퓨터에 없다 — loop run 은 세션의 MCP 를 쓴다(loop.headless.agentMcp.browser.definition 을 이 컴퓨터에서 도는 명령으로 바꿀 수 있다)")
+  return 0
+}
+
 # 샌드박스 루프(loop.headless.sandbox.enabled): 이 기계에서 켤 수 없으면 시작하지 않는다 — claude 도 failIfUnavailable 로 멈추지만
 #   모델을 부르기 전에 알린다. 허용한 통신 · 쓰기 자리를 보여 준다(빌드가 막히면 여기에 더한다).
 check_sandbox_ready() {
@@ -417,6 +426,7 @@ cmd_preflight() {
   local figma_notice
   figma_notice="$(figma_mcp_notice)"
   [[ -n "$figma_notice" ]] && PREFLIGHT_NOTES+=("$figma_notice")
+  note_agent_mcp_gaps
   local ok=true problems_json='[]' notes_json='[]' mcp_json workspaces_json=null line
   # MCP 는 막지 않는다. 연결 상태만 싣는다 (루프가 검증자 지시를 고른다).
   #   하나만 막는다: 루프 격리 때문에 지금 쓰던 MCP 가 루프에서 빠질 때 — 화면 확인 같은 검증이 조용히 빠진다(lib/mcp.sh:isolation_mcp_problems).
