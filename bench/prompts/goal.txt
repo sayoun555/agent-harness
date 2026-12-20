@@ -1,0 +1,1 @@
+Implement the web application specified in SPEC.md in this repository. The application source lives in src/ and is served by the dev server configured in this repository; dependencies are already installed in node_modules. Implement every task in SPEC.md completely and verify your work. Later tasks build on earlier ones and must not break them.

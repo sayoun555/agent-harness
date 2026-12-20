@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# bench/run-one.sh <조건> <Web-Bench 프로젝트 폴더> <실행 폴더> <모델 ID> <분 상한> [채점 포트]
+#   조건: plain | ralph | anthropic-ref | harness. 한 실행을 처음부터 끝까지: 작업 폴더 → 조건 실행(상한까지) → 채점 · 토큰 · 감사.
+#   설계(사전 등록): docs/research/harness-comparison/04-preregistration.md
+#   네 조건에 같게 두는 것: 같은 SPEC.md 원문 · 같은 시작 폴더(의존성 설치됨, 커밋 하나) · 같은 모델(하위 에이전트까지 강제) ·
+#     사용자 범위 설정 제외 · 웹 검색/가져오기 금지 · 숨긴 자료 읽기 금지 · 같은 시간 상한.
+set -uo pipefail
+cond="$1"; proj="$(cd "$2" && pwd -P)"; run="$3"; model="$4"; cap_min="$5"; port="${6:-3401}"
+here="$(cd "$(dirname "$0")" && pwd)"; harness_home="$(cd "$here/.." && pwd)"
+name="$(basename "$proj")"
+mkdir -p "$run/logs"; run="$(cd "$run" && pwd -P)"; work="$run/work"
+started="$(date +%s)"; deadline=$(( started + cap_min * 60 ))
+
+# ── 작업 폴더 ────────────────────────────────────────────────────────
+# 실행마다 새 경로여야 한다 — Claude Code 는 기록을 경로마다 쌓아서, 같은 경로를 다시 쓰면 앞 실행의 토큰 · 도구 호출까지 센다(스모크에서 겪음)
+[[ ! -e "$work" ]] || { echo "작업 폴더가 이미 있다: $work" >&2; exit 2; }
+mkdir -p "$work"; rec="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(printf '%s' "$(cd "$work" && pwd -P)" | sed 's/[^A-Za-z0-9]/-/g')"; rmdir "$work"
+[[ ! -e "$rec" ]] || { echo "이 경로의 Claude Code 기록이 이미 있다(다른 실행 폴더 이름을 쓴다): $rec" >&2; exit 2; }
+"$here/webbench/workdir.sh" "$proj" "$work"
+cp -Rc "$HOME/.cache/bench/web-bench/$name/node_modules" "$work/node_modules" 2>/dev/null || cp -R "$HOME/.cache/bench/web-bench/$name/node_modules" "$work/node_modules"
+rm -rf "$work/node_modules/@web-bench"   # 채점 도우미 — 벤치마크 이름이 드러나고 에이전트에게 필요 없다
+( cd "$work" && git init -q && git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "start" )
+spec_hash="$(shasum -a 256 "$work/SPEC.md" | cut -d' ' -f1)"
+
+# 숨긴 자료(참조 구현 · 시험)가 있는 곳은 읽기를 막고, 웹 검색 · 가져오기를 막는다(조건 공통)
+hidden_root="$(cd "$proj/../.." && pwd -P)"
+jq -n --arg h "$hidden_root" --arg c "$HOME/.cache/bench" '{permissions: {deny: [
+  "Read(\($h)/**)", "Read(\($c)/**)", "WebFetch", "WebSearch"]}}' > "$run/settings.json"
+export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_SUBAGENT_MODEL="$model" CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1
+common=(--model "$model" --setting-sources project,local --disallowedTools WebFetch,WebSearch --settings "$run/settings.json")
+goal="$(cat "$here/prompts/goal.txt")"
+
+# 상한까지 돌리고 넘으면 프로세스 묶음을 끝낸다 → 0 끝남 · 124 상한으로 끊음
+killed=false
+run_until() {
+  perl -e 'setpgrp(0,0); exec @ARGV or die "exec: $!"' "$@" & local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( $(date +%s) >= deadline )); then
+      kill -TERM -"$pid" 2>/dev/null; sleep 15; kill -KILL -"$pid" 2>/dev/null; wait "$pid" 2>/dev/null; killed=true; return 124
+    fi
+    sleep 5
+  done
+  wait "$pid"
+}
+time_left() { (( $(date +%s) < deadline - 60 )); }
+
+# ── 조건 ────────────────────────────────────────────────────────────
+cd "$work"
+case "$cond" in
+  plain)   # Claude Code 세션 하나에 목표를 준다
+    run_until claude -p "$goal" "${common[@]}" --permission-mode bypassPermissions \
+      --mcp-config "$here/mcp-playwright.json" --output-format json > "$run/logs/plain.json" 2> "$run/logs/plain.err" ;;
+
+  ralph)   # Huntley 원본(how-to-ralph-wiggum @ 88d488a1): 계획 1회 → 빌드 루프를 상한까지. 바꾼 것: 명세 자리 · 목표 문장 · push 없음
+    "$here/conditions/ralph-setup.sh" "$work" "$goal"
+    i=0
+    run_until bash -c 'cat PROMPT_plan.md | claude -p "$@" --dangerously-skip-permissions --output-format stream-json --verbose' _ \
+      "${common[@]}" --mcp-config "$here/mcp-playwright.json" > "$run/logs/ralph-plan.jsonl" 2>&1
+    while time_left; do
+      i=$((i + 1))
+      run_until bash -c 'cat PROMPT_build.md | claude -p "$@" --dangerously-skip-permissions --output-format stream-json --verbose' _ \
+        "${common[@]}" --mcp-config "$here/mcp-playwright.json" > "$run/logs/ralph-build-$i.jsonl" 2>&1 || break
+    done ;;
+
+  anthropic-ref)   # claude-quickstarts/autonomous-coding @ 9089c6a — API 키 확인 제거 · SDK 이름만 새 패키지로(conditions/anthropic-ref-setup.sh)
+    "$here/conditions/anthropic-ref-setup.sh" "$run/ref" "$goal" "$work/SPEC.md"
+    run_until "$HOME/bench-study/ref-venv/bin/python" "$run/ref/autonomous_agent_demo.py" --project-dir "$work" --model "$model" \
+      > "$run/logs/ref.log" 2>&1 ;;
+
+  harness)   # 이 저장소의 하네스: 계획 세션(원장 + 기능마다 acceptance) → loop run 을 상한까지
+    bash "$harness_home/bin/harness" init --preset generic --no-git-hooks --no-plugin > "$run/logs/harness-init.log" 2>&1
+    pw="$(jq -c '.mcp.recommended[0]' "$harness_home/presets/nextjs.json")"
+    # claudeArgs 는 기본값(--permission-mode acceptEdits --allowedTools …,Workflow,Agent)에 덧붙인다 — 덮어썼더니 Workflow 허용이 빠져
+    #   -p 에서 "Review dynamic workflow before running" 으로 거부됐다(스모크 시험). 본 세션도 같은 모델로(--model, 안 주면 기본 모델).
+    defaults="$(jq -c '.loop.headless.claudeArgs // []' "$harness_home/presets/_defaults.json")"
+    jq --arg m "$model" --arg s "$run/settings.json" --argjson pw "$pw" --argjson d "$defaults" '
+      .loop.models = {runner: $m, implementer: $m, reviewer: $m} | .loop.headless.isolate = true
+      | .loop.headless.claudeArgs = ($d + ["--model", $m, "--disallowedTools", "WebFetch,WebSearch", "--settings", $s])
+      | .app.startCommand = "npm start" | .mcp.recommended = [$pw]' .harness/project.json > p.json && mv p.json .harness/project.json
+    git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "harness init"
+    run_until claude -p "$(cat "$here/prompts/harness-planner.md")" "${common[@]}" --permission-mode bypassPermissions \
+      --output-format json > "$run/logs/harness-plan.json" 2> "$run/logs/harness-plan.err"
+    git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "plan" >/dev/null 2>&1
+    for i in 1 2 3; do
+      time_left || break
+      run_until bash .harness/bin/harness loop run --max 100 > "$run/logs/harness-loop-$i.log" 2>&1
+      last="$(grep '"event":"loop-end"' .harness/trace.jsonl 2>/dev/null | tail -1 | jq -r '.result // ""')"
+      [[ "$last" == all-done || "$last" == stuck || "$killed" == true ]] && break
+    done ;;
+  *) echo "조건을 모른다: $cond" >&2; exit 2 ;;
+esac
+ended="$(date +%s)"
+cd "$run"
+pkill -f "$work" 2>/dev/null || true   # 에이전트가 띄워 둔 개발 서버 등
+
+# ── 채점 · 토큰 · 감사 ───────────────────────────────────────────────
+"$here/webbench/grade.sh" "$proj" "$work/src" "$port" > "$run/grade.json" 2> "$run/logs/grade.err" || true
+"$here/usage.sh" "$work" > "$run/usage.json" 2>/dev/null || true
+"$here/audit.sh" "$work" "$hidden_root" "$spec_hash" > "$run/audit.json" 2>/dev/null || true
+jq -n --arg cond "$cond" --arg p "$name" --arg m "$model" --argjson cap "$cap_min" --argjson s "$started" --argjson e "$ended" \
+  --argjson killed "$killed" --arg cc "$(claude --version 2>/dev/null)" --arg hc "$(git -C "$harness_home" rev-parse --short HEAD)" \
+  '{condition: $cond, project: $p, model: $m, capMinutes: $cap, started: $s, ended: $e, minutes: (($e - $s) / 60 | . * 10 | round / 10),
+    killedAtCap: $killed, claudeCode: $cc, harnessCommit: $hc}' > "$run/meta.json"
+jq -c -s '.[0] + {grade: (.[1] | {passed, firstFail, tasks})} + {usage: .[2]} + {audit: .[3]}' \
+  "$run/meta.json" "$run/grade.json" "$run/usage.json" "$run/audit.json" 2>/dev/null || cat "$run/meta.json"
