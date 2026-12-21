@@ -5072,6 +5072,35 @@ test_loop_run_passes_sandbox_settings() {
   assert_eq "$(jq -c '.sandbox.network | has("allowLocalBinding")' <<<"$settings")" "false" "(generic 은 로컬 포트를 열지 않는다)"
 }
 
+# claude 에 넘기는 설정은 하나로 합친다(T22): claude 는 --settings 를 여러 번 주면 마지막 것만 쓴다(실측 — 앞의 제외가 무시됐다).
+#   사용자가 claudeArgs 에 준 --settings · 샌드박스 · 격리의 전역 CLAUDE.md 제외(claudeMdExcludes)를 한 객체로, 배열은 이어 붙인다.
+#   격리 제외가 필요한 까닭: 홈 아래 프로젝트는 상위 폴더 탐색으로 전역 CLAUDE.md 가 "project instructions" 로 실려 --setting-sources 로 막히지 않는다
+test_loop_merges_settings_into_one_and_excludes_global_claude_md() {
+  add_feature a "첫째" 'true'
+  h options on loop-isolation >/dev/null 2>&1
+  jq '.loop.models = {implementer: "opus", reviewer: "opus"}
+      | .loop.headless.claudeArgs = ((.loop.headless.claudeArgs // []) + ["--settings", "{\"permissions\":{\"deny\":[\"Bash(rm:*)\"]}}"])
+      | .loop.headless.sandbox = {enabled: true}' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "격리 · 샌드박스 · 사용자 설정"
+  local bin platform cfg settings
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  platform="$(fake_platform Linux with-tools)"
+  cfg="$(mktemp -d)"
+  env PATH="$platform:$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run >/dev/null 2>&1
+  assert_eq "$(grep -cx -- '--settings' "$bin/args")" "1" "(--settings 는 한 번만 — 여러 번이면 마지막 것만 쓰인다)"
+  settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
+  assert_eq "$(jq -c '.permissions.deny' <<<"$settings")" '["Bash(rm:*)"]' "(사용자 설정이 살아 있다)"
+  assert_eq "$(jq -c '.sandbox.enabled' <<<"$settings")" "true" "(샌드박스도)"
+  assert_eq "$(jq -c '.claudeMdExcludes' <<<"$settings")" "$(jq -cn --arg d "$cfg" '[($d + "/CLAUDE.md"), ($d + "/rules/**")]')" "(격리의 전역 지시 제외)"
+  # 격리를 끄면 제외도 없다
+  h options off loop-isolation >/dev/null 2>&1
+  git add -A && git commit -qm "격리 끔"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  env PATH="$platform:$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run >/dev/null 2>&1
+  settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
+  assert_eq "$(jq -c 'has("claudeMdExcludes")' <<<"$settings")" "false"
+}
+
 # 빌드 · 테스트 도구가 샌드박스 안에서 돌게 더 여는 것(현장 보고 W1): 로컬 포트 · 소켓 · 샌드박스 밖 명령 · 시작 때 계산한 환경 변수
 test_sandbox_passes_toolchain_allowances() {
   add_feature a "첫째" 'true'

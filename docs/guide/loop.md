@@ -135,6 +135,8 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 **루프 격리(`harness options on loop-isolation`, 기본 꺼짐).** `loop run` 이 headless claude 를 `--setting-sources project,local` 로 띄운다. 사용자 범위 설정(`~/.claude` — 전역 CLAUDE.md · MCP · 훅 · 권한 · 모델 · effort)이 루프와 그 하위 에이전트에 실리지 않는다.
 - 왜: 이 기계에서 검증자 정의 하위 에이전트의 요청 하나가 7,674 → 3,848 토큰, 루프 세션 자체가 47,856 → 20,000 토큰이었다(`docs/research/worker-session-cost.md`, 기계마다 다르다). 차이는 대부분 전역 CLAUDE.md · 사용자 플러그인 · MCP 다. 이 값은 요청마다 다시 실린다. 사용자 개인 규칙이 루프의 구현자 · 검증자에 섞이는 것도 빠진다.
   - 앞 조사(`docs/research/anneal.md`)의 40,504 → 3,997 은 도구를 하나도 주지 않은 세션 값이다. 루프에 견줄 값이 아니다(T18).
+  - 홈 아래 프로젝트는 상위 폴더 탐색으로 전역 CLAUDE.md 가 "project instructions" 로 실린다 — `--setting-sources` 로 막히지 않아 격리가 `claudeMdExcludes` 로 뺀다(T22).
+- claude 에 넘기는 설정은 하나로 합친다: `claudeArgs` 의 `--settings` · 샌드박스 · 격리의 제외. claude 는 `--settings` 를 여러 번 주면 마지막 것만 쓴다(T22).
 - 켜면 할 것: `loop.models.implementer` · `reviewer` 를 적는다(비면 사전 점검이 멈춘다 — 사용자 설정의 모델이 빠져 기본 모델로 돌기 때문). 루프에서도 원하는 개인 규칙은 프로젝트 CLAUDE.md 로 옮긴다.
 - 화면 확인 · Figma MCP 는 `loop run` 이 그 에이전트 정의에 직접 붙인다(격리해도 빠지지 않는다 — [에이전트별 MCP](agents-and-mcp.md)). 붙일 수 없는 컴퓨터(`npx` · 키가 없음)나 대화 세션 루프에서는 이 프로젝트의 범위로 더한다. 저장소에 파일을 만들지 않으려면 local 범위(`claude mcp add-json --scope local <이름> "$(jq -c '.mcpServers["<이름>"]' ~/.claude.json)"`), 팀과 나누려면 `.mcp.json`. 사용자 범위에만 있으면 사전 점검이 멈추고 이 명령을 보여 준다 — 화면 확인이 조용히 빠지지 않게(T19).
 - 하네스 플러그인은 프로젝트 설정에서 켜 두면(`init` 의 기본) 그대로 실린다. 사용자 설정으로만 켰으면 `loop run` 이 이 하네스를 `--plugin-dir` 로 직접 싣고, 그 정의(전용 구현자 · 검증자 · 실행기)를 쓴다.

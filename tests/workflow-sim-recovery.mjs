@@ -643,6 +643,34 @@ async function runModelsFromArgs() {
   console.log('✓ 실행 15: args.models 를 받으면 사전 점검 실행기부터 그 모델로 뜬다')
 }
 
+// 실행 16: 실행기가 한 줄 JSON 을 옮겨 적다 토큰 사이에 줄을 바꿔도 결과를 읽는다 — 실험에서 haiku 실행기가 사전 점검 결과를 두 줄로 나눠
+//   "응답 없음" 으로 루프가 시작하지 못했다(found-by-harness-2 의 33).
+async function runSplitJsonReply() {
+  const project = makeProject(LEDGER)
+  addFeature(project, 'a', 'a', 'test -f src/a.js')
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) {
+      const r = runCommandNode(project, prompt)
+      if (opts.label === 'preflight') {
+        const at = r.stdout.indexOf(',"', Math.floor(r.stdout.length / 2))
+        if (at > 0) r.stdout = r.stdout.slice(0, at) + '\n' + r.stdout.slice(at)
+      }
+      return r
+    }
+    if (keys.includes('filesChanged')) return { needsDecision: true, question: '어느 쪽?', summary: '', filesChanged: [] }
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: () => {}, args: {}, budget: noBudget })
+    const result = await run()
+    assert.notEqual(result.stopReason, 'preflight-failed', '두 줄로 나뉜 사전 점검 결과를 읽는다')
+    console.log('✓ 실행 16: 실행기가 JSON 을 두 줄로 나눠 옮겨도 읽는다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -659,6 +687,7 @@ try {
   await runApprovedDuringEnd()
   await runReviewerUnavailable()
   await runModelsFromArgs()
+  await runSplitJsonReply()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }

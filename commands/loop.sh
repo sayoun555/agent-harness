@@ -125,12 +125,19 @@ loop_end_count() {
 
 claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
   CLAUDE_ARGS=(-p --output-format json)   # 끝에 결과 글과 함께 비용 · 토큰 · 턴이 온다 — trace 에 남긴다
-  local extra
-  while IFS= read -r extra; do [[ -n "$extra" ]] && CLAUDE_ARGS+=("$extra"); done < <(cfg_lines '.loop.headless.claudeArgs')
+  local extra next_is_settings=0 user_settings=()
+  # claudeArgs 의 --settings 는 따로 모아 하나로 합친다(loop_settings_json) — claude 는 --settings 를 여러 번 주면 마지막 것만 쓴다(실측 T22)
+  while IFS= read -r extra; do
+    [[ -n "$extra" ]] || continue
+    if [[ "$next_is_settings" -eq 1 ]]; then user_settings+=("$extra"); next_is_settings=0; continue; fi
+    [[ "$extra" == --settings ]] && { next_is_settings=1; continue; }
+    CLAUDE_ARGS+=("$extra")
+  done < <(cfg_lines '.loop.headless.claudeArgs')
   [[ -n "$1" ]] && CLAUDE_ARGS+=(--plugin-dir "$1")
   # 격리(loop.headless.isolate): 사용자 범위 설정(~/.claude — 전역 CLAUDE.md · MCP · 훅 · 플러그인 · 권한 · 모델)을 싣지 않는다.
-  #   이 기계 실측: 루프 세션 첫 요청 47,856 → 20,000 토큰, 검증자 정의 하위 에이전트 첫 요청 7,674 → 3,848(전역 CLAUDE.md 가 빠진다).
+  #   이 기계 실측(홈 밖 폴더): 루프 세션 첫 요청 47,856 → 20,000 토큰, 검증자 정의 하위 에이전트 첫 요청 7,674 → 3,848.
   #   요청마다 다시 실리는 값이다(docs/research/worker-session-cost.md — 앞 조사의 3,997 은 도구 없는 세션 값, T18).
+  #   홈 아래 프로젝트는 상위 폴더 탐색으로 전역 CLAUDE.md 가 "project instructions" 로 실린다 — claudeMdExcludes 로 뺀다(T22, loop_settings_json).
   #   사용자 설정으로만 켠 하네스 플러그인은 빠지므로 그때는 이 하네스를 직접 싣는다.
   local loaded="$1"
   if loop_isolated; then
@@ -143,8 +150,33 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
   [[ -n "${HARNESS_AGENT_DEFS:-}" ]] && CLAUDE_ARGS+=(--agents "$HARNESS_AGENT_DEFS")
   # 실은 플러그인 폴더를 알린다 — 워크플로우 인자(loop_prompt)와 세션 안의 사전 점검이 그 정의의 이름을 쓴다(lib/agents.sh:plugin_loaded_by_loop)
   [[ -n "$loaded" ]] && export HARNESS_PLUGIN_DIR="$loaded"
-  sandbox_enabled && CLAUDE_ARGS+=(--settings "$(sandbox_settings_json)")   # 샌드박스 안에서 (lib/sandbox.sh)
+  local settings
+  settings="$(loop_settings_json ${user_settings[@]+"${user_settings[@]}"})" || die "$EXIT_CONFIG" "loop.headless.claudeArgs 의 --settings 값을 읽지 못했다(파일 경로나 JSON)"
+  [[ -n "$settings" ]] && CLAUDE_ARGS+=(--settings "$settings")
   return 0
+}
+
+# headless claude 에 넘길 설정을 하나로 합친다 → JSON 한 줄(없으면 빈 출력).
+#   claude 는 --settings 를 여러 번 주면 마지막 것만 쓴다 — 실측: 제외 설정 뒤에 deny 설정을 주자 deny 만 걸리고 제외는 무시됐다(T22).
+#   그래서 사용자가 claudeArgs 에 준 --settings · 샌드박스(lib/sandbox.sh) · 격리의 전역 지시 제외를 한 객체로: 객체는 깊이 합치고 배열은 이어 붙인다.
+#   격리: 홈 아래 프로젝트는 상위 폴더 탐색으로 <설정 폴더>/CLAUDE.md 가 "project instructions" 로 실려 --setting-sources 로 막히지 않는다 —
+#   claudeMdExcludes 로 뺀다(실측: 홈 아래 23,917 → 19,889 토큰, 전역 규칙 문구 2 → 0).
+loop_settings_json() {  # loop_settings_json [사용자 --settings 값…]
+  local parts=() v
+  for v in "$@"; do
+    if [[ -f "$v" ]]; then parts+=("$(jq -c . "$v")") || return 1
+    else parts+=("$(jq -c . <<<"$v" 2>/dev/null)") || return 1; [[ -n "${parts[${#parts[@]}-1]}" ]] || return 1; fi
+  done
+  sandbox_enabled && parts+=("$(sandbox_settings_json)")
+  if loop_isolated; then
+    parts+=("$(jq -cn --arg d "$(claude_config_dir)" '{claudeMdExcludes: [($d + "/CLAUDE.md"), ($d + "/rules/**")]}')")
+  fi
+  [[ ${#parts[@]} -gt 0 ]] || return 0
+  printf '%s\n' "${parts[@]}" | jq -cs '
+    def merge($a; $b): if ($a | type) == "object" and ($b | type) == "object"
+      then reduce ($b | keys_unsorted[]) as $k ($a; .[$k] = (if has($k) then merge(.[$k]; $b[$k]) else $b[$k] end))
+      elif ($a | type) == "array" and ($b | type) == "array" then $a + ($b - $a) else $b end;
+    reduce .[] as $x ({}; merge(.; $x))'
 }
 
 cmd_run() {

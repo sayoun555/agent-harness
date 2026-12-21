@@ -47,7 +47,8 @@
         "commands/loop.sh:loop_prompt",
         "lib/shim.sh:ensure_workflow_copy",
         "commands/loop.sh:acquire_lock",
-        "commands/loop.sh:prepare_agent_mcp"
+        "commands/loop.sh:prepare_agent_mcp",
+        "commands/loop.sh:loop_settings_json"
       ],
       "out": "Workflow(feature-loop.js, args)"
     },

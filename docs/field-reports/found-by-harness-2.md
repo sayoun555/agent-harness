@@ -129,6 +129,18 @@
 
 실제 루프의 워커별 사용량 표에서 역할이 모두 `workflow-subagent` 였다. 실행기 한 번 약 28,000 토큰(전용이면 약 8,400). 자세히: [T20](../troubleshooting/T20-loaded-plugin-agents-unused.md).
 
+## 33 — 실행기가 옮겨 적은 JSON 에 줄바꿈이 끼면 "응답 없음" 으로 사전 점검이 실패했다
+
+하네스 비교 실험의 시험 실행에서 찾았다(2026-12-21, [harness-comparison](../research/harness-comparison/README.md)).
+
+**원인.** 워크플로우는 실행기(모델)가 `StructuredOutput` 으로 돌려준 stdout 을 `lastJsonLine` 으로 한 줄씩 읽는다. haiku 실행기가 1,488자 한 줄짜리 사전 점검 결과를 옮기며 토큰 사이(`"runner":"…"` 와 `,"implementer"` 사이)에 줄을 바꿨다 — 두 줄 모두 JSON 이 아니어서 null → "응답 없음" → 루프가 시작하지 못했다.
+
+**반영.** 한 줄씩 안 되면 첫 `{` 부터 전체를 한 번 더 읽는다(토큰 사이 줄바꿈은 JSON 이 허용한다). 시뮬레이션 실행 16(고치기 전에는 실패). 실험의 고정 버전(`bench-prereg-1`)에는 이 결함이 있다 — 본 실험에서 생기면 하네스의 실패로 센다.
+
+## 34 — 루프 격리가 홈 아래 프로젝트의 전역 CLAUDE.md 를 빼지 못했다 · `--settings` 는 마지막 것만 쓰였다
+
+같은 실험의 파일럿에서 찾았다. 자세히: [T22](../troubleshooting/T22-ancestor-claude-md-under-isolation.md).
+
 ## 고치지 않은 것
 
 | 찾은 것 | 왜 그대로 두나 |

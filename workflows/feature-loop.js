@@ -131,10 +131,16 @@ function reviewerOf(feature) {
 
 // ── 결정론 노드: harness CLI 한 줄 실행 ──────────────────────────────
 function lastJsonLine(stdout) {
-  const lines = String(stdout || '').trim().split('\n').reverse()
+  const text = String(stdout || '').trim()
+  const lines = text.split('\n').reverse()
   for (const line of lines) {
     try { return JSON.parse(line) } catch (e) { /* JSON 이 아닌 줄은 건너뛴다 */ }
   }
+  // 실행기(모델)가 한 줄 JSON 을 옮겨 적다 토큰 사이에 줄을 바꿀 때가 있다 — 실험에서 haiku 실행기가 1,488자 사전 점검 결과를
+  //   두 줄로 나눠 "응답 없음" 으로 사전 점검이 실패했다(docs/field-reports/found-by-harness-2.md 33). 토큰 사이 줄바꿈은 JSON 이 허용하니
+  //   한 줄씩이 안 되면 첫 '{' 부터 전체를 한 번 더 읽는다.
+  const start = text.indexOf('{')
+  if (start >= 0) { try { return JSON.parse(text.slice(start)) } catch (e) { /* 그래도 아니면 없다 */ } }
   return null
 }
 

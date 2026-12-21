@@ -43,3 +43,5 @@ M40	lib/agents.sh	  mcp_configured_anywhere "(^|:)($BROWSER_MCP_NAMES)\$"	  true
 M41	lib/agents.sh	    [[ -n "${!var:-}" ]] || { echo "no-env:$var"; return 0; }	    :	attaches_mcp_only	에이전트별 MCP: 필요한 환경 변수(키)가 없으면 붙이지 않는다
 M42	commands/loop.sh	  [[ -n "${HARNESS_AGENT_DEFS:-}" ]] && CLAUDE_ARGS+=(--agents "$HARNESS_AGENT_DEFS")	  :	attaches_mcp_only	loop run 이 에이전트 정의를 --agents 로 넘긴다
 M43	lib/mcp.sh	    cfg '.loop.headless.agentMcp.browser.server'	    :	attaches_mcp_only	에이전트에 붙는 화면 확인 MCP 를 연결로 센다(격리여도 막지 않는다)
+M44	commands/loop.sh	    [[ "$extra" == --settings ]] && { next_is_settings=1; continue; }	    :	merges_settings_into_one	claudeArgs 의 --settings 를 따로 모아 하나로 합친다
+M45	commands/loop.sh	    parts+=("$(jq -cn --arg d "$(claude_config_dir)" '{claudeMdExcludes: [($d + "/CLAUDE.md"), ($d + "/rules/**")]}')")	    :	merges_settings_into_one	루프 격리가 전역 CLAUDE.md 를 뺀다(홈 아래 프로젝트)

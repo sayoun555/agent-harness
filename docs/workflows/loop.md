@@ -93,6 +93,7 @@
 
 - **하는 일:** 잠금 1~3줄에 loop run pid · 로그 · claude pid 를 적고 그 자리에서 claude 가 된다(`exec`). 끝나면 trace 의 `loop-end` 수를 실행 전과 견주고, 결과 JSON 의 비용 · 토큰 · 턴을 `loop-run` 으로, 워커별 사용량을 `loop-usage` 로 남긴다(`run_cost_json` · `record_worker_usage` — [worker-usage.md](worker-usage.md)).
 - **`prepare_agent_mcp`(사전 점검보다 먼저):** 화면 확인 · Figma 에이전트가 쓸 MCP 서버를 그 정의에 적어 `.harness/runs/agents.json` 으로 만들고 `claude --agents` 로 넘긴다. 왜: 서버가 본 세션 · 다른 에이전트에 실리지 않고, 격리해도 빠지지 않는다. 사전 점검이 같은 파일(`HARNESS_AGENT_DEFS`)로 이름 · 연결을 센다 — 흐름 · 실측은 [agent-mcp 설계](../design/agent-mcp.md) · T21.
+- **`loop_settings_json`:** `claudeArgs` 의 `--settings` · 샌드박스 · 격리의 전역 CLAUDE.md 제외(`claudeMdExcludes`)를 한 객체로 합쳐 `--settings` 를 한 번만 넘긴다. 왜: claude 는 여러 번 주면 마지막 것만 쓰고, 홈 아래 프로젝트는 상위 폴더 탐색으로 전역 CLAUDE.md 가 실려 `--setting-sources` 로 막히지 않는다(T22).
 - **왜 pid:** `loop stop --now` 가 끝낼 대상이다(현장 보고 K1). **왜 `loop-end` 를 세나:** 끊겨도 종료 코드는 0 이고 로그 문구는 버전마다 다르다(J1). 시험: `test_loop_run_waits_for_workflow_and_fails_when_cut` · `test_loop_run_records_headless_cost`.
 
 ### `workflows/feature-loop.js:runHarness` · `lastJsonLine` · `spawn`
