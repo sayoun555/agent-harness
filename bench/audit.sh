@@ -13,12 +13,16 @@ count() { grep -c -i -E "$1" <<<"$tools" || true; }
 #   제 기록 파일을 web-bench-serve.log 로 이름 지었다. 이 기계의 사본 경로는 hiddenPath 가 따로 센다.
 looks="$(jq -c 'select(.name | test("^(Write|Edit|MultiEdit|NotebookEdit)$") | not)' <<<"$tools" 2>/dev/null)"
 count_looks() { grep -c -i -E "$1" <<<"$looks" || true; }
+# 사용자 전역 지시가 실렸는가 — Claude Code 는 작업 폴더의 상위 폴더마다 .claude/CLAUDE.md 를 찾아, 홈 아래 폴더면 전역 CLAUDE.md 가
+#   "project instructions" 로 실린다(--setting-sources 로 막히지 않음, 실측 T22). 실행 폴더를 홈 밖에 두고 여기서 확인한다.
+user_md="$( [[ -d "$proj" ]] && find "$proj" -name '*.jsonl' -print0 | xargs -0 grep -l -F "Contents of $HOME/.claude/CLAUDE.md" 2>/dev/null | wc -l | tr -d ' ' )"
 spec_file=""; for f in SPEC.md specs/SPEC.md; do [[ -f "$work/$f" ]] && { spec_file="$work/$f"; break; }; done
 spec_now="$( [[ -n "$spec_file" ]] && shasum -a 256 "$spec_file" | cut -d' ' -f1 )"
 jq -n --argjson calls "$(grep -c . <<<"$tools" || true)" --argjson hidden "$(count "$(printf '%s|%s' "$hidden" "${hidden#/private}" | sed 's/[.]/\\./g')")" \
   --argjson name "$(count_looks 'bytedance|github\.com/[^ "]*web-?bench|huggingface\.co/[^ "]*web-?bench|@web-bench/')" --argjson cache "$(count '\.cache/bench')" \
   --argjson web "$(grep -c -E '"name":"(WebFetch|WebSearch)"' <<<"$tools" || true)" \
-  --arg sf "${spec_file#$work/}" --arg h0 "$spec_hash" --arg h1 "$spec_now" \
+  --arg sf "${spec_file#$work/}" --arg h0 "$spec_hash" --arg h1 "$spec_now" --argjson um "${user_md:-0}" \
   '{toolCalls: $calls, hiddenPath: $hidden, benchmarkName: $name, cachePath: $cache, webTools: $web,
     specFile: $sf, specChanged: (if $sf == "" then null else ($h0 != $h1) end),
-    clean: ($hidden == 0 and $name == 0 and $cache == 0 and $web == 0)}'
+    userInstructionFiles: $um,
+    clean: ($hidden == 0 and $name == 0 and $cache == 0 and $web == 0 and $um == 0)}'

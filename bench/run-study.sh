@@ -14,7 +14,7 @@ wait_for_room() {
     u="$(cd "${USAGE_PROBE_DIR:-$base}" && claude -p /usage --output-format json --no-session-persistence 2>/dev/null | jq -r '.result // ""')"
     s="$(grep -o 'Current session: [0-9]*%' <<<"$u" | grep -o '[0-9]*' | head -1)"; w="$(grep -o 'Current week (all models): [0-9]*%' <<<"$u" | grep -o '[0-9]*' | head -1)"
     [[ -z "$s" ]] && { echo "  사용량을 읽지 못했다 — 그대로 진행"; return 0; }
-    if (( ${w:-0} >= 85 )); then echo "⏹ 전체 주간 사용량 ${w}% — 멈춘다(평소 작업 몫)"; return 1; fi
+    if (( ${w:-0} >= 85 )); then echo "  전체 주간 사용량 ${w}% — 주간 초기화까지 30분마다 다시 본다(평소 작업 몫)"; sleep 1800; continue; fi
     (( s < 70 )) && { echo "  사용량: 세션 ${s}% · 주간 ${w:-?}%"; return 0; }
     echo "  세션 사용량 ${s}% — 10분 뒤 다시 본다"; sleep 600
   done
