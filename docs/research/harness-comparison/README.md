@@ -8,6 +8,7 @@
 | [01-methodology.md](01-methodology.md) | 작은 예산 비교 실험의 방법론 — 반복 수 · 통계 · 누출 막기 · 비용 회계 · 타당성 위협 |
 | [02-harnesses.md](02-harnesses.md) | 다른 하네스들과 모델을 고정한 공개 비교 결과 |
 | [03-benchmarks.md](03-benchmarks.md) | 다기능 · 숨긴 시험 벤치마크 후보와 고른 것(Web-Bench) |
-| [04-preregistration.md](04-preregistration.md) | 사전 등록 — 가설 · 과제 · 조건 · 지표 · 분석 · 규칙(본 실행 전 동결) |
+| [04-preregistration.md](04-preregistration.md) | 사전 등록 — 가설 · 과제 · 조건 · 지표 · 분석 · 규칙(본 실행 전 동결), 등록 뒤 변경 |
+| [05-pilot.md](05-pilot.md) | 파일럿 — Fable 1차(한도 문제로 Opus 로 바꿈), Opus 2차 |
 
 실행 도구: 저장소의 `bench/`(작업 폴더 · 조건 실행 · 채점 · 토큰 · 감사).

@@ -6,7 +6,9 @@
 #     사용자 범위 설정 제외 · 웹 검색/가져오기 금지 · 숨긴 자료 읽기 금지 · 같은 시간 상한.
 set -uo pipefail
 cond="$1"; proj="$(cd "$2" && pwd -P)"; run="$3"; model="$4"; cap_min="$5"; port="${6:-3401}"
-here="$(cd "$(dirname "$0")" && pwd)"; harness_home="$(cd "$here/.." && pwd)"
+here="$(cd "$(dirname "$0")" && pwd)"
+# 시험받는 하네스는 고정한 사본(HARNESS_UNDER_TEST — 태그 bench-prereg-1 의 worktree)을 쓴다. 실험 도구(bench/)는 고친 판을 쓸 수 있게 둘을 나눈다.
+harness_home="$(cd "${HARNESS_UNDER_TEST:-$here/..}" && pwd)"
 name="$(basename "$proj")"
 mkdir -p "$run/logs"; run="$(cd "$run" && pwd -P)"; work="$run/work"
 started="$(date +%s)"; deadline=$(( started + cap_min * 60 ))
