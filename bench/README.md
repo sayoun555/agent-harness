@@ -4,6 +4,7 @@
 
 | 파일 | 하는 일 |
 |---|---|
+| `run-study.sh <계획> <projects> <모델> <분>` | 계획대로 차례로, 결과 있는 실행은 건너뜀 · 인프라 실패는 한 번만 다시 · 사용량 보호 |
 | `run-one.sh <조건> <프로젝트> <실행 폴더> <모델> <분> [포트]` | 한 실행: 작업 폴더 → 조건 실행(상한까지) → 채점 · 토큰 · 감사 → 한 줄 JSON |
 | `webbench/workdir.sh` | 시작 폴더(참조 구현 · 시험 · 작업 목록 제외, src-init → src, SPEC.md) |
 | `webbench/spec.py` | tasks.jsonl · tasks.yml → SPEC.md(원문 순서대로) |
@@ -13,6 +14,7 @@
 | `audit.sh` | 도구 호출의 숨긴 자료 · 벤치마크 이름 · 웹 도구, SPEC 변경 |
 | `conditions/ralph-setup.sh` · `anthropic-ref-setup.sh` | 기준선 원본을 고정 커밋에서 받아 최소로만 고친다 |
 | `prompts/goal.txt` · `harness-planner.md` | 조건에 주는 글 원문 |
+| `tests/run-study-guard.sh` | run-study.sh 의 사용량 보호 · 인프라 재실행 시험(가짜 claude, 모델 호출 없음) |
 
 필요한 것: claude(구독 로그인) · node · npx · uv · gh · jq · Web-Bench 저장소 사본(`git clone https://github.com/bytedance/web-bench`, `7b31ca2`).
-기록은 `~/bench-study/` 에 쌓인다(저장소 밖 — 실행 폴더에 숨긴 자료가 섞이지 않게).
+실행 폴더는 홈 밖(`/Users/Shared/bench-study`)에 둔다 — 홈 아래면 상위 폴더 탐색으로 실험자의 전역 CLAUDE.md 가 실린다(docs/troubleshooting T22). 도구 사본 · 고정 하네스 · 기준선 원본은 `~/bench-study/` 에 둔다(저장소 밖).
