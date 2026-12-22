@@ -48,6 +48,9 @@ waits_then_starts plain 0 "Current session: 80% used · resets Dec 22 at 12:52am
 waits_then_starts ralph 0 "Current session: 60% used · resets 11pm (Asia/Seoul)$week"                    # 초기화 20분 뒤: 85×20/150=11 → 81
 # 주간 85% 이상이면 기다린다
 waits_then_starts ralph 1 'Current session: 5% used\nCurrent week (all models): 87% used' "Current session: 5% used$week"
+# 주간 보호선을 푼 시각 전이면 87% 에서도 시작하고, 그 시각이 지났으면 기다린다
+GUARD_WEEK_FULL_UNTIL=$((GUARD_NOW + 3600)) waits_then_starts plain 0 'Current session: 5% used\nCurrent week (all models): 87% used'
+GUARD_WEEK_FULL_UNTIL=$((GUARD_NOW - 60)) waits_then_starts plain 1 'Current session: 5% used\nCurrent week (all models): 87% used' "Current session: 5% used$week"
 # 초기화 시각을 못 읽으면 상한 전체(85)를 이 창 몫으로 본다: 6+85+10 > 100 → 기다림, 4+85+10 ≤ 100 → 시작
 waits_then_starts ralph 1 "Current session: 6% used$week" "Current session: 4% used$week"
 # 사용량을 못 읽으면 막지 않고 진행한다(원래 동작)

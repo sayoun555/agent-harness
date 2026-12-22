@@ -14,6 +14,11 @@ set -uo pipefail
 #   ralph 는 Opus 로 한도 몫을 잰 적이 없다 — 상한까지 도는 같은 종류라 anthropic-ref 와 같게 둔다(보수적)
 need_pct() { case "$1" in plain) echo 5 ;; harness) echo 35 ;; *) echo 85 ;; esac; }
 
+# 주간 보호선: 평소 85%(사용자 작업 몫을 남긴다). GUARD_WEEK_FULL_UNTIL(epoch 초) 전에는 100 — 곧 초기화될 남은 몫을 쓴다.
+#   2026-12-22 사용자 결정("오늘 주간 13% 다 써"): 주간 초기화(21:00) 전 남은 몫은 버려지므로 그때까지만 푼다(06-results.md).
+#   시각을 못 박아 두는 까닭: 실험기는 며칠 돌고, 초기화 뒤 새 주에는 다시 85% 를 지켜야 한다.
+week_max() { if (( ${GUARD_WEEK_FULL_UNTIL:-0} > ${GUARD_NOW:-$(date +%s)} )); then echo 100; else echo 85; fi; }
+
 # /usage 의 "Current session: 17% used · resets Dec 22 at 3:10am (Asia/Seoul)" → 초기화까지 남은 분. 못 읽으면 빈 값.
 #   날짜 없는 꼴("resets 10:10pm (Asia/Seoul)")도 받는다 — 한도에 막힌 기록에 그렇게 나왔다. 시각만 있으면 오늘, 지났으면 내일.
 #   macOS date(-j -f)를 쓴다 — 실험은 이 기계(macOS)에서만 돈다(run-one.sh 의 cp -c 도 같다).
@@ -45,7 +50,7 @@ wait_for_room() {
     u="$(cd "${USAGE_PROBE_DIR:-$base}" && claude -p /usage --output-format json --no-session-persistence 2>/dev/null | jq -r '.result // ""')"
     s="$(grep -o 'Current session: [0-9]*%' <<<"$u" | grep -o '[0-9]*' | head -1)"; w="$(grep -o 'Current week (all models): [0-9]*%' <<<"$u" | grep -o '[0-9]*' | head -1)"
     [[ -z "$s" ]] && { echo "  사용량을 읽지 못했다 — 그대로 진행"; return 0; }
-    if (( ${w:-0} >= 85 )); then echo "  전체 주간 사용량 ${w}% — 주간 초기화까지 30분마다 다시 본다(평소 작업 몫)"; sleep "${GUARD_WEEK_SLEEP:-1800}"; continue; fi
+    if (( ${w:-0} >= $(week_max) )); then echo "  전체 주간 사용량 ${w}% ≥ $(week_max)% — 주간 초기화까지 30분마다 다시 본다(평소 작업 몫)"; sleep "${GUARD_WEEK_SLEEP:-1800}"; continue; fi
     # 초기화 시각을 못 읽으면 상한 내내 이 창에서 쓴다고 본다(보수적)
     mu="$(minutes_until_reset "$(grep 'Current session:' <<<"$u" | head -1)")"; [[ -n "$mu" ]] || mu="$cap"
     (( mu > cap )) && mu="$cap"; (( mu < 0 )) && mu=0
