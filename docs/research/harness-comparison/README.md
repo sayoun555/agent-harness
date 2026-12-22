@@ -10,6 +10,7 @@
 | [03-benchmarks.md](03-benchmarks.md) | 다기능 · 숨긴 시험 벤치마크 후보와 고른 것(Web-Bench) |
 | [04-preregistration.md](04-preregistration.md) | 사전 등록 — 가설 · 과제 · 조건 · 지표 · 분석 · 규칙(본 실행 전 동결), 등록 뒤 변경 |
 | [05-pilot.md](05-pilot.md) | 파일럿 — Fable 1차(한도 문제로 Opus 로 바꿈), Opus 2차 |
-| [06-results.md](06-results.md) | 본 실험 — 실행 결과 · r003 한도 막힘 · 멈춤과 다시 시작 · 사용량 보호 고침 |
+| [06-results.md](06-results.md) | 본 실험 결과 — 실행별 점수 · 관찰(헛돌기 · r003 한도 막힘 · SDK 버퍼 오류) |
+| [07-operations.md](07-operations.md) | 본 실험 운영 기록 — 멈춤 · 다시 시작 · 사용량 보호 · ralph 몫 실측 · Claude Code 판 고정 |
 
 실행 도구: 저장소의 `bench/`(작업 폴더 · 조건 실행 · 채점 · 토큰 · 감사).

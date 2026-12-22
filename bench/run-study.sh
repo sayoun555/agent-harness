@@ -9,15 +9,14 @@ set -uo pipefail
 #   36분 막혔다(docs/research/harness-comparison/06-results.md "r003 이 5시간 한도에 막힘"). 상한까지 도는 조건은 실행 하나가 한도의 대부분을 쓴다.
 #   실행 중 한도에 막힌 실행은 infra 로 적고, 계획을 한 번 더 돌 때 다시 한다(사전 등록의 인프라 실패 규칙).
 
-# 조건이 상한(150분) 동안 5시간 한도를 몇 %p 쓰는가 — 본 실험 실측(06-results.md "조건별 한도 몫")
+# 조건이 상한(150분) 동안 5시간 한도를 몇 %p 쓰는가 — 본 실험 실측(docs/research/harness-comparison/07-operations.md "사용량 보호" · "ralph 한도 몫")
 #   plain 3%p/7분 → 5 · harness 19%p/86분 → 150분이면 33 → 35 · anthropic-ref 54%p/95분 → 150분이면 85
-#   ralph 는 Opus 로 한도 몫을 잰 적이 없다. 처음엔 anthropic-ref 와 같게(85, 보수적) 뒀다가, r004 가 3시간 남짓 기다리게 되자
-#   사용자 결정("그냥 지금 시작해")으로 파일럿 토큰 비교 추정치 55 로 낮췄다(06-results.md "r004 가 기다리는 까닭").
-#   파일럿(같은 프로젝트 · 약 90분)에서 ralph 는 anthropic-ref 의 토큰 종류별 0.40~0.86배, 표준 단가 비율로 묶으면 약 0.55~0.62배 → 85 × 0.62 ≈ 53 → 55.
-need_pct() { case "$1" in plain) echo 5 ;; harness) echo 35 ;; ralph) echo 55 ;; *) echo 85 ;; esac; }
+#   ralph 는 처음 잰 값이 없어 85(보수적) → 55(파일럿 토큰 비교 추정, 사용자 결정 "그냥 지금 시작해") → 70(r004 실측:
+#   01:34~03:35 에 26 → 82%, 56%p/121분 → 150분이면 69). 추정 55 는 너무 낮았다(07-operations.md "ralph 한도 몫").
+need_pct() { case "$1" in plain) echo 5 ;; harness) echo 35 ;; ralph) echo 70 ;; *) echo 85 ;; esac; }
 
 # 주간 보호선: 평소 85%(사용자 작업 몫을 남긴다). GUARD_WEEK_FULL_UNTIL(epoch 초) 전에는 100 — 곧 초기화될 남은 몫을 쓴다.
-#   2026-12-22 사용자 결정("오늘 주간 13% 다 써"): 주간 초기화(21:00) 전 남은 몫은 버려지므로 그때까지만 푼다(06-results.md).
+#   2026-12-22 사용자 결정("오늘 주간 13% 다 써"): 주간 초기화(21:00) 전 남은 몫은 버려지므로 그때까지만 푼다(07-operations.md "주간 보호선").
 #   시각을 못 박아 두는 까닭: 실험기는 며칠 돌고, 초기화 뒤 새 주에는 다시 85% 를 지켜야 한다.
 week_max() { if (( ${GUARD_WEEK_FULL_UNTIL:-0} > ${GUARD_NOW:-$(date +%s)} )); then echo 100; else echo 85; fi; }
 
@@ -66,17 +65,24 @@ infra_failed() { grep -q -l "hit your" "$1"/logs/* 2>/dev/null; }
 #   처음엔 이 수를 세지 않아, 앞 호출에서 infra 로 남은 실행(r003)을 이어 돌리면 1회차에서 다시 돌고(2번째)
 #   그것도 막히면 2회차에서 또 돌았다(3번째) — 멈췄다 이어 돌릴 때만 드러나는 구멍이었다.
 infra_count() { jq -s --arg id "$1" '[.[] | select(.run == $id and .infra)] | length' "$results" 2>/dev/null || echo 0; }
+# Claude Code 판 고정(사전 등록 "조건" 표: 2.1.332). 사용자가 claude 를 올려도 실험은 같은 판으로 돌아야 한다 —
+#   2026-12-23 07:22 에 2.1.356 으로 올라가 r007 이 새 판으로 돌았다(07-operations.md "Claude Code 판이 바뀜").
+#   실행마다 판을 확인하고 다르면 멈춘다. anthropic-ref 는 SDK 에 든 CLI(0.2.200 → 2.1.353)를 써서 이 확인과 상관없다.
+claude_version_ok() { [[ "$(claude --version 2>/dev/null | cut -d' ' -f1)" == "${BENCH_CLAUDE_VERSION:-2.1.332}" ]]; }
 [[ -n "${RUN_STUDY_LIB:-}" ]] && return 0   # 시험: 함수만 불러온다(source 로)
 
 plan="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"; projects="$2"; model="$3"; cap="$4"
 here="$(cd "$(dirname "$0")" && pwd)"; base="$(dirname "$plan")"; results="$base/results.jsonl"
 mkdir -p "$base/runs"; touch "$results"
+# BENCH_CLAUDE_BIN(고정 판 실행 파일)을 주면 PATH 맨 앞에 claude 로 놓는다 — run-one.sh · 하네스 루프 · ralph 가 모두 PATH 의 claude 를 부른다
+if [[ -n "${BENCH_CLAUDE_BIN:-}" ]]; then mkdir -p "$base/bin"; ln -sf "$BENCH_CLAUDE_BIN" "$base/bin/claude"; export PATH="$base/bin:$PATH"; fi
 for pass in 1 2; do
 while IFS= read -r line; do
   id="$(jq -r .run <<<"$line")"; cond="$(jq -r .condition <<<"$line")"; proj="$(jq -r .project <<<"$line")"
   jq -e --arg id "$id" 'select(.run == $id and (.infra | not))' "$results" >/dev/null 2>&1 && { [[ $pass == 1 ]] && echo "건너뜀 $id"; continue; }
   if [[ $pass == 2 ]] && ! jq -e --arg id "$id" 'select(.run == $id and .infra)' "$results" >/dev/null 2>&1; then continue; fi
   if (( $(infra_count "$id") >= 2 )); then [[ $pass == 2 ]] && echo "인프라 실패 두 번 $id — 다시 돌리지 않는다(0점, 사전 등록)"; continue; fi
+  claude_version_ok || { echo "Claude Code 판이 $(claude --version 2>/dev/null) — 사전 등록 판 ${BENCH_CLAUDE_VERSION:-2.1.332} 이 아니라 멈춘다(BENCH_CLAUDE_BIN 으로 고정)"; exit 4; }
   wait_for_room "$cond" || exit 3
   dir="$base/runs/$id-$(date +%Y%m%dT%H%M%S)"
   echo "▶ $id $proj $cond → $dir"

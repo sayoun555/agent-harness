@@ -96,12 +96,15 @@ cd "$run"
 pkill -f "$work" 2>/dev/null || true   # 에이전트가 띄워 둔 개발 서버 등
 
 # ── 채점 · 토큰 · 감사 ───────────────────────────────────────────────
+# meta 의 claudeCode 는 실행이 끝난 뒤 PATH 의 claude 를 잰 값이다(r006: 실행은 2.1.332, 끝난 직후 사용자가 올려 2.1.356 으로 적힘).
+#   실제로 쓴 판은 기록(transcript)의 version 을 모은 cliVersions 다. anthropic-ref 는 SDK 에 든 CLI 판이 여기 나온다.
 "$here/webbench/grade.sh" "$proj" "$work/src" "$port" > "$run/grade.json" 2> "$run/logs/grade.err" || true
 "$here/usage.sh" "$work" > "$run/usage.json" 2>/dev/null || true
 "$here/audit.sh" "$work" "$hidden_root" "$spec_hash" > "$run/audit.json" 2>/dev/null || true
 jq -n --arg cond "$cond" --arg p "$name" --arg m "$model" --argjson cap "$cap_min" --argjson s "$started" --argjson e "$ended" \
   --argjson killed "$killed" --arg cc "$(claude --version 2>/dev/null)" --arg hc "$(git -C "$harness_home" rev-parse --short HEAD)" \
+  --argjson cli "$(find "$rec" -name '*.jsonl' -exec cat {} + 2>/dev/null | jq -r '.version // empty' 2>/dev/null | sort -u | jq -R . | jq -sc .)" \
   '{condition: $cond, project: $p, model: $m, capMinutes: $cap, started: $s, ended: $e, minutes: (($e - $s) / 60 | . * 10 | round / 10),
-    killedAtCap: $killed, claudeCode: $cc, harnessCommit: $hc}' > "$run/meta.json"
+    killedAtCap: $killed, claudeCode: $cc, cliVersions: $cli, harnessCommit: $hc}' > "$run/meta.json"
 jq -c -s '.[0] + {grade: (.[1] | {passed, firstFail, tasks})} + {usage: .[2]} + {audit: .[3]}' \
   "$run/meta.json" "$run/grade.json" "$run/usage.json" "$run/audit.json" 2>/dev/null || cat "$run/meta.json"
