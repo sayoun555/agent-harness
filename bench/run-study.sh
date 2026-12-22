@@ -11,8 +11,10 @@ set -uo pipefail
 
 # 조건이 상한(150분) 동안 5시간 한도를 몇 %p 쓰는가 — 본 실험 실측(06-results.md "조건별 한도 몫")
 #   plain 3%p/7분 → 5 · harness 19%p/86분 → 150분이면 33 → 35 · anthropic-ref 54%p/95분 → 150분이면 85
-#   ralph 는 Opus 로 한도 몫을 잰 적이 없다 — 상한까지 도는 같은 종류라 anthropic-ref 와 같게 둔다(보수적)
-need_pct() { case "$1" in plain) echo 5 ;; harness) echo 35 ;; *) echo 85 ;; esac; }
+#   ralph 는 Opus 로 한도 몫을 잰 적이 없다. 처음엔 anthropic-ref 와 같게(85, 보수적) 뒀다가, r004 가 3시간 남짓 기다리게 되자
+#   사용자 결정("그냥 지금 시작해")으로 파일럿 토큰 비교 추정치 55 로 낮췄다(06-results.md "r004 가 기다리는 까닭").
+#   파일럿(같은 프로젝트 · 약 90분)에서 ralph 는 anthropic-ref 의 토큰 종류별 0.40~0.86배, 표준 단가 비율로 묶으면 약 0.55~0.62배 → 85 × 0.62 ≈ 53 → 55.
+need_pct() { case "$1" in plain) echo 5 ;; harness) echo 35 ;; ralph) echo 55 ;; *) echo 85 ;; esac; }
 
 # 주간 보호선: 평소 85%(사용자 작업 몫을 남긴다). GUARD_WEEK_FULL_UNTIL(epoch 초) 전에는 100 — 곧 초기화될 남은 몫을 쓴다.
 #   2026-12-22 사용자 결정("오늘 주간 13% 다 써"): 주간 초기화(21:00) 전 남은 몫은 버려지므로 그때까지만 푼다(06-results.md).
