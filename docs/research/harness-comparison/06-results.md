@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-24 02:45).** 본 36회 가운데 16개를 돌렸다(react-no-ts · jotai · expression-editor · grid 블록 끝). 탐색 조건 harness-light 9번 가운데 셋(r037 · r038 · r039)이 끝났고 r040(grid · harness-light)이 돈다(07 "탐색 조건 harness-light"). r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-24 02:58).** 본 36회 가운데 16개를 돌렸다(react-no-ts · jotai · expression-editor · grid 블록 끝). 탐색 조건 harness-light 9번 가운데 넷(r037~r040)이 끝났다(07 "탐색 조건 harness-light"). form 블록의 r041(harness-light)이 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -29,6 +29,7 @@
 | r014 | grid | ralph | 16/20 | 9 | 149.1 | 아니오 | 깨끗 | 아니오 |
 | r015 | grid | anthropic-ref | 16/20 | 9 | 150.3 | 예 | 깨끗 | 아니오 |
 | r016 | grid | plain | 16/20 | 9 | 2.2 | 아니오 | 깨끗 | 아니오 |
+| r040 | grid | harness-light(탐색) | 0/20 | 0 | 8.3 | 아니오 | 깨끗 | 아니오 — r013 과 같은 하네스 결함 |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
@@ -63,11 +64,15 @@
 | r011 | expression-editor | harness | 16/20 | 47.1 | 545 | 191,913 | 1,109,578 | 8,238,930 |
 | r039 | expression-editor | harness-light | 19/20 | 37.1 | 413 | 168,378 | 897,855 | 6,465,517 |
 | r012 | expression-editor | plain | 18/20 | 3.7 | 9 | 26,031 | 42,656 | 312,322 |
+| r013 | grid | harness | 0/20 | 8.8 | 70 | 48,085 | 161,835 | 1,100,418 |
+| r040 | grid | harness-light | 0/20 | 8.3 | 56 | 44,441 | 135,931 | 1,037,977 |
+| r016 | grid | plain | 16/20 | 2.2 | 7 | 13,542 | 41,791 | 183,422 |
 
 - 출처: 각 실행의 `usage.json`(기록 jsonl 합계). 모두 `claude-opus-5-5`, CLI 2.1.332.
 - 경량은 표준보다 시간이 41% · 68% · 79%, 출력 토큰이 70% · 79% · 88% 였다(react-no-ts · jotai · expression-editor).
 - plain 보다는 여전히 시간 5배 · 10배 · 10배, 출력 토큰 3.7배 · 5.1배 · 6.5배다.
 - 점수는 react-no-ts 에서 표준보다 하나 낮고(13번), jotai 에서 같고(실패 문제까지 같다), expression-editor 에서 셋 높다(19 대 16, plain 18 보다도 하나 높다).
+- grid 는 둘 다 0점이다 — 같은 결함(아래 "r013 이 0점")에서 멈췄다. 시간 · 토큰 비율은 그래서 grid 를 빼고 셌다.
 - 13번(react-no-ts)은 r001 · r002 가 통과하고 r037 만 틀렸다. 한 번뿐이라 경량 구조 탓인지 실행마다의 흔들림인지 가릴 수 없다.
 
 ### 일괄 검토가 본 것
@@ -97,6 +102,8 @@
 3. 구현자는 바꿀 것이 없었다. 게이트(acceptance)는 통과했다. 검토자도 "init already satisfied by src/index.html … no code diff to fault" 로 승인했다.
 4. 기록 단계가 거부했다. 처음 기록하는 기능의 변경이 비면 거부하는 규칙이다(하네스 `lib/record.sh` 의 `unrecordable_reason`, 현장 보고 D2 · E7).
 5. 같은 일이 두 번 되풀이되자 루프가 stuck 으로 멈췄다. 나머지 20개는 init 을 기다리다 시작도 못 했다.
+
+**r040(harness-light)도 같다.** 계획이 init 을 등록했고, 경량 기록(게이트 지문 `verifiedChange` 와 견줌)이 같은 이유로 거부해 8.3분에 stuck · 0/20 이었다. 경량은 기록 전에 검토가 없어 한 바퀴(implement → verify → record)만에 멈췄다.
 
 **왜 grid 에서만.** grid 의 Web-Bench 작업 목록에만 `init` 항목이 있다. 앞의 세 프로젝트 SPEC 에는 `## init` 절이 없다(`grep -c '^## init'` 이 0). 다섯 조건이 같은 SPEC 을 받으므로 조건 사이 공정성은 그대로다.
 
