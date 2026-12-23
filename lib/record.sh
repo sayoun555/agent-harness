@@ -61,7 +61,8 @@ sole_owner_remedy() {  # sole_owner_remedy <id> → 운용 방식에 맞는 푸�
 
 # ── 게이트가 본 변경 = 검토한 변경 = 기록할 변경 ─────────────────────
 # 단계를 통과할 때 범위 안 변경의 해시를 남기고(verifiedChange · reviewedChange), 다음 단계에서 다시 잰다.
-# 달라졌으면 앞 단계가 본 것이 아니다. 기록할 때 변경이 비었으면 남의 보관에 휩쓸렸거나 되돌려진 것이다.
+# 달라졌으면 앞 단계가 본 것이 아니다. 앞 단계는 변경을 봤는데 기록할 때 비었으면 남의 보관에 휩쓸렸거나 되돌려진 것이다.
+# 앞 단계도 빈 변경을 봤으면 기존 코드가 이미 요구를 채운 것이다(already_satisfied).
 readonly NO_CHANGE_FINGERPRINT="e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"   # 빈 내용의 git blob 해시
 
 change_fingerprint() {  # change_fingerprint <id> → 범위 안 변경의 해시 (변경이 없으면 NO_CHANGE_FINGERPRINT)
@@ -89,8 +90,19 @@ previously_verified_paths() {  # previously_verified_paths <id> → 앞서 기�
   jq -r --arg id "$1" '.features[] | select(.id == $id) | (.verifiedFiles // {}) | keys[]' "$(features_file)"
 }
 
+# 처음 기록하는 기능인데 앞 단계(게이트 · 검토)도 빈 변경을 보고 통과시켰다 — 기존 코드가 이미 요구를 채운 것이다.
+#   시작 뼈대가 이미 가진 항목(Web-Bench grid 의 init)이 이렇게 온다. 거부하면 그 기능이 매번 다시 열려 루프가 stuck 으로 멈추고,
+#   뒤 기능이 모두 그것을 기다리다 시작도 못 했다(docs/troubleshooting/T23). 변경이 남에게 휩쓸려 사라진 경우(현장 보고 D2)는
+#   앞 단계 지문이 비어 있지 않아 이 판정에 들지 않는다.
+already_satisfied() {  # already_satisfied <id> [지문 필드]
+  ! was_recorded "$1" \
+    && [[ "$(feature_field "$1" "${2:-reviewedChange}")" == "$NO_CHANGE_FINGERPRINT" ]] \
+    && [[ "$(change_fingerprint "$1")" == "$NO_CHANGE_FINGERPRINT" ]]
+}
+
 unrecordable_reason() {  # unrecordable_reason <id> [지문 필드 단계] → 기록하면 안 되는 이유 (없으면 빈 출력)
-  if [[ "$(change_fingerprint "$1")" == "$NO_CHANGE_FINGERPRINT" ]] && ! was_recorded "$1"; then
+  # 앞 단계 지문도 빈 해시면 거부하지 않는다 — 기존 코드로 이미 충족(already_satisfied)
+  if [[ "$(change_fingerprint "$1")" == "$NO_CHANGE_FINGERPRINT" ]] && ! was_recorded "$1" && [[ "$(feature_field "$1" "${2:-reviewedChange}")" != "$NO_CHANGE_FINGERPRINT" ]]; then
     echo "기록할 변경이 없다 — 변경이 다른 기능에 보관됐거나 되돌려졌다"
     return 0
   fi

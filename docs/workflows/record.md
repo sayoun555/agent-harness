@@ -33,12 +33,12 @@
 1. **루프 · 사람 → `feature record ID --json`** → 표준은 검증 승인 뒤, 경량 모드는 구현 뒤(커밋 없는 운용이면 `--files`). `workflows/feature-loop.js:gateReviewRecord` · `runLight`
 2. **하네스 → 상태 확인 · 경량 분기** → 표준은 reviewed 만. 경량은 pending · verified 를 받아 필요하면 claim · verify 를 먼저 한다. `commands/feature/record.sh:cmd_record` · `lib/features.sh:require_status`
 3. **하네스 → 소유권 확인** → 범위 없이 다른 기록 전 기능과 섞였으면 종료 2. `lib/record.sh:require_sole_owner`
-4. **하네스 → 변경 지문 대조** → 검토 때 지문과 다르거나 빈 변경이면 pending 으로. `lib/record.sh:unrecordable_reason` · `reopen_feature`
+4. **하네스 → 변경 지문 대조** → 검토 때 지문과 다르거나, 앞 단계는 변경을 봤는데 지금 비었으면 pending 으로. 앞 단계도 비었으면 기존 코드로 충족된 것으로 기록. `lib/record.sh:unrecordable_reason` · `already_satisfied` · `reopen_feature`
 5. **하네스 → 위험 파일 판정** → `approval.riskGlobs` 에 걸리면 승인 흐름으로. `lib/risk.sh:risky_changed_files`
 6. **원장 → passing · 검증 파일 해시** → 커밋 전에 쓴다. `lib/record.sh:record_passing` · `lib/drift.sh:remember_verified_files`
 7. **git · 기준선 → 커밋 또는 기준선 갱신** → 실패하면 원장을 되돌리고 blocked · 보관. `lib/record.sh:commit_passing` · `lib/changes.sh:baseline_save`
 8. **원장 → (경량) 검토 전 표시** → `unreviewed` · `recordedChange`. `commands/feature/record.sh:cmd_record`
-9. **하네스 → trace · 출력** → `✅ record ID → passing (ref)`. `lib/trace.sh:trace_add` · `lib/cli.sh:emit`
+9. **하네스 → trace · 출력** → `✅ record ID → passing (ref)`, 기존 코드로 충족이면 ref 끝에 `변경 없음(기존 코드로 충족)`. `lib/trace.sh:trace_add` · `lib/cli.sh:emit`
 
 ### 기록 — 위험 파일 승인
 
@@ -78,12 +78,14 @@
 - **하는 일:** 범위가 없는데 기록 전인 다른 기능이 있으면 종료 2. 푸는 길은 운용 방식과 상태로 고른다(`sole_owner_remedy`) — 승인 대기면 "막고 있는 기능을 기록하거나 park", 커밋 운용이면 reset, 커밋 없는 운용이면 claim · reset.
 - **왜:** 범위 없는 기능 A 의 위험 판정이 B 의 변경까지 A 의 패치로 보관했다(현장 보고 D1). 자세한 것은 [게이트](gate.md)의 같은 절.
 
-### `lib/record.sh:unrecordable_reason` · `change_fingerprint` · `changed_since` · `was_recorded`
+### `lib/record.sh:unrecordable_reason` · `change_fingerprint` · `changed_since` · `was_recorded` · `already_satisfied`
 
 - **받는 것:** 기능 ID, 견줄 지문 필드(기본 `reviewedChange`, 경량은 `verifiedChange`).
-- **하는 일:** `change_fingerprint` 는 범위 안 기준 대비 패치(`patch_against_base`)를 `git hash-object --stdin` 으로 잰다. 변경이 없으면 빈 blob 해시(`e69de29…`)다. 지문이 빈 해시인데 한 번도 기록되지 않은 기능(`verifiedFiles` 없음)이면 "기록할 변경이 없다", 남긴 지문과 다르면 "검토 후 변경됨" 을 낸다.
+- **하는 일:** `change_fingerprint` 는 범위 안 기준 대비 패치(`patch_against_base`)를 `git hash-object --stdin` 으로 잰다. 변경이 없으면 빈 blob 해시(`e69de29…`)다. 지문이 빈 해시인데 한 번도 기록되지 않은 기능(`verifiedFiles` 없음)이고 앞 단계 지문은 비어 있지 않으면 "기록할 변경이 없다", 남긴 지문과 다르면 "검토 후 변경됨" 을 낸다. 앞 단계 지문도 빈 해시면(`already_satisfied`) 이유 없이 통과시키고, `cmd_record` 가 기록에 "변경 없음" 표시를 단다.
 - **돌려주는 것:** 기록하면 안 되는 이유 한 줄(없으면 빈 출력).
-- **왜:** 남의 보관에 휩쓸려 빈 트리가 된 기능이 passing 이 됐다(현장 보고 D2). 다시 열린 기능의 빈 변경은 정상이라 `was_recorded` 로 가른다(현장 보고 E7). 시험: `test_record_refuses_when_changed_after_review` · `test_record_refuses_when_reviewed_change_is_gone` · `test_reopened_feature_records_reverification_without_new_change` · `test_never_recorded_feature_still_refuses_empty_change`.
+- **왜:** 남의 보관에 휩쓸려 빈 트리가 된 기능이 passing 이 됐다(현장 보고 D2). 다시 열린 기능의 빈 변경은 정상이라 `was_recorded` 로 가른다(현장 보고 E7). 시험: `test_record_refuses_when_changed_after_review` · `test_record_refuses_when_reviewed_change_is_gone` · `test_light_mode_refuses_change_gone_after_gate` · `test_reopened_feature_records_reverification_without_new_change`.
+- **왜 `already_satisfied`:** 시작 코드가 이미 채운 기능(Web-Bench grid 의 init)을 "기록할 변경이 없다" 로 거부하자, 같은 기능이 두 번 다시 열리고 루프가 stuck 으로 멈췄다. 뒤 기능 20개가 그것을 기다리다 시작도 못 해 0/20 이었다(T23). 게이트 · 검토가 모두 빈 변경을 보고 통과시켰다는 것이 "휩쓸림" 과 가르는 증거다 — 휩쓸렸으면 앞 단계 지문이 비어 있지 않다. 시험: `test_already_satisfied_feature_records_without_change` · `test_already_satisfied_feature_records_in_commit_mode` · `test_light_mode_records_already_satisfied_feature`.
+- **한계:** 변경 없이 기록한 기능은 `verifiedFiles` 가 없다 — 어느 파일이 요구를 채우는지 하네스가 모른다. 그래서 drift 가 그 기능을 다시 열지 않는다. 회귀는 audit 의 acceptance 재실행이 잡는다.
 
 ### `lib/record.sh:reopen_feature`
 
@@ -159,7 +161,8 @@
 | reviewed 가 아님(표준) | `require_status` | 종료 2, 그대로 |
 | 범위 없이 다른 기능과 섞임 | `require_sole_owner` | 종료 2, 푸는 길 출력 |
 | 검토 뒤 트리가 바뀜 | 지문 비교 | pending(시도 그대로), 종료 1 |
-| 처음 기록인데 변경이 빔 | 빈 blob 해시 | pending, 종료 1 |
+| 처음 기록인데 변경이 빔 · 앞 단계는 변경을 봄 | 빈 blob 해시 · 앞 단계 지문 | pending, 종료 1 |
+| 처음 기록 · 앞 단계도 빈 변경 | 두 지문 모두 빈 해시 | 기존 코드로 충족 — 기록(passing) |
 | 위험 파일 | `riskGlobs` | 보관 · 승인 대기, 종료 0 |
 | git 훅이 커밋을 막음 | 커밋 실패 | 원장 되돌림 → blocked · 보관, 종료 1 |
 | 기준선에 담지 못함 | `tree_mismatches` | blocked · 보관, 종료 1 |
@@ -217,6 +220,15 @@ $ harness feature record mul   # 검토 뒤 손으로 고친 다음
 ↩️ record mul: 검토 후 변경됨 — 검토 때 본 변경과 지금 트리가 다르다 → pending
 $ harness feature show mul --fields status,lastFailure,attempts
 {"status":"pending","lastFailure":"검토 후 변경됨 — 검토 때 본 변경과 지금 트리가 다르다","attempts":0}
+```
+
+시작 코드가 이미 채운 기능(비교 실험 r013 의 작업 폴더 사본, grid 의 init). 고정판(bench-prereg-1)과 고친 판으로 같은 세 명령을 돌렸다(T23).
+
+```
+$ harness feature record init   # 고정판
+↩️ record init: 기록할 변경이 없다 — 변경이 다른 기능에 보관됐거나 되돌려졌다 → pending
+$ harness feature record init   # 고친 판
+✅ record init → passing (cd8c5d6 · 변경 없음(기존 코드로 충족))
 ```
 
 승인 때 컴파일(`build.compileCommand`)이 실패하면:

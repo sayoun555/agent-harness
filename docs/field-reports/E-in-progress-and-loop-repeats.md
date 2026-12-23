@@ -175,6 +175,8 @@ E1~E6 은 46c368f, E7~E9 는 9be678a · 1a0cccf 에서 고쳤다.
 
 **시험.** `test_reopened_feature_records_reverification_without_new_change` · `test_never_recorded_feature_still_refuses_empty_change`. 9be678a.
 
+**덧붙임(T23).** "처음 기록하는 기능의 빈 변경은 그대로 거부한다" 는 뒤에 좁혔다. 앞 단계도 빈 변경을 봤으면 기록한다(docs/troubleshooting/T23). 그래서 `test_never_recorded_feature_still_refuses_empty_change` 는 지우고 `test_already_satisfied_feature_records_without_change` 로 바꿨다.
+
 ## E8 — 검증자와 루프가 판정을 두 번 제출했다
 
 **보고.** 검증자가 판정을 직접 제출했는데 루프가 한 번 더 제출해 오류가 났다.

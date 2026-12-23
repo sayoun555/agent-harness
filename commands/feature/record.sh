@@ -10,7 +10,7 @@ cmd_record() {
   local id="${1:-}"; shift || true
   [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature record ID"
   require_features_file; require_feature "$id"
-  local json_mode risky problem unreviewed=false before claimed
+  local json_mode risky problem unreviewed=false before claimed satisfied=false
   json_mode="$(json_mode_of "$@")"
   if light_mode && [[ "$(feature_field "$id" status)" != "$STATUS_REVIEWED" ]]; then
     require_status "$id" "$STATUS_PENDING" "$STATUS_VERIFIED"
@@ -27,6 +27,8 @@ cmd_record() {
 
   if [[ "$unreviewed" == true ]]; then problem="$(unrecordable_reason "$id" verifiedChange 게이트)"; else problem="$(unrecordable_reason "$id")"; fi
   if [[ -n "$problem" ]]; then reopen_feature "$id" record "$json_mode" "$problem"; return; fi
+  # 기존 코드로 이미 충족(변경 없이 게이트 · 검토 통과) — 기록하되 사람 · 보고서가 알아보게 표시한다(docs/troubleshooting/T23)
+  if [[ "$unreviewed" == true ]]; then already_satisfied "$id" verifiedChange && satisfied=true; else already_satisfied "$id" && satisfied=true; fi
 
   scope_of "$id"
 
@@ -59,7 +61,9 @@ cmd_record() {
     auto_commit_enabled || set_feature_fields "$id" "$(jq -cn --arg from "$before" --arg to "$(base_tree)" '{unreviewed: true, recordedChange: {from: $from, to: $to}}')"
     RECORD_REF="$RECORD_REF · 검토 전"
   fi
-  trace_add record "$(jq -cn --arg id "$id" --arg ref "$RECORD_REF" --argjson u "$unreviewed" '{feature: $id, result: "passing", ref: $ref} + (if $u then {unreviewed: true} else {} end)')"
+  [[ "$satisfied" == true ]] && RECORD_REF="$RECORD_REF · 변경 없음(기존 코드로 충족)"
+  trace_add record "$(jq -cn --arg id "$id" --arg ref "$RECORD_REF" --argjson u "$unreviewed" --argjson s "$satisfied" \
+    '{feature: $id, result: "passing", ref: $ref} + (if $u then {unreviewed: true} else {} end) + (if $s then {alreadySatisfied: true} else {} end)')"
   emit "$json_mode" "$(result_json "$id" passing "기록됨 ($RECORD_REF)")" "✅ record $id → passing ($RECORD_REF)"
 }
 

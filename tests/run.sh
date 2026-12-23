@@ -3446,12 +3446,41 @@ test_reopened_feature_records_reverification_without_new_change() {
   assert_contains "$(h feature drift)" "검증 후 바뀐 기능 없음" "(앞서 검증한 파일을 지금 내용으로 다시 남겼다)"
 }
 
-test_never_recorded_feature_still_refuses_empty_change() {
+# 시작 코드가 이미 요구를 채운 기능 — 게이트 · 검토가 모두 빈 변경을 보고 통과시켰으면 변경 없이 기록한다(docs/troubleshooting/T23).
+#   예전에는 "기록할 변경이 없다" 로 거부해 같은 기능이 계속 다시 열리고 루프가 stuck 으로 멈췄다(비교 실험 r013, 0/20).
+test_already_satisfied_feature_records_without_change() {
   use_ledger_mode
   add_feature a "에이" 'true'
   h feature preflight >/dev/null 2>&1
+  assert_contains "$(h prompt review a)" "## 바뀐 파일 없음" "(검증자에게 요구가 지금 코드에 있는지 직접 확인하게 한다)"
   verify_and_review a
+  assert_exit 0 h feature record a
+  assert_eq "$(status_of a)" "passing"
+  assert_eq "$(jq -c 'select(.event == "record") | [.result, .alreadySatisfied]' .harness/trace.jsonl | tail -n 1)" '["passing",true]'
+}
+
+# 커밋 운용에서도 같다 — 커밋에는 원장만 담긴다
+test_already_satisfied_feature_records_in_commit_mode() {
+  add_feature a "에이" 'true'
+  verify_and_review a
+  local out
+  out="$(h feature record a)"
+  assert_contains "$out" "변경 없음(기존 코드로 충족)"
+  assert_eq "$(status_of a)" "passing"
+  assert_eq "$(git show --name-only --format= HEAD)" ".harness/features.json"
+}
+
+# 게이트 때는 변경이 있었는데 기록 때 비었으면 여전히 거부한다 — 남의 보관에 휩쓸린 경우(현장 보고 D2).
+#   경량 모드는 검토 없이 게이트 지문(verifiedChange)과 견준다. 표준 모드 쪽은 test_record_refuses_when_reviewed_change_is_gone.
+test_light_mode_refuses_change_gone_after_gate() {
+  use_ledger_mode; use_light_mode
+  add_feature a "에이" 'true'
+  h feature preflight >/dev/null 2>&1
+  echo 'export const a = 1;' > src/a.js
+  h feature verify a >/dev/null 2>&1
+  rm src/a.js
   assert_exit 1 h feature record a
+  assert_eq "$(status_of a)" "pending"
   assert_eq "$(field_of a lastFailure)" "기록할 변경이 없다 — 변경이 다른 기능에 보관됐거나 되돌려졌다"
 }
 
@@ -4742,6 +4771,18 @@ test_light_mode_records_gated_feature_and_batch_review_settles_it() {
   assert_contains "$park" "경량 모드로 기록된 뒤 반려됐다"
   assert_contains "$park" "feature move mul --first"
   assert_not_contains "$park" "이 트리에 그 기능의 변경이 없다" "(코드는 트리에 있다 — 틀린 안내를 하지 않는다)"
+}
+
+# 경량 모드에서도 기존 코드로 이미 충족된 기능은 변경 없이 기록하고, 묶음 검증에 "바뀐 파일 없음" 을 알린다(docs/troubleshooting/T23)
+test_light_mode_records_already_satisfied_feature() {
+  use_light_mode && git commit -qam "경량"
+  add_feature init "뼈대" 'test -f src/math.js'
+  assert_exit 0 h feature record init
+  assert_eq "$(status_of init),$(field_of init unreviewed)" "passing,true"
+  local prompt
+  prompt="$(h prompt review --batch --mode loop)"
+  assert_contains "$prompt" "## 바뀐 파일 없음 (기록한 변경)"
+  assert_contains "$prompt" "diff 가 없다고 승인하지 않는다"
 }
 
 # 커밋 없이 운용하면 기록이 범위 적기를 함께 한다(--files). 구현 지시문에 게이트 · 범위 · 테스트 규칙이 들어간다

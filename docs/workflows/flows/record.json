@@ -56,11 +56,12 @@
     {
       "lane": "harness",
       "title": "변경 지문 대조",
-      "text": "범위 안 변경의 패치를 git hash-object 로 다시 재서, 검토 승인 때 남긴 reviewedChange(경량은 게이트 때의 verifiedChange)와 견준다. 다르거나, 처음 기록하는 기능인데 변경이 비었으면 pending 으로 되돌린다 — 종료 1, 시도 수는 세지 않는다.",
-      "why": "게이트가 본 변경 = 검토한 변경 = 기록할 변경이어야 한다. 남의 보관에 휩쓸려 빈 트리가 된 기능이 passing 으로 기록된 일이 있었다(현장 보고 D2). 한 번 기록된 뒤 다시 열린 기능은 빈 변경이 정상이라 받는다(현장 보고 E7).",
+      "text": "범위 안 변경의 패치를 git hash-object 로 다시 재서, 검토 승인 때 남긴 reviewedChange(경량은 게이트 때의 verifiedChange)와 견준다. 다르거나, 앞 단계는 변경을 봤는데 지금 비었으면 pending 으로 되돌린다 — 종료 1, 시도 수는 세지 않는다. 앞 단계도 빈 변경을 보고 통과시켰으면 기존 코드로 이미 충족된 것으로 보고 기록한다.",
+      "why": "게이트가 본 변경 = 검토한 변경 = 기록할 변경이어야 한다. 남의 보관에 휩쓸려 빈 트리가 된 기능이 passing 으로 기록된 일이 있었다(현장 보고 D2). 한 번 기록된 뒤 다시 열린 기능은 빈 변경이 정상이라 받는다(현장 보고 E7). 시작 코드가 이미 채운 기능을 거부하자 같은 기능이 계속 다시 열려 루프가 stuck 으로 멈췄다(T23).",
       "code": [
         "lib/record.sh:unrecordable_reason",
         "lib/record.sh:change_fingerprint",
+        "lib/record.sh:already_satisfied",
         "lib/record.sh:reopen_feature"
       ],
       "out": "같은 변경"
@@ -114,7 +115,7 @@
     {
       "lane": "harness",
       "title": "trace · 출력",
-      "text": "trace 에 record passing(ref)을 한 줄 남기고 '✅ record ID → passing (커밋 해시 | 기준선 갱신)' 을 출력한다. --json 이면 {result: passing, status, attempts, reason} 한 줄이다.",
+      "text": "trace 에 record passing(ref)을 한 줄 남기고 '✅ record ID → passing (커밋 해시 | 기준선 갱신)' 을 출력한다. 기존 코드로 충족된 기록이면 ref 끝에 '변경 없음(기존 코드로 충족)', trace 에 alreadySatisfied: true. --json 이면 {result: passing, status, attempts, reason} 한 줄이다.",
       "why": "trace 는 반복 감지 · 비용 추적 · 부품 빼 보기 실험의 원천 데이터다(lib/trace.sh 머리 주석). 루프는 result 가 passing 이면 다음 기능으로 간다(gateReviewRecord).",
       "code": [
         "commands/feature/record.sh:cmd_record",

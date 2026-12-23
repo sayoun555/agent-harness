@@ -13,7 +13,7 @@ M10	lib/verdict.sh	  if [[ -n "$violations" ]]; then	  if false; then	review|ver
 M11	commands/hook.sh	  if [[ "$(canonical_path "$target")" != "$ledger" ]]; then	  if true; then	hook_	훅: 원장 직접 편집 거부
 M12	lib/remote.sh	[[ "$command" =~ ${COMMAND_START}${pattern} ]] && {	false && {	hook_|remote	훅: 원격 변경 명령 확인
 M13	lib/record.sh	[[ -n "$before" && "$(change_fingerprint "$1")" != "$before" ]] && echo	false && echo	record|review|after|change|approve|claim	기록: 단계 사이 변경 해시
-M14	lib/record.sh	if [[ "$(change_fingerprint "$1")" == "$NO_CHANGE_FINGERPRINT" ]] && ! was_recorded "$1"; then	if false; then	record|park|approve|empty|claim	기록: 빈 변경 거부
+M14	lib/record.sh	if [[ "$(change_fingerprint "$1")" == "$NO_CHANGE_FINGERPRINT" ]] && ! was_recorded "$1" && [[ "$(feature_field "$1" "${2:-reviewedChange}")" != "$NO_CHANGE_FINGERPRINT" ]]; then	if false; then	record|park|approve|empty|claim	기록: 빈 변경 거부
 M15	lib/drift.sh	[[ -n "$path" && "$(file_hash "$path")" != "$hash" ]] || continue	continue	drift|audit	drift: 검증 후 변경 감지
 M16	commands/criteria.sh	[[ -z "$in_flight" ]] || die	true || die	criteria	기준: 진행 중 edit·remove 거부
 M17	lib/risk.sh	[[ ${#RISK_GLOBS[@]} -gt 0 ]] && ws_path_matches_any "$file" "${RISK_GLOBS[@]}" && printf	false && ws_path_matches_any "$file" "${RISK_GLOBS[@]}" && printf	risk|approv|security|payment|commit	위험 파일 승인 대기
@@ -45,3 +45,5 @@ M42	commands/loop.sh	  [[ -n "${HARNESS_AGENT_DEFS:-}" ]] && CLAUDE_ARGS+=(--age
 M43	lib/mcp.sh	    cfg '.loop.headless.agentMcp.browser.server'	    :	attaches_mcp_only	에이전트에 붙는 화면 확인 MCP 를 연결로 센다(격리여도 막지 않는다)
 M44	commands/loop.sh	    [[ "$extra" == --settings ]] && { next_is_settings=1; continue; }	    :	merges_settings_into_one	claudeArgs 의 --settings 를 따로 모아 하나로 합친다
 M45	commands/loop.sh	    parts+=("$(jq -cn --arg d "$(claude_config_dir)" '{claudeMdExcludes: [($d + "/CLAUDE.md"), ($d + "/rules/**")]}')")	    :	merges_settings_into_one	루프 격리가 전역 CLAUDE.md 를 뺀다(홈 아래 프로젝트)
+M46	lib/record.sh	 && [[ "$(feature_field "$1" "${2:-reviewedChange}")" != "$NO_CHANGE_FINGERPRINT" ]]; then	; then	already_satisfied	앞 단계도 빈 변경이면 기존 코드로 충족 — 거부하지 않는다(T23)
+M47	commands/review.sh	    print_no_change_note "$label 대비"; return	    :	already_satisfied_feature_records_without_change	변경 없는 기능의 검토 프롬프트에 "요구가 지금 코드에 있는지 직접 확인" 안내(T23)

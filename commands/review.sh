@@ -141,6 +141,10 @@ print_change_section() {  # print_change_section <id>
   label="$(base_label)"
   scope_of "$1"
   [[ ${#SCOPE[@]} -gt 0 ]] && label="$label, 범위 ${#SCOPE[@]}개 파일"
+  # 한 번 기록된 기능이 다시 열렸으면 빈 변경이 정상이다 — 볼 곳은 아래 "기록한 뒤 바뀐 곳" 이다(print_changes_since_recorded)
+  if ! was_recorded "$1" && [[ -z "$(changed_files ${SCOPE[@]+"${SCOPE[@]}"})$(deleted_files ${SCOPE[@]+"${SCOPE[@]}"})" ]]; then
+    print_no_change_note "$label 대비"; return
+  fi
   echo "## 바뀐 파일 ($label 대비)"
   changed_files ${SCOPE[@]+"${SCOPE[@]}"} | sed 's/^/- /'
   deleted_files ${SCOPE[@]+"${SCOPE[@]}"} | sed 's/^/- (삭제) /'
@@ -149,12 +153,22 @@ print_change_section() {  # print_change_section <id>
   print_limited_diff "$(cfg '.review.maxDiffLines')" ${SCOPE[@]+"${SCOPE[@]}"}
 }
 
+# 변경 없이 게이트를 통과한 기능 — 기존 코드가 이미 요구를 채운다고 본 것이다(docs/troubleshooting/T23).
+#   diff 가 비면 검증자가 볼 것이 없어 "흠잡을 변경이 없다" 로 승인하기 쉽다. 요구가 지금 코드에 실제로 있는지 직접 읽게 한다.
+print_no_change_note() {  # print_no_change_note <대비 이름>
+  echo "## 바뀐 파일 없음 ($1)"
+  echo "이 기능은 변경 없이 게이트를 통과했다 — 기존 코드가 이미 요구를 채운다고 본 것이다."
+  echo "diff 가 없다고 승인하지 않는다. 요구 하나하나가 지금 코드에 실제로 있는지 관련 파일을 직접 Read 해 확인한다. 없으면 REQ 를 어김으로 낸다."
+  echo
+}
+
 # 경량 모드에서 검토 전으로 기록된 기능: 기록 전후의 기준 트리 diff (코드는 이미 기준에 있어 위의 "기준 대비" 가 비어 있다)
 print_recorded_change() {  # print_recorded_change <id>
   local from to diff_file total limit
   from="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | .recordedChange.from' "$(features_file)")"
   to="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | .recordedChange.to' "$(features_file)")"
   limit="$(cfg '.review.maxDiffLines')"
+  if [[ -z "$(diff_trees "$from" "$to" "--name-only")" ]]; then print_no_change_note "기록한 변경"; return; fi
   echo "## 바뀐 파일 (기록한 변경 — 게이트만 통과하고 검토 전으로 기록됐다)"
   diff_trees "$from" "$to" "-M --name-status" | sed 's/^/- /'
   echo

@@ -77,6 +77,7 @@
 - **왜 모드:** 검증자는 자기가 루프 안인지 몰라 검증자와 루프가 두 번 제출했다 — 부르는 쪽이 정한다(보고 E8, `test_review_prompt_in_loop_mode_leaves_submission_to_loop`).
 - **왜 시작 트리:** 판정 때 "검증자가 일한 사이" 를 가르는 기준이다. 상태(verified)만으로는 기간을 정할 수 없었다(T7).
 - **왜 diff 를 파일에 먼저:** `git diff | head` 가 SIGPIPE 로 죽어 지시문이 통째로 비었다(보고 D3, `test_review_prompt_survives_diff_larger_than_limit`).
+- **왜 "바뀐 파일 없음" 안내:** 처음 기록하는 기능의 변경이 비면(기존 코드가 이미 요구를 채운다고 본 것) diff 대신 "요구가 지금 코드에 있는지 직접 Read 해 확인하라" 를 싣는다(`print_no_change_note`). diff 가 비면 "흠잡을 변경이 없다" 로 승인하기 쉽다 — 비교 실험 r013 의 검증자가 "no code diff to fault" 로 승인했다(T23). 다시 열린 기능은 빈 변경이 정상이라 싣지 않는다. 시험: `test_already_satisfied_feature_records_without_change` · `test_light_mode_records_already_satisfied_feature`.
 
 ### `lib/prompts.sh:review_submit_rule` · `lib/verdict.sh:verdict_file_for`
 

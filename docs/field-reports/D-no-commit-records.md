@@ -49,7 +49,9 @@
 - 검증자가 본 것과 다른 코드가 기록되면 검증이 뜻을 잃는다(docs/workflows/record.md).
 - 버린 방법은 확인하지 못함.
 
-**시험.** `test_review_reopens_when_tree_changed_after_gate` · `test_record_refuses_when_reviewed_change_is_gone` · `test_record_refuses_when_changed_after_review`. 예외 쪽은 `test_reopened_feature_records_reverification_without_new_change` · `test_never_recorded_feature_still_refuses_empty_change`(9be678a). 커밋: 432f8d2.
+**시험.** `test_review_reopens_when_tree_changed_after_gate` · `test_record_refuses_when_reviewed_change_is_gone` · `test_record_refuses_when_changed_after_review`. 예외 쪽은 `test_reopened_feature_records_reverification_without_new_change` · `test_never_recorded_feature_still_refuses_empty_change`(9be678a — 뒤에 지움, 아래 덧붙임). 커밋: 432f8d2.
+
+**덧붙임(T23).** 빈 변경 거부는 이제 앞 단계(게이트 · 검토) 지문이 비어 있지 않을 때만 건다. 앞 단계도 빈 변경을 보고 통과시켰으면 기존 코드가 이미 요구를 채운 것으로 보고 기록한다 — 시작 코드가 이미 채운 기능을 거부해 루프가 멈췄다(docs/troubleshooting/T23). 이 항목이 막던 경우(변경을 본 뒤 사라짐)는 그대로 거부한다: `test_record_refuses_when_reviewed_change_is_gone` · `test_light_mode_refuses_change_gone_after_gate`.
 
 ## D3 — diff 가 길면 검증 프롬프트가 통째로 비었다
 
