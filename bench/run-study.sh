@@ -13,7 +13,8 @@ set -uo pipefail
 #   plain 3%p/7분 → 5 · harness 19%p/86분 → 150분이면 33 → 35 · anthropic-ref 54%p/95분 → 150분이면 85
 #   ralph 는 처음 잰 값이 없어 85(보수적) → 55(파일럿 토큰 비교 추정, 사용자 결정 "그냥 지금 시작해") → 70(r004 실측:
 #   01:34~03:35 에 26 → 82%, 56%p/121분 → 150분이면 69). 추정 55 는 너무 낮았다(07-operations.md "ralph 한도 몫").
-need_pct() { case "$1" in plain) echo 5 ;; harness) echo 35 ;; ralph) echo 70 ;; *) echo 85 ;; esac; }
+#   harness-light(탐색 조건)은 잰 적이 없어 표준 harness 와 같게 둔다 — 구현자 하나가 게이트까지 돌리고 검증자는 끝에 한 번이라 더 가벼울 것으로 본다(재면 고친다).
+need_pct() { case "$1" in plain) echo 5 ;; harness|harness-light) echo 35 ;; ralph) echo 70 ;; *) echo 85 ;; esac; }
 
 # 주간 보호선: 평소 85%(사용자 작업 몫을 남긴다). GUARD_WEEK_FULL_UNTIL(epoch 초) 전에는 100 — 곧 초기화될 남은 몫을 쓴다.
 #   2026-12-22 사용자 결정("오늘 주간 13% 다 써"): 주간 초기화(21:00) 전 남은 몫은 버려지므로 그때까지만 푼다(07-operations.md "주간 보호선").

@@ -92,4 +92,7 @@ printf '%s\n' '{"run":"r009","project":"p","condition":"plain"}' > "$tmp/study/p
 out="$(FAKE_CC=2.1.356 bash "$tmp/b/run-study.sh" "$tmp/study/plan2.jsonl" "$tmp/projects" m 150 2>&1)"; code=$?
 [[ $code == 4 && ! -s "$CALLS" ]] && ok "판이 다르면 실행 없이 멈춤(exit 4)" || bad "판이 달라도 돌았다(exit $code, 돈 실행 $(cat "$CALLS")) · $out"
 
+# 탐색 조건 harness-light 의 몫은 표준 harness 와 같다(잰 적 없음)
+[[ "$(need_pct harness-light)" == "$(need_pct harness)" ]] && ok "harness-light 몫 = harness 몫($(need_pct harness))" || bad "harness-light 몫 $(need_pct harness-light)"
+
 exit "$fail"

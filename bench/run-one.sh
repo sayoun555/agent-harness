@@ -69,14 +69,18 @@ case "$cond" in
     run_until "$HOME/bench-study/ref-venv/bin/python" "$run/ref/autonomous_agent_demo.py" --project-dir "$work" --model "$model" \
       > "$run/logs/ref.log" 2>&1 ;;
 
-  harness)   # 이 저장소의 하네스: 계획 세션(원장 + 기능마다 acceptance) → loop run 을 상한까지
+  harness|harness-light)   # 이 저장소의 하네스: 계획 세션(원장 + 기능마다 acceptance) → loop run 을 상한까지
+    #   harness-light = 같은 고정판의 경량 모드(loop.mode "light") — 본 실험 중 더한 탐색 조건(07-operations.md "탐색 조건 harness-light").
+    #   표준이 plain 과 점수는 같고 비용만 12~14배여서, 이미 있는 경량 모드가 비용을 얼마나 줄이고 점수는 어떤지 잰다.
+    loop_mode=""; [[ "$cond" == harness-light ]] && loop_mode="light"
     bash "$harness_home/bin/harness" init --preset generic --no-git-hooks --no-plugin > "$run/logs/harness-init.log" 2>&1
     pw="$(jq -c '.mcp.recommended[0]' "$harness_home/presets/nextjs.json")"
     # claudeArgs 는 기본값(--permission-mode acceptEdits --allowedTools …,Workflow,Agent)에 덧붙인다 — 덮어썼더니 Workflow 허용이 빠져
     #   -p 에서 "Review dynamic workflow before running" 으로 거부됐다(스모크 시험). 본 세션도 같은 모델로(--model, 안 주면 기본 모델).
     defaults="$(jq -c '.loop.headless.claudeArgs // []' "$harness_home/presets/_defaults.json")"
-    jq --arg m "$model" --arg s "$run/settings.json" --argjson pw "$pw" --argjson d "$defaults" '
+    jq --arg m "$model" --arg s "$run/settings.json" --argjson pw "$pw" --argjson d "$defaults" --arg mode "$loop_mode" '
       .loop.models = {runner: $m, implementer: $m, reviewer: $m} | .loop.headless.isolate = true
+      | (if $mode == "" then . else .loop.mode = $mode end)
       | .loop.headless.claudeArgs = ($d + ["--model", $m, "--disallowedTools", "WebFetch,WebSearch", "--settings", $s])
       | .app.startCommand = "npm start" | .mcp.recommended = [$pw]' .harness/project.json > p.json && mv p.json .harness/project.json
     git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "harness init"
