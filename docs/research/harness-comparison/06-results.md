@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-23 20:00).** 본 36회 가운데 10개를 돌렸다(react-no-ts · jotai 블록 끝, expression-editor 는 r009 · r010). 탐색 조건 harness-light 9번을 더했고(07 "탐색 조건 harness-light") 앞의 둘(r037 · r038)이 끝났다. r011(expression-editor · harness)이 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-23 20:52).** 본 36회 가운데 12개를 돌렸다(react-no-ts · jotai · expression-editor 블록 끝). 탐색 조건 harness-light 9번을 더했고(07 "탐색 조건 harness-light") r037 · r038 이 끝났다. r039(expression-editor · harness-light)가 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -22,6 +22,8 @@
 | r038 | jotai | harness-light(탐색) | 15/20 | 8 | 67.9 | 아니오 | 깨끗 | 아니오 |
 | r009 | expression-editor | anthropic-ref | 19/20 | 14 | 150.3 | 예 | 깨끗 | 아니오 |
 | r010 | expression-editor | ralph | 18/20 | 14 | 149.3 | 아니오 | 깨끗 | 아니오 |
+| r011 | expression-editor | harness | 16/20 | 7 | 47.1 | 아니오 | 깨끗 | 아니오 |
+| r012 | expression-editor | plain | 18/20 | 14 | 3.7 | 아니오 | 깨끗 | 아니오 |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
@@ -31,7 +33,10 @@
   - jotai 의 9 · 13 · 14번은 네 조건이 모두 실패했다.
   - react-no-ts: r037(경량)은 9 · 13번. 루프 끝 일괄 검토가 20개를 모두 approve 했고 all-done 으로 끝났다.
   - jotai: r038(경량)은 9 · 13 · 14 · 16 · 18번 — 표준 r007 과 실패 문제까지 같다.
-  - expression-editor: r009 는 15번, r010 은 15 · 20번.
+  - expression-editor: r009 는 15번, r010 · r012 는 15 · 20번, r011 은 8 · 9 · 14 · 15번.
+  - expression-editor: r011(표준 하네스)은 20개를 모두 첫 시도에 통과로 기록하고 all-done 으로 끝났다. 숨긴 시험으로는 4개가 실패했다.
+  - expression-editor 의 15번은 네 조건이 모두 실패했다.
+  - r012(plain)는 요청 9번 · 도구 호출 8번 · 3.7분이었다.
 - r004 "상한 닿음 아니오": ralph 루프는 남은 시간이 1분 아래면 새 바퀴를 시작하지 않는다(`run-one.sh` 의 `time_left`). 그래서 149.1분에 스스로 멈췄다.
 - 쓴 Claude Code 판(기록의 version): plain · ralph · harness 는 2.1.332, anthropic-ref 는 SDK 에 든 2.1.353(07 "Claude Code 판이 바뀜").
 
