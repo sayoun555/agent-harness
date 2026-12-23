@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-24 07:11).** 본 36회 가운데 19개를 돌렸다(react-no-ts · jotai · expression-editor · grid 블록 끝, form 은 r017~r019). 탐색 조건 harness-light 9번 가운데 다섯(r037~r041)이 끝났다(07 "탐색 조건 harness-light"). r020(form · anthropic-ref)은 5시간 몫이 날 때까지 기다린다(계산상 08:20 께 시작). r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-24 08:05).** 본 36회 가운데 19개를 돌렸다(react-no-ts · jotai · expression-editor · grid 블록 끝, form 은 r017~r019). 탐색 조건 harness-light 9번 가운데 다섯(r037~r041)이 끝났다(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r020(form · anthropic-ref)은 5시간 몫이 날 때까지 기다린다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -115,6 +115,8 @@
 **어느 프로젝트에서.** 본 실험 9개 가운데 Web-Bench 작업 목록에 `init` 항목이 있는 것은 grid · form · table · esmodule 넷이다(tasks 파일의 `id: init`). 앞의 세 프로젝트 SPEC 에는 `## init` 절이 없다(`grep -c '^## init'` 이 0). table · esmodule 의 시작 코드가 init 을 이미 채우는지와, 계획이 init 을 등록할지는 아직 모른다. 다섯 조건이 같은 SPEC 을 받으므로 조건 사이 공정성은 그대로다.
 
 **사전 등록상 처리.** 인프라 실패가 아니다(04 "인프라 실패" 의 네 경우에 들지 않는다 — 응답이 있었고, 5분 넘게 돌았고, 한도에 막히지 않았다). 고정 하네스가 실제로 그렇게 동작한 결과이므로 0점 그대로 센다.
+
+**민감도 실행.** 사용자 결정으로, init 이 있는 네 프로젝트에서 표준 · 경량을 "고정판 + T23 고침만" 으로 다시 돌려 따로 보고한다(08). 주 분석은 위 0점 그대로다.
 
 **하네스 쪽.** 결함이다. 기능이 시작 코드로 이미 충족된 경우를 "변경이 남에게 휩쓸렸다" 와 구분하지 못한다. 게이트 · 검토가 모두 빈 변경을 보고 통과시켰는데도 기록이 거부한다. 고침은 고정판이 아닌 개발 브랜치에서 했고(docs/troubleshooting/T23), 실험에는 넣지 않는다.
 

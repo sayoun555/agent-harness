@@ -215,6 +215,38 @@
 
 **셋째 실측 — r039(2026-12-23 20:51 ~ 21:29).** 세션 11% → 17%, 37.1분에 6%p 다. 세 번 모두 10%p 이하다.
 
+## /tmp 정리로 참고 사본 32개가 지워짐 — 2026-12-24 07:58 발견
+
+**현상.** 바꿔 띄우기(08) 전 점검에서 체크섬이 맞지 않았다.
+```
+$ cd /tmp/ext && shasum -a 256 -c --quiet ~/bench-study/ext-manifest.sha256
+./claude-quickstarts/.git/HEAD: FAILED open or read
+...
+./ralph/loop.sh: FAILED open or read
+shasum: WARNING: 32 listed files could not be read
+```
+`/tmp/ext/claude-quickstarts` · `/tmp/ext/ralph` 의 파일 32개가 없었다. 폴더는 남았고, 두 폴더의 수정 시각이 12-24 02:41 이었다. web-bench 파일은 모두 맞았다.
+
+**원인(확인한 것까지).**
+- 지워진 파일은 12-21 01~02시에 만든 뒤 아무도 읽지 않았다. 조건 스크립트는 참고 구현을 `~/bench-study/vendor` 에서 읽는다(`conditions/anthropic-ref-setup.sh`).
+- 파일을 읽어도 접근 시각(atime)이 바뀌지 않았다. 점검 직후 `table/tasks.jsonl` 의 atime 은 그대로 `Dec 21 03:11:35` 였다. 그래서 체크섬 점검은 파일을 지켜 주지 못한다.
+- 02:41 에 사흘 넘게 접근하지 않은 `/tmp` 파일을 지우는 정리가 돈 것으로 본다. 어느 프로세스가 지웠는지는 확인하지 못했다(`/etc/periodic/daily/110.clean-tmps` 는 이 판에 없다).
+- 위험: 아직 돌지 않은 프로젝트(table · react · mobx · esmodule)의 web-bench 파일도 atime 이 12-21 이다. 다음 정리 때 지워질 수 있었다.
+
+**영향.** 실행에는 없다. 지워진 것은 조사 때 받아 둔 사본이고, 실행은 web-bench 와 `~/bench-study/vendor` 만 쓴다. 숨긴 시험 · 참조 구현(web-bench)은 체크섬이 맞았다.
+
+**해결.**
+- 백업(`~/bench-study/ext-backup`)에서 없는 파일만 되살렸다(`rsync -a --ignore-existing`). 체크섬 4,040개 일치.
+- `/tmp/ext` 의 모든 파일 atime 을 지금으로(`find /tmp/ext -exec touch -a {} +`). 내용과 수정 시각은 그대로라 체크섬은 같다.
+- 6시간마다 같은 갱신을 하는 작업을 띄웠다(`nohup bash -c 'while :; do find /tmp/ext -exec touch -a {} +; sleep 21600; done'`). 본 실험이 끝나면 멈춘다.
+
+**버린 방법.**
+
+| 방법 | 버린 이유 |
+|---|---|
+| 벤치마크를 `/tmp` 밖으로 옮김 | 숨긴 자료 막기 규칙(`permissions.deny`)의 경로가 바뀐다. 돈 실행과 조건이 달라진다 |
+| 체크섬 점검을 자주 돌림 | 읽어도 atime 이 바뀌지 않아 지우기를 막지 못한다(위 측정) |
+
 ## 다시 시작
 
 **점검(2026-12-22 18:47 처음, 2026-12-23 07:4x 다시 — 모두 통과).**
@@ -222,11 +254,12 @@
 2. 벤치마크 원본: `cd /tmp/ext && shasum -a 256 -c --quiet ~/bench-study/ext-manifest.sha256` → 일치.
    - `/tmp` 는 재부팅 · 정리로 비워질 수 있다. 그래서 멈출 때 `~/bench-study/ext-backup` 에 사본을 두고 체크섬 목록(파일 4,040개)을 만들었다.
    - 없거나 다르면 사본을 `/tmp/ext` 로 되살린다. 경로를 바꾸면 숨긴 자료 막기 규칙(`permissions.deny`)의 경로가 바뀐다.
-3. `git -C ~/bench-study/harness-frozen describe --tags --exact-match` → `bench-prereg-1`.
+3. `git -C ~/bench-study/harness-frozen describe --tags --exact-match` → `bench-prereg-1`. 민감도 실행(08)이 남았으면 `harness-frozen-t23` → `bench-prereg-1-t23` 도.
+4. `/tmp/ext` 의 atime 갱신 작업이 살아 있는지(`pgrep -fl "touch -a"`). 없으면 위 "/tmp 정리로 참고 사본 32개가 지워짐" 의 명령으로 다시 띄운다.
 
 **명령.** 실험 도구 worktree(`~/bench-study/tools-main`)를 이 고침이 든 커밋으로 옮긴 뒤 띄운다.
 ```
-cd /Users/Shared/bench-study/main && BENCH_CLAUDE_BIN=~/bench-study/claude-2.1.332 HARNESS_UNDER_TEST=~/bench-study/harness-frozen nohup bash ~/bench-study/tools-main/bench/run-study.sh \
+cd /Users/Shared/bench-study/main && BENCH_CLAUDE_BIN=~/bench-study/claude-2.1.332 HARNESS_UNDER_TEST=~/bench-study/harness-frozen HARNESS_T23=~/bench-study/harness-frozen-t23 nohup bash ~/bench-study/tools-main/bench/run-study.sh \
   /Users/Shared/bench-study/main/plan.jsonl /tmp/ext/web-bench/projects claude-opus-5-5 150 >> /Users/Shared/bench-study/main/progress.log 2>&1 < /dev/null & disown
 ```
 - 결과가 있는 실행은 건너뛴다. 인프라 실패로 남은 실행은 1회차에 한 번 더 돈다.
