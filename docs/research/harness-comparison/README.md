@@ -13,5 +13,6 @@
 | [06-results.md](06-results.md) | 본 실험 결과 — 실행별 점수 · 관찰(헛돌기 · r003 한도 막힘 · SDK 버퍼 오류) |
 | [07-operations.md](07-operations.md) | 본 실험 운영 기록 — 멈춤 · 다시 시작 · 사용량 보호 · ralph 몫 실측 · Claude Code 판 고정 · 경량 조건 추가 · /tmp 정리 |
 | [08-sensitivity-t23.md](08-sensitivity-t23.md) | 민감도 실행 — init 이 있는 네 프로젝트에서 표준 · 경량을 고정판 + T23 고침만으로 다시 |
+| [09-tmp-purge.md](09-tmp-purge.md) | /tmp 의 참고 사본 32개가 지워진 일 — 디스크 98% 에서 macOS 긴급 정리, atime 규칙, 갱신 작업 |
 
 실행 도구: 저장소의 `bench/`(작업 폴더 · 조건 실행 · 채점 · 토큰 · 감사).
