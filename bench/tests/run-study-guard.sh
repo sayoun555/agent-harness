@@ -94,5 +94,9 @@ out="$(FAKE_CC=2.1.356 bash "$tmp/b/run-study.sh" "$tmp/study/plan2.jsonl" "$tmp
 
 # 탐색 조건 harness-light 의 몫은 표준 harness 와 같다(잰 적 없음)
 [[ "$(need_pct harness-light)" == "$(need_pct harness)" ]] && ok "harness-light 몫 = harness 몫($(need_pct harness))" || bad "harness-light 몫 $(need_pct harness-light)"
+# 민감도 조건(-t23)도 같은 몫이다
+for c in harness-t23 harness-light-t23; do
+  [[ "$(need_pct "$c")" == "$(need_pct harness)" ]] && ok "$c 몫 = harness 몫" || bad "$c 몫 $(need_pct "$c")"
+done
 
 exit "$fail"

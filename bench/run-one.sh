@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bench/run-one.sh <조건> <Web-Bench 프로젝트 폴더> <실행 폴더> <모델 ID> <분 상한> [채점 포트]
-#   조건: plain | ralph | anthropic-ref | harness. 한 실행을 처음부터 끝까지: 작업 폴더 → 조건 실행(상한까지) → 채점 · 토큰 · 감사.
+#   조건: plain | ralph | anthropic-ref | harness | harness-light(탐색) | harness-t23 · harness-light-t23(민감도). 한 실행을 처음부터 끝까지: 작업 폴더 → 조건 실행(상한까지) → 채점 · 토큰 · 감사.
 #   설계(사전 등록): docs/research/harness-comparison/04-preregistration.md
 #   네 조건에 같게 두는 것: 같은 SPEC.md 원문 · 같은 시작 폴더(의존성 설치됨, 커밋 하나) · 같은 모델(하위 에이전트까지 강제) ·
 #     사용자 범위 설정 제외 · 웹 검색/가져오기 금지 · 숨긴 자료 읽기 금지 · 같은 시간 상한.
@@ -9,6 +9,13 @@ cond="$1"; proj="$(cd "$2" && pwd -P)"; run="$3"; model="$4"; cap_min="$5"; port
 here="$(cd "$(dirname "$0")" && pwd)"
 # 시험받는 하네스는 고정한 사본(HARNESS_UNDER_TEST — 태그 bench-prereg-1 의 worktree)을 쓴다. 실험 도구(bench/)는 고친 판을 쓸 수 있게 둘을 나눈다.
 harness_home="$(cd "${HARNESS_UNDER_TEST:-$here/..}" && pwd)"
+# 민감도 조건(-t23)은 고정판에 T23 고침만 얹은 판(HARNESS_T23 — 태그 bench-prereg-1-t23 의 worktree)으로 같은 조건을 돈다.
+#   고정판이 이미 충족된 init 을 기록하지 못해 0점이 난 프로젝트에서 그 결함 하나를 뺀 결과를 따로 보려는 것이다(07 "고친 판 민감도 실행").
+#   변수가 없으면 실행 없이 멈춘다 — 빈 경로로 계속 가면 하네스 없이 상한까지 실행 하나를 버린다.
+if [[ "$cond" == *-t23 ]]; then
+  [[ -n "${HARNESS_T23:-}" && -x "$HARNESS_T23/bin/harness" ]] || { echo "민감도 조건($cond)은 HARNESS_T23(고친 판 하네스 폴더)이 필요하다" >&2; exit 2; }
+  harness_home="$(cd "$HARNESS_T23" && pwd)"
+fi
 name="$(basename "$proj")"
 mkdir -p "$run/logs"; run="$(cd "$run" && pwd -P)"; work="$run/work"
 started="$(date +%s)"; deadline=$(( started + cap_min * 60 ))
@@ -69,10 +76,10 @@ case "$cond" in
     run_until "$HOME/bench-study/ref-venv/bin/python" "$run/ref/autonomous_agent_demo.py" --project-dir "$work" --model "$model" \
       > "$run/logs/ref.log" 2>&1 ;;
 
-  harness|harness-light)   # 이 저장소의 하네스: 계획 세션(원장 + 기능마다 acceptance) → loop run 을 상한까지
+  harness|harness-light|harness-t23|harness-light-t23)   # 이 저장소의 하네스: 계획 세션(원장 + 기능마다 acceptance) → loop run 을 상한까지
     #   harness-light = 같은 고정판의 경량 모드(loop.mode "light") — 본 실험 중 더한 탐색 조건(07-operations.md "탐색 조건 harness-light").
     #   표준이 plain 과 점수는 같고 비용만 12~14배여서, 이미 있는 경량 모드가 비용을 얼마나 줄이고 점수는 어떤지 잰다.
-    loop_mode=""; [[ "$cond" == harness-light ]] && loop_mode="light"
+    loop_mode=""; [[ "$cond" == harness-light* ]] && loop_mode="light"
     bash "$harness_home/bin/harness" init --preset generic --no-git-hooks --no-plugin > "$run/logs/harness-init.log" 2>&1
     pw="$(jq -c '.mcp.recommended[0]' "$harness_home/presets/nextjs.json")"
     # claudeArgs 는 기본값(--permission-mode acceptEdits --allowedTools …,Workflow,Agent)에 덧붙인다 — 덮어썼더니 Workflow 허용이 빠져
