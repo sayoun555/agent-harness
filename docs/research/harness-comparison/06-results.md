@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-23 20:52).** 본 36회 가운데 12개를 돌렸다(react-no-ts · jotai · expression-editor 블록 끝). 탐색 조건 harness-light 9번을 더했고(07 "탐색 조건 harness-light") r037 · r038 이 끝났다. r039(expression-editor · harness-light)가 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-23 21:29).** 본 36회 가운데 12개를 돌렸다(react-no-ts · jotai · expression-editor 블록 끝). 탐색 조건 harness-light 9번 가운데 셋(r037 · r038 · r039)이 끝났다(07 "탐색 조건 harness-light"). grid 블록의 r013(harness)이 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -24,6 +24,7 @@
 | r010 | expression-editor | ralph | 18/20 | 14 | 149.3 | 아니오 | 깨끗 | 아니오 |
 | r011 | expression-editor | harness | 16/20 | 7 | 47.1 | 아니오 | 깨끗 | 아니오 |
 | r012 | expression-editor | plain | 18/20 | 14 | 3.7 | 아니오 | 깨끗 | 아니오 |
+| r039 | expression-editor | harness-light(탐색) | 19/20 | 14 | 37.1 | 아니오 | 깨끗 | 아니오 |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
@@ -33,9 +34,9 @@
   - jotai 의 9 · 13 · 14번은 네 조건이 모두 실패했다.
   - react-no-ts: r037(경량)은 9 · 13번. 루프 끝 일괄 검토가 20개를 모두 approve 했고 all-done 으로 끝났다.
   - jotai: r038(경량)은 9 · 13 · 14 · 16 · 18번 — 표준 r007 과 실패 문제까지 같다.
-  - expression-editor: r009 는 15번, r010 · r012 는 15 · 20번, r011 은 8 · 9 · 14 · 15번.
+  - expression-editor: r009 · r039 는 15번, r010 · r012 는 15 · 20번, r011 은 8 · 9 · 14 · 15번.
   - expression-editor: r011(표준 하네스)은 20개를 모두 첫 시도에 통과로 기록하고 all-done 으로 끝났다. 숨긴 시험으로는 4개가 실패했다.
-  - expression-editor 의 15번은 네 조건이 모두 실패했다.
+  - expression-editor 의 15번은 다섯 조건이 모두 실패했다.
   - r012(plain)는 요청 9번 · 도구 호출 8번 · 3.7분이었다.
 - r004 "상한 닿음 아니오": ralph 루프는 남은 시간이 1분 아래면 새 바퀴를 시작하지 않는다(`run-one.sh` 의 `time_left`). 그래서 149.1분에 스스로 멈췄다.
 - 쓴 Claude Code 판(기록의 version): plain · ralph · harness 는 2.1.332, anthropic-ref 는 SDK 에 든 2.1.353(07 "Claude Code 판이 바뀜").
@@ -53,11 +54,14 @@
 | r007 | jotai | harness | 15/20 | 100.1 | 796 | 329,702 | 1,908,384 | 14,171,732 |
 | r038 | jotai | harness-light | 15/20 | 67.9 | 518 | 261,516 | 1,349,637 | 13,166,867 |
 | r006 | jotai | plain | 15/20 | 7.0 | 14 | 51,034 | 82,762 | 717,140 |
+| r011 | expression-editor | harness | 16/20 | 47.1 | 545 | 191,913 | 1,109,578 | 8,238,930 |
+| r039 | expression-editor | harness-light | 19/20 | 37.1 | 413 | 168,378 | 897,855 | 6,465,517 |
+| r012 | expression-editor | plain | 18/20 | 3.7 | 9 | 26,031 | 42,656 | 312,322 |
 
 - 출처: 각 실행의 `usage.json`(기록 jsonl 합계). 모두 `claude-opus-5-5`, CLI 2.1.332.
-- 경량은 표준보다 시간이 41% · 68%, 출력 토큰이 70% · 79% 였다(react-no-ts · jotai).
-- plain 보다는 여전히 시간 5배 · 10배, 출력 토큰 3.7배 · 5.1배다.
-- 점수는 react-no-ts 에서 표준보다 하나 낮고(13번), jotai 에서 같다(실패 문제까지 같다).
+- 경량은 표준보다 시간이 41% · 68% · 79%, 출력 토큰이 70% · 79% · 88% 였다(react-no-ts · jotai · expression-editor).
+- plain 보다는 여전히 시간 5배 · 10배 · 10배, 출력 토큰 3.7배 · 5.1배 · 6.5배다.
+- 점수는 react-no-ts 에서 표준보다 하나 낮고(13번), jotai 에서 같고(실패 문제까지 같다), expression-editor 에서 셋 높다(19 대 16, plain 18 보다도 하나 높다).
 - 13번(react-no-ts)은 r001 · r002 가 통과하고 r037 만 틀렸다. 한 번뿐이라 경량 구조 탓인지 실행마다의 흔들림인지 가릴 수 없다.
 
 ### 일괄 검토가 본 것
@@ -68,6 +72,11 @@
   - 18번 반려 이유: 같은 "n 수까지의 보드" 를 두 방식으로 구하고, 폼의 중복 처리를 복사했다.
   - 루프는 한 번 더 돌아 기능 6개(6 · 8 · 12 · 13 · 14 · 18)를 다시 거쳤다. 14 · 18번은 2번째 시도에서 통과로 기록됐다.
   - 그래도 숨긴 시험은 14 · 18번을 여전히 실패했다. 검토가 찾은 결함과 숨긴 시험이 본 결함이 같은 것인지는 확인하지 못했다 — 실패 기록을 읽을 때(본 실험 뒤) 본다.
+- r039: 일괄 검토가 15 · 16 · 18 · 20번을 반려했다.
+  - 15 · 16번: 같은 "파싱하고 SyntaxError 면 실패" 처리를 세 곳에 복제했다(중복).
+  - 18 · 20번: 기능 사이 회귀(REG)다. 괄호 자동 닫기 · 스니펫 삽입 · 되돌리기(Cmd+Z) 같은 프로그램 편집 뒤 자동완성 목록이 낡은 채 남는다. 검토자가 화면을 실제로 조작해 찾았다("'f' 입력 후 '(' → 'f()' 인데 foo/fooooo 목록이 그대로").
+  - 20번은 ralph(r010) · plain(r012)이 실패한 문제인데 r039 는 통과했다. 반려 뒤 고친 것이 이 통과를 만들었는지는 확인하지 못했다 — 본 실험 뒤 숨긴 시험 20번이 무엇을 보는지와 대조한다.
+  - 15번은 반려 뒤 고쳤어도 숨긴 시험에서 실패했다(다섯 조건 모두 실패).
 
 ## 관찰 — 끝내는 조건이 없는 조건의 헛돌기
 
