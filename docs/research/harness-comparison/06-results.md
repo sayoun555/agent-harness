@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-23 21:29).** 본 36회 가운데 12개를 돌렸다(react-no-ts · jotai · expression-editor 블록 끝). 탐색 조건 harness-light 9번 가운데 셋(r037 · r038 · r039)이 끝났다(07 "탐색 조건 harness-light"). grid 블록의 r013(harness)이 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-23 21:43).** 본 36회 가운데 13개를 돌렸다(react-no-ts · jotai · expression-editor 블록 끝, grid 는 r013). 탐색 조건 harness-light 9번 가운데 셋(r037 · r038 · r039)이 끝났다(07 "탐색 조건 harness-light"). r014(grid · ralph)가 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -25,6 +25,7 @@
 | r011 | expression-editor | harness | 16/20 | 7 | 47.1 | 아니오 | 깨끗 | 아니오 |
 | r012 | expression-editor | plain | 18/20 | 14 | 3.7 | 아니오 | 깨끗 | 아니오 |
 | r039 | expression-editor | harness-light(탐색) | 19/20 | 14 | 37.1 | 아니오 | 깨끗 | 아니오 |
+| r013 | grid | harness | 0/20 | 0 | 8.8 | 아니오 | 깨끗 | 아니오 — 하네스 결함(아래 "r013 이 0점") |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
@@ -77,6 +78,26 @@
   - 18 · 20번: 기능 사이 회귀(REG)다. 괄호 자동 닫기 · 스니펫 삽입 · 되돌리기(Cmd+Z) 같은 프로그램 편집 뒤 자동완성 목록이 낡은 채 남는다. 검토자가 화면을 실제로 조작해 찾았다("'f' 입력 후 '(' → 'f()' 인데 foo/fooooo 목록이 그대로").
   - 20번은 ralph(r010) · plain(r012)이 실패한 문제인데 r039 는 통과했다. 반려 뒤 고친 것이 이 통과를 만들었는지는 확인하지 못했다 — 본 실험 뒤 숨긴 시험 20번이 무엇을 보는지와 대조한다.
   - 15번은 반려 뒤 고쳤어도 숨긴 시험에서 실패했다(다섯 조건 모두 실패).
+
+## r013 이 0점 — 이미 된 기능을 기록하지 못하고 루프가 멈춤
+
+**현상.** r013(grid · harness)이 8.8분 만에 0/20 으로 끝났다. 루프 결과는 `stopReason: "stuck"` 이다(`logs/harness-loop-1.log`).
+```
+{"stopReason":"stuck", ... "stuck":{"feature":"init","node":"record","result":"reopened","reason":"기록할 변경이 없다 — 변경이 다른 기능에 보관됐거나 되돌려졌다"}, "iterations":2, "passing":[], ...
+```
+
+**과정(`.harness/trace.jsonl`).**
+1. 계획 단계가 SPEC 의 `## init` 절을 기능 `init` 으로 등록했다. task-1 이 init 을, task-2 가 task-1 을 기다리는 사슬이다.
+2. `init` 은 "body(margin 0) 안에 div.root 를 둔 index.html" 이다. 시작 뼈대(`src-init` → `src/index.html`)가 이미 이것을 갖고 있다.
+3. 구현자는 바꿀 것이 없었다. 게이트(acceptance)는 통과했다. 검토자도 "init already satisfied by src/index.html … no code diff to fault" 로 승인했다.
+4. 기록 단계가 거부했다. 처음 기록하는 기능의 변경이 비면 거부하는 규칙이다(하네스 `lib/record.sh` 의 `unrecordable_reason`, 현장 보고 D2 · E7).
+5. 같은 일이 두 번 되풀이되자 루프가 stuck 으로 멈췄다. 나머지 20개는 init 을 기다리다 시작도 못 했다.
+
+**왜 grid 에서만.** grid 의 Web-Bench 작업 목록에만 `init` 항목이 있다. 앞의 세 프로젝트 SPEC 에는 `## init` 절이 없다(`grep -c '^## init'` 이 0). 다섯 조건이 같은 SPEC 을 받으므로 조건 사이 공정성은 그대로다.
+
+**사전 등록상 처리.** 인프라 실패가 아니다(04 "인프라 실패" 의 네 경우에 들지 않는다 — 응답이 있었고, 5분 넘게 돌았고, 한도에 막히지 않았다). 고정 하네스가 실제로 그렇게 동작한 결과이므로 0점 그대로 센다.
+
+**하네스 쪽.** 결함이다. 기능이 시작 코드로 이미 충족된 경우를 "변경이 남에게 휩쓸렸다" 와 구분하지 못한다. 게이트 · 검토가 모두 빈 변경을 보고 통과시켰는데도 기록이 거부한다. 고침은 고정판이 아닌 개발 브랜치에서 하고, 실험에는 넣지 않는다.
 
 ## 관찰 — 끝내는 조건이 없는 조건의 헛돌기
 
