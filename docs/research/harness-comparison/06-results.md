@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-24 00:12).** 본 36회 가운데 14개를 돌렸다(react-no-ts · jotai · expression-editor 블록 끝, grid 는 r013 · r014). 탐색 조건 harness-light 9번 가운데 셋(r037 · r038 · r039)이 끝났다(07 "탐색 조건 harness-light"). r015(grid · anthropic-ref)가 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-24 02:45).** 본 36회 가운데 16개를 돌렸다(react-no-ts · jotai · expression-editor · grid 블록 끝). 탐색 조건 harness-light 9번 가운데 셋(r037 · r038 · r039)이 끝났고 r040(grid · harness-light)이 돈다(07 "탐색 조건 harness-light"). r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -27,6 +27,8 @@
 | r039 | expression-editor | harness-light(탐색) | 19/20 | 14 | 37.1 | 아니오 | 깨끗 | 아니오 |
 | r013 | grid | harness | 0/20 | 0 | 8.8 | 아니오 | 깨끗 | 아니오 — 하네스 결함(아래 "r013 이 0점") |
 | r014 | grid | ralph | 16/20 | 9 | 149.1 | 아니오 | 깨끗 | 아니오 |
+| r015 | grid | anthropic-ref | 16/20 | 9 | 150.3 | 예 | 깨끗 | 아니오 |
+| r016 | grid | plain | 16/20 | 9 | 2.2 | 아니오 | 깨끗 | 아니오 |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
@@ -40,7 +42,8 @@
   - expression-editor: r011(표준 하네스)은 20개를 모두 첫 시도에 통과로 기록하고 all-done 으로 끝났다. 숨긴 시험으로는 4개가 실패했다.
   - expression-editor 의 15번은 다섯 조건이 모두 실패했다.
   - r012(plain)는 요청 9번 · 도구 호출 8번 · 3.7분이었다.
-  - grid: r014 는 10 · 14 · 18 · 20번.
+  - grid: r014 는 10 · 14 · 18 · 20번, r015 · r016 은 10 · 12 · 14 · 20번. 10 · 14 · 20번은 세 조건이 모두 실패했다.
+  - r016(plain)은 요청 7번 · 도구 호출 6번 · 2.2분이었다.
 - r004 "상한 닿음 아니오": ralph 루프는 남은 시간이 1분 아래면 새 바퀴를 시작하지 않는다(`run-one.sh` 의 `time_left`). 그래서 149.1분에 스스로 멈췄다.
 - 쓴 Claude Code 판(기록의 version): plain · ralph · harness 는 2.1.332, anthropic-ref 는 SDK 에 든 2.1.353(07 "Claude Code 판이 바뀜").
 
@@ -109,6 +112,7 @@
 - r009(anthropic-ref · expression-editor)도 상한까지 돌았다: 세션 204개 · 요청 2,631개 · 도구 호출 3,739번 · 출력 토큰 773,194. 한도 막힘 0번.
 - r010(ralph · expression-editor)도 149.3분까지 돌았다: 바퀴 424번(빌드 기록) · 세션 425개 · 출력 토큰 532,969.
 - r014(ralph · grid)도 149.1분까지 돌았다: 바퀴 243번 · 세션 244개 · 출력 토큰 582,868.
+- r015(anthropic-ref · grid)도 상한까지 돌았다: 세션 180개 · 요청 2,595개 · 출력 토큰 742,166. 점수는 2.2분 만에 끝난 plain(r016)과 같고 실패 문제도 같다.
 - 둘 다 끝내는 조건이 없는 구조가 상한까지 시간을 쓰는 모습이다. 이 시간의 토큰도 그 조건의 비용으로 센다.
 
 ## r003 이 5시간 한도에 막힘
