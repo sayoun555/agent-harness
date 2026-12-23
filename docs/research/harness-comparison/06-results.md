@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-23 09:22).** 36회 가운데 7개를 돌렸다(react-no-ts 넷 · jotai 셋). r008(jotai · ralph)이 돈다. r007(jotai · harness)은 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다. 실험기에 판 고정을 넣고 r007 부터 다시 돈다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-23 11:55).** 36회 가운데 8개를 돌렸다(react-no-ts · jotai 블록 끝). 탐색 조건 harness-light 9번을 더해(07 "탐색 조건 harness-light") r037(react-no-ts · harness-light)이 돈다. r007(jotai · harness)은 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다. 실험기에 판 고정을 넣고 r007 부터 다시 돈다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -17,12 +17,14 @@
 | r006 | jotai | plain | 15/20 | 0 | 7.0 | 아니오 | 깨끗 | 아니오 |
 | r007 (07:22 시작분) | jotai | harness | — | — | — | — | — | 판이 바뀌어 멈춤 · 세지 않음 |
 | r007 | jotai | harness | 15/20 | 8 | 100.1 | 아니오 | 깨끗 | 아니오 |
+| r008 | jotai | ralph | 16/20 | 8 | 149.1 | 아니오 | 깨끗 | 아니오 |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
   - jotai: r005 는 9 · 13 · 14 · 16번, r006 은 1 · 9 · 13 · 14 · 18번.
   - jotai: r007 은 9 · 13 · 14 · 16 · 18번. 하네스 루프는 all-done(자기 acceptance 로는 모두 통과)으로 끝났다 — 파일럿과 같이 숨긴 시험과 어긋난다.
-  - jotai 의 9 · 13 · 14번은 세 조건이 모두 실패했다.
+  - jotai: r008 은 9 · 13 · 14 · 16번. ralph 도 스스로는 "38/38 green" 이었다.
+  - jotai 의 9 · 13 · 14번은 네 조건이 모두 실패했다.
 - r004 "상한 닿음 아니오": ralph 루프는 남은 시간이 1분 아래면 새 바퀴를 시작하지 않는다(`run-one.sh` 의 `time_left`). 그래서 149.1분에 스스로 멈췄다.
 - 쓴 Claude Code 판(기록의 version): plain · ralph · harness 는 2.1.332, anthropic-ref 는 SDK 에 든 2.1.353(07 "Claude Code 판이 바뀜").
 
