@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-24 07:11).** 본 36회 가운데 19개를 돌렸다(react-no-ts · jotai · expression-editor · grid 블록 끝, form 은 r017~r019). 탐색 조건 harness-light 9번 가운데 다섯(r037~r041)이 끝났다(07 "탐색 조건 harness-light"). r020(form · anthropic-ref)이 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-24 07:11).** 본 36회 가운데 19개를 돌렸다(react-no-ts · jotai · expression-editor · grid 블록 끝, form 은 r017~r019). 탐색 조건 harness-light 9번 가운데 다섯(r037~r041)이 끝났다(07 "탐색 조건 harness-light"). r020(form · anthropic-ref)은 5시간 몫이 날 때까지 기다린다(계산상 08:20 께 시작). r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
