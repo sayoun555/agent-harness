@@ -5,7 +5,8 @@
 | 파일 | 하는 일 |
 |---|---|
 | `run-study.sh <계획> <projects> <모델> <분>` | 계획대로 차례로, 결과 있는 실행은 건너뜀 · 인프라 실패는 한 번만 다시 · 사용량 보호 |
-| `run-one.sh <조건> <프로젝트> <실행 폴더> <모델> <분> [포트]` | 한 실행: 작업 폴더 → 조건 실행(상한까지) → 채점 · 토큰 · 감사 → 한 줄 JSON |
+| `run-one.sh <조건> <프로젝트> <실행 폴더> <모델> <분> [포트]` | 한 실행: 작업 폴더 → 조건 실행(상한까지) → 채점 · 토큰 · 감사 → 한 줄 JSON. 조건: plain · ralph · anthropic-ref · harness · harness-light(탐색) |
+| `plan.py` · `plan_add_condition.py` | 시드로 섞은 실행 계획 · 본 실험 중 조건 하나를 끼운 계획 |
 | `webbench/workdir.sh` | 시작 폴더(참조 구현 · 시험 · 작업 목록 제외, src-init → src, SPEC.md) |
 | `webbench/spec.py` | tasks.jsonl · tasks.yml → SPEC.md(원문 순서대로) |
 | `webbench/grade.sh` | 에이전트 src 를 깨끗한 사본에 넣고 시험 1..N 을 playwright 한 번에 → 작업별 통과 |
