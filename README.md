@@ -32,6 +32,7 @@
 | [`docs/research/`](docs/research/README.md) | 근거 — 논문 · 업계 자료 · 실측 |
 | [`docs/field-reports/`](docs/field-reports/README.md) | 실제 프로젝트에서 나온 문제와 반영 |
 | [`docs/troubleshooting/`](docs/troubleshooting/README.md) | 하네스를 만들며 부딪힌 문제와 고친 까닭 |
+| [`docs/decisions/`](docs/decisions/README.md) | 저장소 운영 결정 — 공개 전환 등 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 루프 그래프 · 상태 · 소유권 |
 
 ## 기능
