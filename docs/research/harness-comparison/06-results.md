@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-24 22:19).** 본 36회 가운데 25개를 돌렸다(react-no-ts · jotai · expression-editor · grid · form · table 블록 끝, react 는 r025). 탐색 조건 harness-light 9번 가운데 일곱(r037~r043)이 끝났다(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r026(react · plain)이 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-24 22:25).** 본 36회 가운데 26개를 돌렸다(react-no-ts · jotai · expression-editor · grid · form · table 블록 끝, react 는 r025 · r026). 탐색 조건 harness-light 9번 가운데 일곱(r037~r043)이 끝났다(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r027(react · anthropic-ref)은 5시간 몫이 날 때까지 기다린다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -42,6 +42,7 @@
 | r042 | table | harness-light(탐색) | 0/20 | 0 | 7.6 | 아니오 | 깨끗 | 아니오 — r013 과 같은 하네스 결함 |
 | r043 | react | harness-light(탐색) | 19/20 | 8 | 58.1 | 아니오 | 깨끗 | 아니오 |
 | r025 | react | ralph | 19/20 | 8 | 150.3 | 예 | 깨끗 | 아니오 |
+| r026 | react | plain | 16/20 | 5 | 5.9 | 아니오 | 깨끗 | 아니오 |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
@@ -59,7 +60,7 @@
   - r016(plain)은 요청 7번 · 도구 호출 6번 · 2.2분이었다.
   - form: r017 은 1 · 12 · 16 · 19번, r019 는 1 · 12 · 19번, r020 은 1 · 12번. 1 · 12번은 세 조건이 모두 실패했다. 1번이 실패라 "처음 실패 전" 은 셋 다 0 이다.
   - table: r021 은 12번, r022 · r024 는 9번. r022(plain)는 요청 19번 · 5.2분이었다.
-  - react: r043(경량) · r025 는 9번.
+  - react: r043(경량) · r025 는 9번, r026 은 6 · 7 · 8 · 9번. r026(plain)은 요청 16번 · 5.9분이었다.
 - r004 "상한 닿음 아니오": ralph 루프는 남은 시간이 1분 아래면 새 바퀴를 시작하지 않는다(`run-one.sh` 의 `time_left`). 그래서 149.1분에 스스로 멈췄다.
 - 쓴 Claude Code 판(기록의 version): plain · ralph · harness 는 2.1.332, anthropic-ref 는 SDK 에 든 2.1.353(07 "Claude Code 판이 바뀜").
 
