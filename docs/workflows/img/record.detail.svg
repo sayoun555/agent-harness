@@ -56,7 +56,7 @@
 <text x="106" y="651.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
 <text x="170" y="651.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/record.sh:cmd_record</text>
 <text x="170" y="670.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/features.sh:require_status</text>
-<text x="170" y="688.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/features.sh:light_mode</text>
+<text x="170" y="688.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/features.sh:deferred_review_mode</text>
 <text x="106" y="720.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
 <text x="170" y="720.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 3. 소유권 확인 — 기록할 기능</text>
 <text x="106" y="751.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>

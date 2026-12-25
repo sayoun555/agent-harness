@@ -129,8 +129,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    ```bash
    .harness/bin/harness feature preflight
    ```
-   출력에 "MCP … 없음" 이나 "인증 필요" 가 있으면 한 줄로 알리고 루프는 그대로 진행한다.
-   MCP 는 **절대 스스로 설치하지 않는다.** 사용자가 설치하겠다고 하면 그때 출력에 적힌 설치 명령을 실행한다.
+   출력에 "MCP … 없음" 이나 "인증 필요" 가 있으면 한 줄로 알리고 루프는 그대로 진행한다. MCP 는 **절대 스스로 설치하지 않는다.** 사용자가 설치하겠다고 하면 그때 출력에 적힌 설치 명령을 실행한다.
    출력의 "선택 기능 — 켜짐 … / 꺼짐 …" 줄은 사용자에게 그대로 보여 준다. 이번 루프가 어떤 방식(경량 · 병렬 · 샌드박스)으로 도는지 알고 시작하게 한다.
 2. 워크플로우 경로를 얻어 Workflow 도구로 실행한다.
    ```bash
@@ -139,25 +138,23 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    .harness/bin/harness path project
    ```
    `Workflow({ scriptPath: "<첫 줄 출력>", args: { maxIterations: 20, agents: <둘째 줄의 agents>, models: <둘째 줄의 models>, projectRoot: "<셋째 줄 출력>" } })`
-   agents 를 넘기면 루프의 첫 명령부터 하네스 전용 에이전트를 쓴다(비어 있으면 기본 에이전트).
+   agents 를 넘기면 루프의 첫 명령부터 하네스 전용 에이전트를 쓴다(비어 있으면 기본 에이전트). 이 세션에 그 정의가 없으면(플러그인이 이 세션에 켜져 있지 않으면) 루프가 기본 에이전트로 바꿔 계속한다.
    models 를 넘기면 사전 점검을 돌리는 첫 실행기부터 정한 모델(기본 haiku)로 돈다 — 넘기지 않으면 첫 실행기만 이 세션의 모델로 돈다.
-   이 세션에 그 정의가 없으면(플러그인이 이 세션에 켜져 있지 않으면) 루프가 기본 에이전트로 바꿔 계속한다.
    projectRoot 를 넘기면 세션의 작업 디렉터리가 프로젝트 루트가 아니어도 루트에서 명령을 실행한다.
-   경로는 프로젝트 안의 사본이다. 원본 경로로 바꾸지 않는다(작업 디렉터리 밖이라 거부된다).
-   세션이 프로젝트 밖(다른 저장소)에서 열려 있으면 Workflow 도구가 이 경로를 거부한다. 그때는 루프 대신 2B 로 진행하거나, 프로젝트에서 세션을 열라고 알린다.
+   경로는 프로젝트 안의 사본이다. 원본 경로로 바꾸지 않는다(작업 디렉터리 밖이라 거부된다). 세션이 프로젝트 밖(다른 저장소)에서 열려 있으면 Workflow 도구가 이 경로를 거부한다. 그때는 루프 대신 2B 로 진행하거나, 프로젝트에서 세션을 열라고 알린다.
    사용자가 "병렬로" 라고 하면 `args.parallel` 에 동시 구현 수(2~4)를 넣는다.
 3. 끝나면 결과를 요약한다: 통과, 판단 필요(질문 그대로), 승인 대기, 막힘(이유 포함), 남은 기능, MCP 제안.
-   판단 필요가 있으면 질문을 먼저 보여 주고 답을 받는다.
    `stopReason` 이 `stuck` 이면 같은 기능이 진전 없이 같은 결과를 반복한 것이다. `stuck.reason` 을 그대로 보여 준다.
    `stuck.result` 가 `not-recorded` 면 검증자의 대조표가 원장에 적히지 않은 것이다. 대조표는 `.harness/verdicts/ID.json` 에 남아 있으니, 사용자에게 보여 주고 `stuck.reason` 의 `feature review ID --verdict-file …` 로 제출할지 묻는다. 검증자를 다시 띄우지 않는다.
    "범위 미지정" 이면 6의 "다른 기능 때문에 멈췄을 때" 로 푼다.
    `stopReason` 이 `usage-limit` 이면 요금제 사용량이 기준(`loop.usageStopPercent`, 기본 90%)을 넘어 다음 기능을 시작하지 않은 것이다. `usage` 를 보여 주고 한도가 풀린 뒤 다시 돌리라고 알린다. 루프 중 사용량은 진행 줄에 찍힌다. 루프 밖에서는 `.harness/bin/harness usage`.
    `auditTestsFailed` 가 있으면 루프 끝 전체 테스트(`build.testCommand`)가 깨진 것이다. 어느 기능 때문인지는 모른다 — 보고서의 실패 출력을 보여 주고 고칠지 묻는다.
    `agentsFallback` 이 있으면 전용 에이전트 없이 기본 에이전트로 돈 것이다(도구 제한이 빠지고 비용이 크다). `claude plugin update agent-harness@agent-harness` 뒤 Claude Code 를 다시 열라고 알린다.
-   판단 필요 질문은 `askedAt.head`(질문이 나온 커밋)와 함께 보여 준다. 보고서에 "그 뒤 커밋 N개" 가 붙은 질문은 전제가 바뀌었을 수 있다고 알린다.
+   판단 필요가 있으면 질문을 먼저 보여 주고 답을 받는다. 질문은 `askedAt.head`(질문이 나온 커밋)와 함께 보여 준다. 보고서에 "그 뒤 커밋 N개" 가 붙은 질문은 전제가 바뀌었을 수 있다고 알린다.
    `stopReason` 이 `waiting` 이면 남은 기능이 앞 기능 · 사람 작업(`waiting[].waitingFor`)을 기다린다. 그 앞 기능의 승인 · 막힘을 먼저 풀거나, 사람 작업을 끝내라고 알린다(4B).
    `needs-human` 이면 완료가 아니다 — 판단 필요 · 승인 대기 · 막힘만 남았다. 그것을 풀기 전에는 다시 돌리지 않는다.
-   `mode` 가 `light`(경량 모드)면 `batchReview` 를 보여 준다 — 루프 끝에 검증자 하나가 검토 전으로 기록된 기능을 한꺼번에 봤다. 반려된 기능은 다시 열렸고 다음 루프가 사유를 들고 고친다. `missing` 은 대조표가 없어 검토 전으로 남은 것이다.
+   `assumed` 가 있으면 구현자가 사람 대신 정한 기능이다 — 보고서 "사람이 할 일" 의 `확인:` 줄을 보여 주고 4로 묻는다.
+   `mode` 가 `light` · `solo`(경량 · 단독 모드)면 `batchReview` 를 보여 준다 — 루프 끝에 검증자 하나가 검토 전으로 기록된 기능을 한꺼번에 봤다. 반려된 기능은 다시 열렸고 다음 루프가 사유를 들고 고친다. `missing` 은 대조표가 없어 검토 전으로 남은 것이다.
    `report` 경로(`.harness/runs/report.md`)를 알려 준다. 기능별 문제와 해결 · 시간 · 이상 신호가 들어 있다. 루프 없이 진행했으면 `.harness/bin/harness trace report` 로 만든다.
 
 ## 2B. 루프 없이 진행 ("루프는 안 써", "하나씩 해 줘")
@@ -198,6 +195,7 @@ Claude Design 화면이 붙은 기능(`[Claude Design]` 표시)은 전용 정의
    .harness/bin/harness feature record ID
    ```
 
+**단독 모드**(`.loop.mode` 가 `solo`)면 구현 서브에이전트 하나에 "먼저 `.harness/bin/harness prompt solo` 를 실행하고, 출력된 순서대로 따른다" 한 줄을 준다 — 그 하나가 기능 여럿을 차례로 구현 · 기록하고, 끝나면 아래 경량과 같은 묶음 검증을 한다.
 **경량 모드**(`.harness/bin/harness config -r .loop.mode` 가 `light`)면 기능마다 검증 서브에이전트를 띄우지 않는다. 구현 서브에이전트는 `feature start ID --mode light` 의 지시대로 게이트까지 스스로 돌린다. 끝나면 `.harness/bin/harness feature record ID`(검토 전으로 기록)를 하고 다음 기능으로 간다. 기능을 다 만든 뒤 검증 서브에이전트 하나에 이 한 줄을 준다.
 > 먼저 `.harness/bin/harness prompt review --batch` 를 실행하고, 출력된 프로토콜대로 기능마다 대조표를 저장한 뒤 제출한다.
 
@@ -233,13 +231,14 @@ Claude Design 화면이 붙은 기능(`[Claude Design]` 표시)은 전용 정의
 사용자가 루프를 멈추라고 하면 `loop stop`(지금 기능을 마치고) 이 기본이다. "당장" 이면 `loop stop --now` — 진행 중인 기능은 park 된다. 프로세스를 직접 찾아 죽이지 않는다.
 막힌 기능은 `lastFailure` 와 `lastFailureDetail` 을 함께 보여 준다: `.harness/bin/harness feature list --json`
 
-## 4. 판단 요청에 답하기 ("캐싱은 Redis로 해")
+## 4. 판단 요청에 답하기 ("캐싱은 Redis로 해", "그대로 둬")
 
 `needs-decision` 기능의 질문과 사용자의 답을 짝지어 전달한다. 답은 사용자의 말 그대로 쓴다.
 ```bash
 .harness/bin/harness feature decide ID --answer '사용자의 답'
 ```
 기능이 다시 대기열에 들어간다. 루프를 다시 돌릴지 묻는다.
+구현자가 사람 대신 정한 것(`feature status` 의 "확인할 결정 N")은 질문 → 고른 것 · 이유를 보여 주고 묻는다. 그대로면 `feature decide ID --accept`, 바꾸면 `--answer '사용자의 답'` — 통과한 기능이면 다시 열린다.
 
 ## 4B. 사람 작업 ("고정본 넣었어", "라벨 다 달았어")
 
@@ -286,7 +285,7 @@ Claude Design 화면이 붙은 기능(`[Claude Design]` 표시)은 전용 정의
 
 ## 8. 선택 기능 ("뭘 켤 수 있어?", "샌드박스 켜져 있어?", "경량 모드로 해 줘")
 
-하네스는 환경을 타거나 검증을 줄이는 기능을 기본으로 꺼 둔다(샌드박스 루프 · 경량 모드 · 병렬 구현 · 루프 사용량 몫 · 디자인 참고 자료 · 실행 렌즈). 세션 시작 문맥의 "선택 기능" 줄이 지금 상태다.
+하네스는 환경을 타거나 검증을 줄이는 기능을 기본으로 꺼 둔다(샌드박스 루프 · 경량 · 단독 모드 · 병렬 구현 · 루프 사용량 몫 · 디자인 참고 자료 · 실행 렌즈). 세션 시작 문맥의 "선택 기능" 줄이 지금 상태다.
 
 ```bash
 .harness/bin/harness options

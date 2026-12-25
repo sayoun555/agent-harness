@@ -4,8 +4,8 @@ export const meta = {
   whenToUse: '.harness/features.json 에 acceptance 가 있는 pending 기능이 있을 때. args: { maxIterations, parallel, agents, projectRoot }',
   phases: [
     { title: 'Preflight', detail: '원장 · acceptance · 작업 트리(또는 기준선) 점검' },
-    { title: 'Loop', detail: '선택 → 구현 → 게이트 → 검증 → 기록, 기능마다 반복 (경량: 구현자가 게이트까지 → 검토 전 기록)' },
-    { title: 'Review', detail: '경량 모드: 검토 전으로 기록된 기능을 독립 검증자 하나가 한꺼번에' },
+    { title: 'Loop', detail: '선택 → 구현 → 게이트 → 검증 → 기록, 기능마다 반복 (경량: 구현자가 게이트까지 → 검토 전 기록 · 단독: 구현자 하나가 기능 여럿을 기록까지)' },
+    { title: 'Review', detail: '경량 · 단독 모드: 검토 전으로 기록된 기능을 독립 검증자 하나가 한꺼번에' },
     { title: 'Audit', detail: '통과한 기능의 acceptance 재실행 + 최종 상태' },
   ],
 }
@@ -34,6 +34,11 @@ export const meta = {
 //     검토 전(unreviewed)으로 남기고, 루프 끝에 독립 검증자 하나가 검토 전 기능을 한꺼번에 본다(연결된 MCP 로 화면도). 반려는 다시 연다.
 //     순차로만 돈다. 기능당 에이전트가 구현자 1 + 실행기 2~3 이 되고, 검증자는 루프에 하나다.
 //
+//   단독(loop.mode: solo) — 구현자 하나가 기능 soloBatch 개를 차례로 구현하고, 기능마다 기록(게이트)을 스스로 돌려 검토 전으로 남긴다.
+//     묶음마다: 사용량 tick → 고를 기능 확인 → 단독 구현자 → 뒤 원장. 기능별 결과는 구현자의 말이 아니라 앞뒤 원장으로 낸다.
+//     묶음 안에서는 구현자가 기능마다 loop tick 으로 멈춤 요청 · 한도를 본다. 끝 검증 · 끝 점검은 경량과 같다(docs/design/solo-mode.md).
+//     경량 비용의 절반이 기능마다 새로 뜬 구현자였다(비교 실험 r047 · r049 · r051 · r053 — 구현자 50%, 에이전트 89).
+//
 // 상태 전이와 지시문은 전부 harness CLI 가 만든다. 이 스크립트는 흐름만 제어한다.
 
 // 세션의 작업 디렉터리가 프로젝트 루트가 아니어도 되도록, 루트를 받으면 거기서 명령을 실행한다.
@@ -44,7 +49,8 @@ const BUDGET_FLOOR = 50000
 
 // 원장은 필요한 필드만 읽는다. 전체에는 실패 출력 · 대조표가 실려 커지고, 명령 실행 에이전트가 옮기는 동안 걸러질 수 있다.
 const SELECT_FIELDS = 'id,attempts,figma,recheck'         // 선택: 태그 · 시도 횟수 · 구현자 종류 · 게이트부터 다시 확인할지 (워크스페이스 프로젝트면 workspaces 도 — MCP 지시를 고른다)
-const SUMMARY_FIELDS = 'id,status,lastFailure,question,askedAt,dependsOn,waitsFor'   // 끝 요약 (dependsOn · waitsFor: 앞 기능 · 사람 작업을 기다리는 기능)
+const SUMMARY_FIELDS = 'id,status,lastFailure,question,askedAt,dependsOn,waitsFor,assumptions'   // 끝 요약 (dependsOn · waitsFor: 앞 기능 · 사람 작업을 기다리는 기능 · assumptions: 사람 대신 정한 것)
+const SOLO_FIELDS = 'id,status,attempts,figma'   // 단독: 묶음 앞뒤 원장 — 기능별 결과 · Figma 구현자가 필요한지
 
 // ── 스키마 ─────────────────────────────────────────────────────────
 const COMMAND_RESULT = {
@@ -65,6 +71,17 @@ const IMPLEMENTATION = {
     filesChanged: { type: 'array', items: { type: 'string' }, description: '바꾸거나 만든 파일 경로 전부' },
   },
   required: ['needsDecision', 'question', 'summary', 'filesChanged'],
+}
+
+// 단독 구현자: 기능별 결과는 원장에서 읽는다. 구현자는 멈췄는지와 요약만 돌려준다.
+const SOLO_RESULT = {
+  type: 'object',
+  properties: {
+    stopped: { type: 'boolean', description: 'loop tick 에서 stopRequested 나 stop 이 true 여서 새 기능을 고르지 않고 끝냈으면 true' },
+    stopRequested: { type: 'boolean', description: '그중 stopRequested(사람의 멈춤 요청)가 true 였으면 true' },
+    summary: { type: 'string', description: '무엇을 했는지 2~3문장' },
+  },
+  required: ['stopped', 'stopRequested', 'summary'],
 }
 
 // 워크트리에서 구현할 때는 결과 브랜치를 함께 돌려준다
@@ -323,6 +340,49 @@ function recheckOnly(feature) {
   return Boolean(feature.recheck)
 }
 
+// ── 한 바퀴: 단독 ──────────────────────────────────────────────────
+// 구현자 하나가 기능 soloBatch 개를 차례로(시작 → 구현 → 기록) 한다. 기능별 결과는 앞뒤 원장을 견줘 낸다 — 구현자의 보고는 틀릴 수 있고
+//   원장은 하네스가 쓴다(docs/design/solo-mode.md D3). 원장이 하나도 바뀌지 않았으면 진전 없음으로 루프를 멈춘다(같은 묶음을 되풀이하지 않게).
+//   멈춤 요청 · 한도를 보고 바로 끝낸 묶음은 진전이 없어도 멈춤으로 치지 않는다 — 루프의 다음 tick · 멈춤이 끝을 정한다.
+let soloLedger = null   // 직전 묶음 뒤 원장 — 다음 묶음의 앞 원장(그 사이 원장을 바꾸는 노드가 없다)
+let SOLO_BATCH = 5
+
+function soloPrompt() {
+  return [
+    `너는 이 저장소의 남은 기능을 최대 ${SOLO_BATCH}개까지 차례로 구현하는 코더다(단독 모드).`,
+    WHERE,
+    `먼저 \`${HARNESS} prompt solo --limit ${SOLO_BATCH}\` 를 실행하고, 출력된 지시를 그대로 따른다.`,
+  ].filter(Boolean).join('\n')
+}
+
+async function soloLedgerRows(label) {
+  const rows = await runHarness(`feature list --json --fields ${SOLO_FIELDS}`, label)
+  return Array.isArray(rows) ? rows : null
+}
+
+async function runSolo(iteration) {
+  const before = soloLedger || await soloLedgerRows(`원장#${iteration}`)
+  // Figma 화면이 붙은 기능이 남았으면 Figma MCP 를 가진 정의로 — 묶음 안 어느 기능이 그것일지 미리 모른다(그 정의는 보통 구현자의 도구를 모두 가진다)
+  const figma = (before || []).some((f) => f.status !== 'passing' && f.figma)
+  const work = await spawn(soloPrompt(), { label: `구현(단독)#${iteration}`, phase: 'Loop', schema: SOLO_RESULT, ...effortFor('implementer'), ...modelFor('implementer') },
+    figma ? 'figmaImplementer' : 'implementer')
+  const after = await soloLedgerRows(`원장 뒤#${iteration}`)
+  soloLedger = after
+  const stopRequested = Boolean(work && work.stopRequested)
+  if (!before || !after) {
+    return { stopRequested, outcomes: [{ iteration, feature: '(단독)', attempt: 0, node: 'solo', result: 'ledger-unreadable', reason: '묶음 앞뒤 원장을 읽지 못해 기능별 결과를 낼 수 없다' }] }
+  }
+  const prior = new Map(before.map((f) => [f.id, f]))
+  const outcomes = after
+    .filter((f) => { const p = prior.get(f.id); return !p || p.status !== f.status || p.attempts !== f.attempts })
+    .map((f) => ({ iteration, feature: f.id, attempt: f.attempts, node: 'solo', result: f.status, reason: '' }))
+  if (outcomes.length === 0 && !(work && work.stopped)) {
+    outcomes.push({ iteration, feature: '(단독)', attempt: 0, node: 'solo', result: work ? 'no-progress' : 'no-response', halt: true,
+      reason: work ? `단독 구현자가 원장을 하나도 바꾸지 못했다 — ${work.summary || ''}` : '단독 구현자가 응답하지 못했다(에이전트 오류) — 진행 중 기능은 loop run 이 끝날 때 보관된다' })
+  }
+  return { stopRequested, outcomes }
+}
+
 // ── 한 바퀴: 경량 ──────────────────────────────────────────────────
 // 구현자가 게이트까지 돌렸다. 기록 명령이 게이트를 통과한 기능을 검토 전으로 기록한다(구현자가 게이트를 돌리지 않았으면 기록이 돌린다).
 //   커밋 없이 운용하면 구현자가 바꾼 파일을 기록 명령에 함께 넘겨 범위 적기와 기록을 실행기 한 번에 한다(판단 요청이면 따로 적고 묻는다).
@@ -460,17 +520,22 @@ const mcpSuggestions = mcp.filter((m) => m.state !== 'connected')
   .map((m) => ({ name: m.name, state: m.state, purpose: m.purpose, install: m.install }))
 if (runtimeHints.length) log(`런타임 검증 MCP 연결됨: ${mcp.filter((m) => m.state === 'connected').map((m) => m.name).join(', ')}`)
 
-const LIGHT = preflight.mode === 'light'
-const PARALLEL = LIGHT ? 1 : Math.max(1, Number((args && args.parallel) || preflight.parallel || 1))
+const MODE = preflight.mode === 'light' || preflight.mode === 'solo' ? preflight.mode : 'standard'
+const LIGHT = MODE === 'light'
+const SOLO = MODE === 'solo'
+const DEFERRED = LIGHT || SOLO   // 검증을 루프 끝으로 미루는 모드 — 검토 전 기록 · 묶음 검증
+if (SOLO) SOLO_BATCH = Math.max(1, Number(preflight.soloBatch) || 5)
+const PARALLEL = DEFERRED ? 1 : Math.max(1, Number((args && args.parallel) || preflight.parallel || 1))
 if (LIGHT) log('경량 모드: 구현자가 게이트까지 돌리고 검토 전으로 기록한다 — 독립 검증은 루프 끝에 한꺼번에')
+if (SOLO) log(`단독 모드: 구현자 하나가 기능 ${SOLO_BATCH}개씩 차례로 구현 · 기록한다(검토 전) — 독립 검증은 루프 끝에 한꺼번에`)
 if (PARALLEL > 1) log(`병렬 모드: 한 바퀴에 최대 ${PARALLEL}개 기능 동시 구현 (${AUTO_COMMIT ? '워크트리' : '같은 트리 + 범위'})`)
 if (!AUTO_COMMIT) log('커밋 없이 운용: 기록은 원장과 기준선에만 남는다')
 
-// 경량: 앞 실행이 남긴 검토 전 기능이 있으면 새 기능을 고르기 전에 묶음 검증부터 한다. 사용량 몫으로 끝난 실행은 끝의 묶음 검증을
+// 경량 · 단독: 앞 실행이 남긴 검토 전 기능이 있으면 새 기능을 고르기 전에 묶음 검증부터 한다. 사용량 몫으로 끝난 실행은 끝의 묶음 검증을
 //   건너뛰었고, 다음 실행도 몫을 다 쓰고 같은 이유로 끝나 검토 전이 계속 쌓였다(현장 보고 AA1: 11개). 이번 실행은 사전 점검이
 //   사용량을 통과했으니 돌 여유가 있다. 반려된 기능은 이번 실행의 바퀴가 사유를 들고 고친다.
 let leftoverReview = null
-if (LIGHT) {
+if (DEFERRED) {
   const leftover = await unreviewedIds()
   if (leftover.length) {
     log(`앞 실행이 남긴 검토 전 ${leftover.length}개(${leftover.join(', ')}) — 새 기능을 고르기 전에 묶음 검증부터 한다`)
@@ -528,7 +593,15 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
 
   // 선택 응답을 잃었거나 거부됐으면 할 일이 없는 것이 아니다 — 원장을 읽지 못한 것이다. 완료로 끝내지 않고 멈춘다.
   let outcomes
-  if (PARALLEL > 1) {
+  let soloStopRequested = false
+  if (SOLO) {
+    const next = await runHarness(`feature next --json --fields id`, `선택#${iteration}`)
+    if (lostReply(next)) { stopReason = 'ledger-unreadable'; break }
+    if (!next.id) { stopReason = 'all-done'; break }
+    const solo = await runSolo(iteration)
+    outcomes = solo.outcomes
+    soloStopRequested = solo.stopRequested
+  } else if (PARALLEL > 1) {
     const batch = await runHarness(`feature next --json --limit ${PARALLEL} --fields ${selectFields}`, `선택#${iteration}`)
     if (!Array.isArray(batch)) { stopReason = 'ledger-unreadable'; break }
     if (batch.length === 0) { stopReason = 'all-done'; break }
@@ -545,6 +618,8 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
     log(`[${iteration}/${MAX_ITERATIONS}] ${outcome.feature}: ${outcome.node} → ${outcome.result}${usage ? ` · 사용량 ${usage.summary}` : ''}`)
     if (!stuck && (outcome.halt || repeatsWithoutProgress(outcome))) stuck = outcome
   }
+  // 단독 구현자가 묶음 안의 loop tick 에서 멈춤 요청을 받았다 — 그 요청은 읽으면 지워지므로 루프의 tick 은 다시 보지 못한다
+  if (soloStopRequested && !stuck) { stopReason = 'stopped'; break }
 }
 if (stuck) {
   stopReason = 'stuck'
@@ -561,12 +636,12 @@ if (stopReason === 'usage-limit') log(budgetStop ? `${budgetWhy(budgetStop)} —
 if (stopReason === 'max-iterations') log(`최대 ${MAX_ITERATIONS}바퀴에 도달 — 남은 기능은 다음 실행에서 이어간다.`)
 if (stopReason === 'stopped') log('사람이 멈춤을 요청했다(loop stop) — 다음 기능을 시작하지 않는다. 남은 기능은 다음 실행에서 이어간다.')
 
-// 경량: 이번 실행이 검토 전으로 기록한 기능을 독립 검증자 하나가 한꺼번에 본다.
+// 경량 · 단독: 이번 실행이 검토 전으로 기록한 기능을 독립 검증자 하나가 한꺼번에 본다.
 //   건너뛰는 것은 계정이 위험할 때(요금제 기준 · 계정 한도 예상) · 워크플로우 토큰 예산이 바닥날 때 · 사람이 멈췄을 때뿐이다 — 다음 실행
 //   첫머리에 본다. 루프 몫(loop.usageBudgetPercent)으로 끝났으면 본다: 몫은 새 기능을 시작하지 않는 기준이고, 검증은 이 루프가 한 일을
 //   마무리하는 것이다(현장 보고 AA1 — 몫으로 끝날 때마다 건너뛰어 검토 전이 쌓였다).
 let batchReview = leftoverReview
-if (LIGHT) {
+if (DEFERRED) {
   const unreviewed = await unreviewedIds()
   const skip = stopReason === 'stopped' || stopReason === 'budget' || (stopReason === 'usage-limit' && !budgetStop)
   if (unreviewed.length && skip) log(`검토 전 ${unreviewed.length}개(${unreviewed.join(', ')}) — ${stopReason} 로 끝나 묶음 검증은 다음 실행 첫머리에 한다.`)
@@ -630,8 +705,13 @@ const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${s
   : auditSkipped ? '사람이 멈췄다(loop stop) — 끝 점검(audit)은 건너뛰었다. 따로 돌리려면 harness feature audit' : ''
 const stopNote = (stopWhy ? ` --reason ${shellQuote(stopWhy)}` : '') + (agentsFallback ? ` --agents-fallback ${shellQuote(agentsFallback)}` : '')
   + (preflight.effort ? ` --effort ${shellQuote(JSON.stringify(EFFORT))}` : '')
-  + (LIGHT ? ' --mode light' : '')
+  + (DEFERRED ? ` --mode ${MODE}` : '')
 const report = await runHarness(`trace report --stop-reason ${stopReason}${stopNote} --spent ${budget.spent()} --json`, '보고서')
+// 구현자가 사람 대신 정한 것(feature assume) — 사람이 받아들이거나 바꿀 때까지 남는다(docs/design/assumed-decisions.md)
+const assumed = features
+  .filter((f) => Array.isArray(f.assumptions) && f.assumptions.length > 0)
+  .map((f) => ({ id: f.id, status: f.status, assumptions: f.assumptions.map((a) => ({ question: a.question, choice: a.choice })) }))
+if (assumed.length) log(`사람 대신 정한 것 ${assumed.reduce((n, f) => n + f.assumptions.length, 0)}개(${assumed.map((f) => f.id).join(', ')}) — 보고서 "사람이 할 일" 에서 확인한다: harness feature decide ID --accept(그대로) | --answer …(바꿈)`)
 const byStatus = (status) => features
   .filter((f) => f.status === status)
   .map((f) => ({ id: f.id, reason: f.lastFailure || '' }))
@@ -642,8 +722,9 @@ return {
   usageUsedPercent: lastSession === null ? null : usedPercent,   // 이 루프를 도는 동안 오른 세션 사용량(%p, 다른 세션 몫 포함)
   stuck: stuck ? { feature: stuck.feature, node: stuck.node, result: stuck.result, reason: stuck.reason } : null,  // 사람: 이유를 보고 claim · reset 등으로 푼다
   autoCommit: AUTO_COMMIT,
-  mode: LIGHT ? 'light' : 'standard',
-  batchReview,                                        // 경량: 묶음 검증 결과 [{id, result: approve|reject|missing|error, reason}]
+  mode: MODE,
+  batchReview,                                        // 경량 · 단독: 묶음 검증 결과 [{id, result: approve|reject|missing|error, reason}]
+  assumed,                                            // 사람: 구현자가 사람 대신 정한 것 — harness feature decide ID --accept | --answer
   agentsFallback: agentsFallback || null,             // 사람: 전용 에이전트 없이 돌았다 — 플러그인을 업데이트 · 재설치한다
   iterations: steps.length,
   passing: byStatus('passing').map((f) => f.id),

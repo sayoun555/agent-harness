@@ -30,8 +30,8 @@
 
 ## 단계
 
-1. **루프 · 사람 → `feature record ID --json`** → 표준은 검증 승인 뒤, 경량 모드는 구현 뒤(커밋 없는 운용이면 `--files`). `workflows/feature-loop.js:gateReviewRecord` · `runLight`
-2. **하네스 → 상태 확인 · 경량 분기** → 표준은 reviewed 만. 경량은 pending · verified 를 받아 필요하면 claim · verify 를 먼저 한다. `commands/feature/record.sh:cmd_record` · `lib/features.sh:require_status`
+1. **루프 · 사람 → `feature record ID --json`** → 표준은 검증 승인 뒤, 경량 · 단독 모드는 구현 뒤(커밋 없는 운용이면 `--files`). `workflows/feature-loop.js:gateReviewRecord` · `runLight` · 단독은 구현자가 직접([solo-mode.md](solo-mode.md))
+2. **하네스 → 상태 확인 · 경량 분기** → 표준은 reviewed 만. 경량 · 단독(`lib/features.sh:deferred_review_mode`)은 pending · verified 를 받아 필요하면 claim · verify 를 먼저 한다. `commands/feature/record.sh:cmd_record` · `lib/features.sh:require_status`
 3. **하네스 → 소유권 확인** → 범위 없이 다른 기록 전 기능과 섞였으면 종료 2. `lib/record.sh:require_sole_owner`
 4. **하네스 → 변경 지문 대조** → 검토 때 지문과 다르거나, 앞 단계는 변경을 봤는데 지금 비었으면 pending 으로. 앞 단계도 비었으면 기존 코드로 충족된 것으로 기록. `lib/record.sh:unrecordable_reason` · `already_satisfied` · `reopen_feature`
 5. **하네스 → 위험 파일 판정** → `approval.riskGlobs` 에 걸리면 승인 흐름으로. `lib/risk.sh:risky_changed_files`

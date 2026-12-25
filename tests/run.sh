@@ -4816,7 +4816,94 @@ test_preflight_checks_loop_mode() {
   assert_eq "$(jq -r .mode <<<"$out")" "light"
   assert_contains "$(jq -r '.notes | join(" ")' <<<"$out")" "경량 모드(loop.mode: light)는 순차로 돈다"
   jq '.loop.mode = "fast"' .harness/project.json > p && mv p .harness/project.json
-  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.mode 는 비우거나(표준) light(경량) 다: fast"
+  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.mode 는 비우거나(표준) light(경량) · solo(단독) 다: fast"
+}
+
+# ── 단독 모드 (loop.mode: solo — docs/design/solo-mode.md) ─────────────────
+# 사전 점검이 묶음 크기를 내고, 기록은 경량처럼 게이트를 돌려 검토 전으로 남긴다
+test_solo_mode_preflight_and_record() {
+  jq '.loop = ((.loop // {}) + {mode: "solo", soloBatch: 3, parallel: 2})' .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "단독"
+  local out
+  out="$(h feature preflight --json)"
+  assert_eq "$(jq -c '[.mode, .soloBatch]' <<<"$out")" '["solo",3]'
+  assert_contains "$(jq -r '.notes | join(" ")' <<<"$out")" "단독 모드(loop.mode: solo)는 순차로 돈다"
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  assert_exit 1 h feature record sub "(게이트를 통과하지 못하면 기록하지 않는다)"
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js
+  assert_exit 0 h feature record sub
+  assert_eq "$(status_of sub),$(field_of sub unreviewed)" "passing,true"
+  jq '.loop.soloBatch = 0' .harness/project.json > p && mv p .harness/project.json
+  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.soloBatch 는 1 이상의 정수다"
+}
+
+# 단독 구현자의 기능 지시: 세션 지시의 기준 버전과 같으면 기준 본문 · 규칙을 다시 싣지 않고, 다르면(보안 기능) 기준을 싣는다(D5)
+test_solo_feature_prompt_repeats_criteria_only_when_version_differs() {
+  jq '.loop = ((.loop // {}) + {mode: "solo"}) | .review.securityCriteria = ["security-backend.md"]' .harness/project.json > p && mv p .harness/project.json
+  git commit -qam "단독"
+  add_feature plain "목록" 'true'
+  h feature add --id login --desc "로그인" --acceptance true --security "인증 — 비밀번호" >/dev/null
+  local session seen brief
+  session="$(h prompt solo --json)"
+  seen="$(jq -r .criteriaVersion <<<"$session")"
+  assert_eq "$(jq -r .limit <<<"$session")" "5" "(기본 묶음 크기)"
+  assert_not_contains "$(jq -r .prompt <<<"$session")" "## S1." "(세션 지시는 보안 기준을 뺀다)"
+  assert_contains "$(jq -r .prompt <<<"$session")" "feature start <id> --mode solo --criteria-seen $seen"
+  brief="$(h prompt implement plain --mode solo --criteria-seen "$seen")"
+  assert_contains "$brief" "품질 기준: 세션 지시의 기준(버전 $seen)과 같다."
+  assert_not_contains "$brief" "# 품질 기준 ("
+  assert_not_contains "$brief" "판단 — 사람 대신" "(규칙은 세션 지시에 한 번)"
+  brief="$(h prompt implement login --mode solo --criteria-seen "$seen")"
+  assert_contains "$brief" "이 기능의 품질 기준은 세션 지시(버전 $seen)와 다르다"
+  assert_contains "$brief" "## S1."
+  assert_exit 2 h prompt solo --limit 0
+}
+
+# ── 사람 대신 정하기 (loop.decisions — docs/design/assumed-decisions.md) ──────
+# 기본은 assume: 정하고 남기는 규칙 · 되돌릴 수 없는 것은 묻는 목록. ask 면 예전 판단 요청 규칙
+test_decisions_assume_is_default_and_ask_restores_old_rule() {
+  add_feature x "엑스" 'true'
+  local brief
+  brief="$(h prompt implement x)"
+  assert_contains "$brief" "판단 — 사람 대신 정하고 남긴다"
+  assert_contains "$brief" "feature assume x --question"
+  assert_contains "$brief" "다음은 정하지 않고 묻는다: 데이터를 지우거나"
+  assert_contains "$brief" "needsDecision=true"
+  jq '.loop.decisions = "ask"' .harness/project.json > p && mv p .harness/project.json
+  brief="$(h prompt implement x)"
+  assert_contains "$brief" "판단 요청"
+  assert_not_contains "$brief" "feature assume"
+  jq '.loop.decisions = "maybe"' .harness/project.json > p && mv p .harness/project.json
+  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.decisions 는 assume"
+}
+
+# 가정은 기능을 멈추지 않고 남는다 → 검증 · 다음 구현 · 상태 줄이 본다. 사람은 받아들이거나(--accept) 바꾼다(--answer, 통과한 기능은 다시 연다)
+test_assume_records_and_decide_accepts_or_replaces() {
+  add_feature x "엑스" 'true'
+  add_feature y "와이" 'grep -q "const y" src/math.js'
+  assert_exit 0 h feature assume x --question "정렬" --choice "만든 순서" --why "요구에 없다"
+  h feature assume x --question "정렬" --choice "이름순" >/dev/null
+  assert_eq "$(jq -c '[.features[] | select(.id == "x") | .assumptions[] | [.question, .choice]]' .harness/features.json)" '[["정렬","이름순"]]' "(같은 질문은 마지막 것)"
+  assert_eq "$(status_of x)" "pending" "(기능은 멈추지 않는다)"
+  assert_eq "$(jq -r 'select(.event == "assume") | .choice' .harness/trace.jsonl | tail -1)" "이름순"
+  assert_contains "$(h prompt review x)" "## 구현자가 사람 대신 정한 것"
+  assert_contains "$(h prompt implement x)" "[앞 시도에서 사람 대신 정한 것"
+  assert_contains "$(h feature status --line)" "확인할 결정 1"
+  assert_exit 0 h feature decide x --accept
+  assert_eq "$(field_of x assumptions)" "null"
+  assert_eq "$(jq -c '[.features[] | select(.id == "x") | .decisions[] | [.question, .answer]]' .harness/features.json)" '[["정렬","이름순"]]'
+  assert_exit 2 h feature decide x --accept "(확인할 가정이 없다)"
+  assert_exit 2 h feature decide x --answer "아무거나" "(가정도 판단 대기도 없다)"
+  # 통과한 기능의 가정을 바꾸면 다시 연다 — 코드가 가정대로 기록돼 있다
+  h feature assume y --question "색" --choice "파랑" >/dev/null
+  echo 'export const y = 1;' >> src/math.js
+  pass_feature y
+  assert_eq "$(status_of y)" "passing"
+  assert_exit 0 h feature decide y --answer "빨강"
+  assert_eq "$(status_of y),$(field_of y attempts),$(field_of y assumptions)" "pending,0,null"
+  assert_contains "$(field_of y lastFailure)" "사람이 구현자가 정한 것을 바꿨다"
+  assert_contains "$(h prompt implement y)" "색 (구현자가 고른 것: 파랑) → 빨강"
+  assert_exit 2 h feature assume y --question "q" "(고른 것이 없으면 남기지 않는다)"
 }
 
 # 표준 모드는 그대로 — 검토를 받아야 기록한다
@@ -4881,7 +4968,7 @@ test_options_lists_off_features_with_reasons() {
   assert_contains "$out" "왜 기본은 꺼짐: Windows · WSL1"
   assert_contains "$out" "켜기: harness options on light"
   assert_contains "$out" "켜기: harness options on usage-budget 30" "(값이 필요한 기능은 예를 보여 준다)"
-  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,parallel,usage-budget,tests-per-feature,flow-docs,design-references,runtime,loop-isolation"
+  assert_eq "$(h options --json | jq -r 'map(.id) | join(",")')" "sandbox,light,solo,parallel,usage-budget,tests-per-feature,flow-docs,design-references,runtime,loop-isolation"
   assert_eq "$(h options --json | jq '[.[] | select(.enabled)] | length')" "0" "(기본은 모두 꺼짐)"
 }
 
@@ -4911,6 +4998,21 @@ test_options_on_off_writes_project_config() {
   rm -f .harness/loop.lock
 }
 
+# 경량 · 단독은 같은 설정(loop.mode)을 쓴다 — 하나를 켜면 다른 쪽은 꺼지고, 꺼진 쪽을 끄는 명령이 켜진 쪽을 지우지 않는다
+#   (단독 모드를 선택 기능 목록에 넣기 전에는 단독인데 "꺼짐: 경량 모드" 만 보였고, off light 가 loop.mode 를 지웠다)
+test_options_light_and_solo_share_loop_mode() {
+  h options on solo >/dev/null
+  assert_eq "$(jq -r .loop.mode .harness/project.json)" "solo"
+  assert_contains "$(h feature status --line)" "켜짐: 단독 모드"
+  assert_contains "$(h feature preflight --json | jq -r '.notes[0]')" "선택 기능 — 켜짐: 단독 모드"
+  assert_contains "$(h options off light)" "이미 꺼져 있다: 경량 모드 — 지금 loop.mode = \"solo\""
+  assert_eq "$(jq -r .loop.mode .harness/project.json)" "solo" "(꺼진 경량을 끄는 명령이 단독을 지우지 않는다)"
+  h options on light >/dev/null
+  assert_eq "$(h options --json | jq -c '[.[] | select(.id == "light" or .id == "solo") | .enabled]')" "[true,false]"
+  h options off light >/dev/null
+  assert_eq "$(jq -c '.loop.mode // null' .harness/project.json)" "null"
+}
+
 test_options_warn_when_enabled_feature_cannot_run() {
   local bin
   bin="$(fake_platform MINGW64_NT-10.0)"   # 지원하지 않는 OS — 리눅스로 흉내 내면 CI 기계에 깔린 bubblewrap 을 찾아 버린다
@@ -4923,7 +5025,7 @@ test_options_warn_when_enabled_feature_cannot_run() {
 test_options_state_reaches_session_preflight_and_init() {
   h options on light >/dev/null
   assert_contains "$(CLAUDE_PROJECT_DIR="$PWD" h hook session < /dev/null | jq -r .hookSpecificOutput.additionalContext)" \
-    "선택 기능 — 켜짐: 경량 모드 / 꺼짐: 샌드박스 루프 · 병렬 구현"
+    "선택 기능 — 켜짐: 경량 모드 / 꺼짐: 샌드박스 루프 · 단독 모드 · 병렬 구현"
   assert_contains "$(h feature preflight --json | jq -r '.notes[0]')" "선택 기능 — 켜짐: 경량 모드" "(루프는 어떤 방식으로 도는지 첫 줄에 알린다)"
   rm -rf .harness .claude .gitignore
   assert_contains "$(h init --no-git-hooks 2>&1)" "선택 기능 — 기본은 꺼져 있다: 샌드박스 루프 · 경량 모드"

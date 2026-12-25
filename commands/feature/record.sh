@@ -4,7 +4,7 @@
 # 커밋할지 원장만 쓸지는 lib/record.sh 가 정한다. 여기서는 묻지 않는다.
 #
 
-# 경량 모드(loop.mode: light)에서는 독립 검증 없이 기록한다 — 게이트를 통과했으면(구현자가 verify 를 돌리지 않았으면 여기서 돌린다)
+# 경량 · 단독 모드(loop.mode: light · solo)에서는 독립 검증 없이 기록한다 — 게이트를 통과했으면(구현자가 verify 를 돌리지 않았으면 여기서 돌린다)
 #   검토 전(unreviewed)으로 기록하고, 기록 전후의 기준 트리(recordedChange)를 남긴다. 루프 끝의 묶음 검증이 그 diff 를 본다.
 cmd_record() {
   local id="${1:-}"; shift || true
@@ -12,7 +12,7 @@ cmd_record() {
   require_features_file; require_feature "$id"
   local json_mode risky problem unreviewed=false before claimed satisfied=false
   json_mode="$(json_mode_of "$@")"
-  if light_mode && [[ "$(feature_field "$id" status)" != "$STATUS_REVIEWED" ]]; then
+  if deferred_review_mode && [[ "$(feature_field "$id" status)" != "$STATUS_REVIEWED" ]]; then
     require_status "$id" "$STATUS_PENDING" "$STATUS_VERIFIED"
     # 커밋 없이 운용하면 루프가 구현자가 바꾼 파일을 함께 넘긴다 — 범위를 적고 기록까지 실행기 한 번에
     if has_flag --files "$@"; then

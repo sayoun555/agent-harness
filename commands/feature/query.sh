@@ -60,12 +60,13 @@ status_line_json() {
     def n(s): [.features[] | select(.status == s)] | length;
     ([(.humanTasks // [])[] | select(.status == "open")] | length) as $human
     | {total: (.features | length), passing: n("passing"), decision: n("needs-decision"), blocked: n("blocked"),
-       approval: n("awaiting-approval"), human: $human}
-    | .attention = (.decision + .blocked + .approval + .human > 0)
+       approval: n("awaiting-approval"), human: $human, assumed: ([.features[] | (.assumptions // [])[]] | length)}
+    | .attention = (.decision + .blocked + .approval + .human + .assumed > 0)
     | .line = ("🧭 하네스 통과 \(.passing)/\(.total)"
         + ([(if .decision > 0 then "판단 필요 \(.decision)" else empty end),
             (if .blocked > 0 then "막힘 \(.blocked)" else empty end),
             (if .approval > 0 then "승인 대기 \(.approval)" else empty end),
+            (if .assumed > 0 then "확인할 결정 \(.assumed)" else empty end),
             (if .human > 0 then "사람 작업 \(.human)" else empty end)] | map(" · " + .) | join(""))
         + (if ($on | length) > 0 then " · 켜짐: " + ($on | join(" · ")) else " · 선택 기능 꺼짐" end))' "$(features_file)"
 }

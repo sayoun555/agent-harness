@@ -26,6 +26,8 @@
 
 ![경량 모드 — 자세히](img/loop-light.detail.svg)
 
+**단독 모드**(`loop.mode: solo`) — 구현자 하나가 기능 여럿을 차례로, 검증은 경량과 같이 루프 끝에. 흐름은 따로: [solo-mode.md](solo-mode.md).
+
 **끝나는 길 · 다시 도는 길** — 멈춤 요청 · 사용량 · 끊김 · 리셋 대기.
 
 ![끝나는 길 — 개요](img/loop-stop.svg)
@@ -118,7 +120,7 @@
 
 ### `commands/feature/manage.sh:cmd_start` → `lib/prompts.sh:emit_implement_prompt`
 
-- **하는 일:** 기준 범위를 정하고, 판단 대기 · 끊김으로 보관한 변경이 있으면 되살린 뒤(`resume_after_decision`), 지시문을 내고 `implementedUnder`(기준 버전 · 모드)와 trace `implement` 를 남긴다. 모드는 sequential · isolated · shared · light.
+- **하는 일:** 기준 범위를 정하고, 판단 대기 · 끊김으로 보관한 변경이 있으면 되살린 뒤(`resume_after_decision`), 지시문을 내고 `implementedUnder`(기준 버전 · 모드)와 trace `implement` 를 남긴다. 모드는 sequential · isolated · shared · light · solo(단독 — 흐름: [solo-mode.md](solo-mode.md)).
 - **왜:** 지시문은 루프 · 스킬 · 사람이 같은 것을 쓰고 에이전트가 직접 받아 간다(B14). 보기만 하는 `prompt implement` 와 나눴다(H6). 기준 버전을 남겨 검증 때 구현 뒤 더해진 기준을 알린다(C3). 시험: `test_prompt_implement_only_reads_and_start_marks`.
 
 ### `workflows/feature-loop.js:gateReviewRecord` · `reached` · `submitVerdict`

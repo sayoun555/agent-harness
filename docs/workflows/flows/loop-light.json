@@ -48,7 +48,7 @@
       "why": "범위 적기와 기록을 실행기 한 번에 한다(feature-loop.js 주석). 기록 전후 트리를 남겨 루프 끝 검증자가 그 diff 를 본다(record.sh 주석). 시험: test_light_mode_records_gated_feature_and_batch_review_settles_it.",
       "code": [
         "commands/feature/record.sh:cmd_record",
-        "lib/features.sh:light_mode"
+        "lib/features.sh:deferred_review_mode"
       ],
       "out": "passing (검토 전)"
     },

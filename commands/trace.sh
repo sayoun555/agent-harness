@@ -7,7 +7,7 @@
 #   harness trace note 글 [--feature ID]
 #                             루프 밖에서 한 일(조사 · 수집 · 손으로 돌린 시험 · 버린 시도)을 한 줄 남긴다(현장 보고 P4).
 #                             보고서의 "메모" 에 모이고, --feature 면 그 기능의 기록에도 나온다.
-#   harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--mode light] [--json]
+#   harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--mode light|solo] [--json]
 #                             사람이 읽는 보고서(state.reportFile)를 다시 만든다 — 기능별 문제와 해결, 시간 · 시도,
 #                             반복된 반려 기준, 하네스 이상 신호, 사람이 할 일. 모델을 부르지 않는다.
 #                             --stop-reason 은 루프가 끝날 때 그 이유를 trace 에 먼저 남기고,
@@ -65,7 +65,7 @@ cmd_report() {
       --spent)       spent="${2:-}"; shift 2 ;;
       --mode)        mode="${2:-}"; shift 2 ;;
       --json)        json_mode=1; shift ;;
-      *) die "$EXIT_USAGE" "사용: harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--mode light] [--json]" ;;
+      *) die "$EXIT_USAGE" "사용: harness trace report [--stop-reason R] [--reason 글] [--agents-fallback 글] [--effort JSON] [--spent N] [--mode light|solo] [--json]" ;;
     esac
   done
   jq -e 'type == "object"' <<<"$effort" >/dev/null 2>&1 || die "$EXIT_USAGE" "--effort 는 JSON 객체: $effort"

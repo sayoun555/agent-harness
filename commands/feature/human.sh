@@ -27,19 +27,78 @@ cmd_ask() {
   emit "$(json_mode_of "$@")" "$(result_json "$id" needs-decision "$question")" "❓ ask $id → needs-decision: $question"
 }
 
+# 구현자가 사람 대신 정한 설계 결정(가정)을 남긴다(loop.decisions: assume — docs/design/assumed-decisions.md).
+#   기능은 멈추지 않는다 — 게이트 · 검증 · 기록을 그대로 간다. 가정은 사람이 받아들이거나(decide --accept) 바꿀 때까지(decide --answer)
+#   원장에 남고, 보고서 · 상태 줄 · 루프 결과가 알린다. 무인 루프에서 판단 요청 하나로 기능이 끝까지 남던 것(비교 실험 r048, T25)을 막는다.
+#   같은 질문을 다시 남기면 마지막 것으로 바꾼다 — 다시 구현하며 생각을 바꾼 경우다.
+cmd_assume() {
+  local id="${1:-}"; shift || true
+  local question choice why
+  question="$(flag_value --question "$@")"; choice="$(flag_value --choice "$@")"; why="$(flag_value --why "$@")"
+  [[ -n "$id" && -n "$question" && -n "$choice" ]] || die "$EXIT_USAGE" "사용: feature assume ID --question 질문 --choice 고른것 [--why 이유]"
+  require_features_file; require_feature "$id"
+  require_status "$id" "$STATUS_PENDING" "$STATUS_VERIFIED" "$STATUS_REVIEWED"
+  json_update "$(features_file)" '
+    (.features[] | select(.id == $id)) |=
+      (.assumptions = ([(.assumptions // [])[] | select(.question != $q)] + [{question: $q, choice: $c, why: $w, at: $at, head: $head}]))' \
+    --arg id "$id" --arg q "$question" --arg c "$choice" --arg w "$why" --arg at "$(utc_now)" --arg head "$(current_head)"
+  trace_add assume "$(jq -cn --arg id "$id" --arg q "$question" --arg c "$choice" '{feature: $id, question: $q, choice: $c}')"
+  emit "$(json_mode_of "$@")" "$(result_json "$id" assumed "$question → $choice")" \
+    "📝 assume $id: $question → $choice (사람이 나중에 확인한다: harness feature decide $id --accept | --answer …)"
+}
+
 cmd_decide() {
   local id="${1:-}"; shift || true
-  local answer question prior
+  local answer question prior status
   answer="$(flag_value --answer "$@")"
-  [[ -n "$id" && -n "$answer" ]] || die "$EXIT_USAGE" "사용: feature decide ID --answer 답"
+  [[ -n "$id" ]] && { has_flag --accept "$@" || [[ -n "$answer" ]]; } || die "$EXIT_USAGE" "사용: feature decide ID --answer 답 | --accept"
   require_features_file; require_feature "$id"
-  require_status "$id" "$STATUS_NEEDS_DECISION"
+  status="$(feature_field "$id" status)"
+  if has_flag --accept "$@" || [[ "$status" != "$STATUS_NEEDS_DECISION" ]]; then decide_assumptions "$id" "$answer" "$@"; return; fi
   question="$(feature_field "$id" question)"
   prior="$(jq -c --arg id "$id" '.features[] | select(.id == $id) | .decisions // []' "$(features_file)")"
   set_feature_fields "$id" "$(jq -cn --argjson prior "$prior" --arg q "$question" --arg a "$answer" \
     '{status: "pending", question: null, askedAt: null, decisions: ($prior + [{question: $q, answer: $a}])}')"
   trace_add decide "$(jq -cn --arg id "$id" --arg a "$answer" '{feature: $id, answer: $a}')"
   echo "✅ decide $id → pending (결정이 다음 구현에 전달된다)"
+}
+
+# 구현자가 사람 대신 정한 것(가정)을 사람이 정한다. --accept: 그대로 결정으로 옮긴다(상태 그대로).
+#   --answer: 사람의 답을 결정으로 남기고 가정을 비운다 — 통과한 기능은 코드가 가정대로 기록돼 있어 다시 연다(다음 구현이 결정대로 고친다).
+decide_assumptions() {  # decide_assumptions <id> <답 — --accept 면 빈 값> <args...>
+  local id="$1" answer="$2" count status questions
+  shift 2
+  count="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | (.assumptions // []) | length' "$(features_file)")"
+  [[ "$count" -gt 0 ]] || die "$EXIT_USAGE" "$id 에 확인할 가정이 없다 — decide --answer 는 판단 대기(needs-decision)나 구현자가 사람 대신 정한 것(assume)이 있는 기능에만 쓴다"
+  status="$(feature_field "$id" status)"
+  if has_flag --accept "$@"; then
+    json_update "$(features_file)" '
+      (.features[] | select(.id == $id)) |=
+        (.decisions = ((.decisions // []) + [(.assumptions // [])[] | {question, answer: .choice, reason: ("구현자가 정한 것을 사람이 확인" + (if (.why // "") != "" then " — " + .why else "" end))}])
+         | del(.assumptions))' --arg id "$id"
+    trace_add decide "$(jq -cn --arg id "$id" --argjson n "$count" '{feature: $id, accepted: $n}')"
+    echo "✅ decide $id: 구현자가 정한 것 ${count}개를 그대로 결정으로 남겼다 (상태 $status 그대로)"
+    return 0
+  fi
+  questions="$(jq -r --arg id "$id" '[.features[] | select(.id == $id) | (.assumptions // [])[] | "\(.question) (구현자가 고른 것: \(.choice))"] | join(" · ")' "$(features_file)")"
+  json_update "$(features_file)" '
+    (.features[] | select(.id == $id)) |=
+      (.decisions = ((.decisions // []) + [{question: $q, answer: $a, reason: "구현자가 정한 것을 사람이 바꿨다"}]) | del(.assumptions))' \
+    --arg id "$id" --arg q "$questions" --arg a "$answer"
+  trace_add decide "$(jq -cn --arg id "$id" --arg a "$answer" '{feature: $id, answer: $a, replaced: true}')"
+  if [[ "$status" == "$STATUS_PASSING" ]]; then
+    json_update "$(features_file)" '
+      (.features[] | select(.id == $id)) |=
+        (.history = ((.history // []) + [{passedAt, reviewNote, reopenedAt: $at, reason: "사람이 구현자가 정한 것을 바꿨다"}])
+         | .status = "pending" | .attempts = 0 | .repeats = 0
+         | .lastFailure = ("사람이 구현자가 정한 것을 바꿨다 — 지금 코드 위에서 결정대로 고친다: " + $a)
+         | .lastFailureDetail = "" | .lastFailureFingerprint = "" | .implementedUnder = null | .scope = null
+         | del(.passedAt, .recheck, .unreviewed, .recordedChange))' --arg id "$id" --arg at "$(utc_now)" --arg a "$answer"
+    trace_add reopen "$(jq -cn --arg id "$id" '{feature: $id, result: "reopened", reason: "사람이 구현자가 정한 것을 바꿨다"}')"
+    echo "🔁 decide $id → pending (통과 기록은 history 에 — 다음 구현이 지금 코드 위에서 결정대로 고친다)"
+    return 0
+  fi
+  echo "✅ decide $id: 결정을 남겼다 (상태 $status 그대로 — 다음 구현이 결정대로 한다)"
 }
 
 # 통과하지 않은 기능을 대기열 처음으로: 시도 횟수 · 범위 · 진행 중 표시를 지운다. 작업 트리는 건드리지 않는다.

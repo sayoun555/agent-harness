@@ -14,7 +14,7 @@
 # 앞 지시가 흐려지며, 검증자는 독립성을 잃는다. 그래서 프롬프트 맨 위에 이 원칙과 시도 번호를 찍는다.
 #
 
-readonly IMPLEMENT_MODES="sequential|isolated|shared|light"
+readonly IMPLEMENT_MODES="sequential|isolated|shared|light|solo"
 # 검증자: standalone 은 대조표를 스스로 제출한다(스킬 · 사람). loop 는 대조표를 반환만 하고 루프가 제출한다.
 #   검증자는 자기가 루프 안에 있는지 알 수 없다. 부르는 쪽이 정해 준다 — 두 번 제출되지 않게.
 readonly REVIEW_MODES="standalone|loop"
@@ -24,6 +24,8 @@ readonly REVIEW_MODES="standalone|loop"
 #   isolated    커밋 운용 병렬. 자기 워크트리에서 구현하고 harness/wip-<id> 에 커밋한다
 #   shared      커밋 없는 병렬. 같은 작업 트리에서 다른 기능과 동시에 구현한다
 #   light       경량 모드(loop.mode: light). 혼자 구현하고 게이트까지 스스로 돌린다. 독립 검증은 루프 끝에 한꺼번에
+#   solo        단독 모드(loop.mode: solo). 구현자 하나가 세션 지시(prompt solo)를 받고 기능 여럿을 차례로 구현 · 기록한다.
+#               기능마다의 지시는 그 기능의 몫만 — 규칙 · 기준은 세션 지시에 한 번(docs/design/solo-mode.md D5)
 
 feature_brief_block() {  # feature_brief_block <id>
   local feature_file=false
@@ -54,6 +56,10 @@ feature_brief_block() {  # feature_brief_block <id>
     + (if (.decisions // []) | length > 0
        then "\n\n[사람이 내린 결정 — 그대로 따른다]\n"
             + ([.decisions[] | "- \(.question) → \(.answer)" + (if (.reason // "") != "" then " (이유: \(.reason))" else "" end)] | join("\n"))
+       else "" end)
+    + (if (.assumptions // []) | length > 0
+       then "\n\n[앞 시도에서 사람 대신 정한 것 — 사람이 아직 보지 않았다. 바꿀 까닭이 없으면 그대로 따른다(바꾸면 feature assume 으로 다시 남긴다)]\n"
+            + ([.assumptions[] | "- \(.question) → \(.choice)" + (if (.why // "") != "" then " (이유: \(.why))" else "" end)] | join("\n"))
        else "" end)
     + (if (.followUps // []) | length > 0
        then "\n\n[다른 기능의 검증자가 이 기능에 넘긴 후속 과제 — 이 기능의 범위에서 다룬다]\n" + ([.followUps[] | "- \(.note) (\(.from) 검증에서)"] | join("\n"))
@@ -94,13 +100,31 @@ implement_rules() {
 - .harness/ 아래 파일을 편집하지 않는다. 판정과 기록은 하네스가 한다.
 - 파일 · 폴더를 지울 때는 `rm` 대신 `.harness/bin/harness rm 경로` 를 쓴다(지운 것은 .harness/runs/removed/ 로 옮겨져 되살릴 수 있다).
 - 동작을 확인하려고 만드는 코드 · 파일은 저장소 밖 임시 폴더(`$TMPDIR` 등)에 둔다. 저장소에 조사용 파일을 남기지 않는다.
-
-판단 요청
-- 기능 설명·저장소 코드·설계 문서·위의 결정으로 정할 수 없는 설계 결정이 있으면, 추측으로 고르지 않는다.
-  아무 파일도 바꾸지 말고 needsDecision=true 와 질문 하나(선택지 포함)를 돌려준다.
-- 요구 안의 두 곳이 서로 다르면(타입 정의와 예시의 이름이 다르다 등) 한쪽만 고르지 않는다. 둘을 함께 만족하게 만들고, 그럴 수 없을 때만 판단을 요청한다. acceptance 가 둘 다 통과시켜도 같다.
-- 이름·파일 배치 같은 사소한 구현 세부는 기존 코드 관례를 따라 스스로 정한다. 묻지 않는다.
 RULES
+}
+
+# 정할 수 없는 설계 결정을 만났을 때(loop.decisions). assume(기본): 사람 대신 정하고 feature assume 로 남긴다 — 무인 루프에서는
+#   질문에 답할 사람이 없어 기능이 끝까지 판단 대기로 남았다(비교 실험 r048, T25). 되돌릴 수 없는 것만 묻는다(docs/design/assumed-decisions.md).
+#   ask: 예전처럼 늘 묻는다. 단독 모드는 기능마다 루프로 돌아가지 않으니 묻는 길이 feature ask 다.
+decision_rules() {  # decision_rules <기능 id 또는 자리 표시> <mode>
+  local ask
+  if [[ "$2" == solo ]]; then
+    ask="\`.harness/bin/harness feature ask $1 --question \"질문과 선택지\"\` 로 남기고(변경은 하네스가 보관한다) 다음 기능으로 간다"
+  else
+    ask="아무 파일도 바꾸지 말고 needsDecision=true 와 질문 하나(선택지 포함)를 돌려준다"
+  fi
+  printf '\n'
+  if [[ "$(cfg '.loop.decisions')" == ask ]]; then
+    printf '판단 요청\n'
+    printf -- '- 기능 설명·저장소 코드·설계 문서·위의 결정으로 정할 수 없는 설계 결정이 있으면, 추측으로 고르지 않는다.\n  %s.\n' "$ask"
+  else
+    printf '판단 — 사람 대신 정하고 남긴다\n'
+    printf -- '- 기능 설명·저장소 코드·설계 문서·위의 결정으로 정할 수 없는 설계 결정이 있어도 멈추지 않는다. 요구 문장을 모두 만족하는 선택지 가운데 되돌리기 쉽고 범위가 가장 작은 것을 고른다.\n'
+    printf -- '  고르자마자 남긴다: `.harness/bin/harness feature assume %s --question "질문" --choice "고른 것" --why "이유 · 버린 선택지"` — 사람이 나중에 보고 받아들이거나 바꾼다.\n' "$1"
+    printf -- '- 다음은 정하지 않고 묻는다: 데이터를 지우거나 되돌릴 수 없게 바꾸는 것 · 비용이 드는 것(유료 서비스 · 결제) · 비밀값 · 계정 · 외부에 공개하는 것 · 요구끼리 부딪혀 둘 다 만족할 수 없는 것. 묻는 법: %s.\n' "$ask"
+  fi
+  printf -- '- 요구 안의 두 곳이 서로 다르면(타입 정의와 예시의 이름이 다르다 등) 한쪽만 고르지 않는다. 둘을 함께 만족하게 만들고, 그럴 수 없을 때만 판단을 요청한다. acceptance 가 둘 다 통과시켜도 같다.\n'
+  printf -- '- 이름·파일 배치 같은 사소한 구현 세부는 기존 코드 관례를 따라 스스로 정한다. 묻지도 남기지도 않는다.\n'
 }
 
 implement_mode_rules() {  # implement_mode_rules <id> <mode>
@@ -183,7 +207,8 @@ parked_new_files_block() {  # parked_new_files_block <id>
   sed 's/^/- /' <<<"$files"
 }
 
-implement_prompt() {  # implement_prompt <id> <mode>
+implement_prompt() {  # implement_prompt <id> <mode> [세션 지시의 기준 버전 — 단독]
+  [[ "$2" == solo ]] && { solo_feature_prompt "$1" "${3:-}"; return; }
   one_shot_notice "$1" "구현"
   printf '너는 기능 하나를 구현하는 코더다. 이 저장소의 CLAUDE.md·AGENTS.md 규칙을 따른다.\n\n'
   feature_brief_block "$1"
@@ -195,8 +220,77 @@ implement_prompt() {  # implement_prompt <id> <mode>
   implement_mode_rules "$1" "$2"
   flow_doc_rules "$1"
   format_rule "$2"
+  decision_rules "$1" "$2"
   printf '\n# 품질 기준 (검증 대조표 항목 · 기준 버전 %s)\n\n' "$(criteria_version)"
   print_review_criteria
+}
+
+# ── 단독 구현자 ─────────────────────────────────────────────────────
+# 기능마다의 지시(feature start ID --mode solo): 그 기능의 몫만 싣는다. 규칙 · 기준은 세션 지시(prompt solo)에 한 번 있다 —
+#   기능마다 되풀이하면 맥락이 기능 수만큼 커지고 매 턴 다시 읽는다(docs/design/solo-mode.md D5). 이 기능의 기준 버전이 세션 지시와
+#   다르면(보안 표시 · 다른 워크스페이스) 기준을 다시 싣는다 — 그 기능의 대조표 항목이 다르다.
+solo_feature_prompt() {  # solo_feature_prompt <id> [세션 지시의 기준 버전]
+  local extra version
+  version="$(criteria_version)"
+  printf '[기능 %s · 시도 %s · 단독 구현] 세션 지시의 순서(시작 → 구현 → 기록)대로 이 기능을 끝낸 뒤 다음 기능으로 간다.\n\n' "$1" "$(attempt_number "$1")"
+  feature_brief_block "$1"
+  parked_new_files_block "$1"
+  design_reference_brief
+  workspace_brief_block
+  extra="$(flow_doc_rules "$1"; format_rule solo)"
+  [[ -n "$extra" ]] && printf '\n이 기능에 더하는 규칙\n%s\n' "$extra"
+  if [[ -n "$2" && "$2" == "$version" ]]; then
+    printf '\n품질 기준: 세션 지시의 기준(버전 %s)과 같다.\n' "$version"
+    return 0
+  fi
+  [[ -n "$2" ]] && printf '\n이 기능의 품질 기준은 세션 지시(버전 %s)와 다르다 — 보안 · 워크스페이스 기준이 붙는다. 이 기능은 아래 기준으로 만든다.\n' "$2"
+  printf '\n# 품질 기준 (검증 대조표 항목 · 기준 버전 %s)\n\n' "$version"
+  print_review_criteria
+}
+
+# 단독 구현자의 세션 지시(harness prompt solo): 절차 · 규칙 · 품질 기준을 한 번에 낸다. 읽기만 한다(원장을 바꾸지 않는다).
+#   기준은 보안 기준을 뺀 범위다 — 보안 표시가 붙은 기능은 버전이 달라 기능 지시가 자기 기준을 싣는다.
+solo_session_prompt() {  # solo_session_prompt <기능 수> <기준 버전>
+  local files_hint=""
+  auto_commit_enabled || files_hint=' --files 바꾼파일,바꾼파일'
+  cat <<PROMPT
+[단독 구현자] 이 저장소의 남은 기능을 최대 $1개까지 차례로 구현하고 기록한다. 이 저장소의 CLAUDE.md·AGENTS.md 규칙을 따른다.
+기능마다 새 에이전트를 띄우지 않는다 — 앞 기능에서 읽은 코드는 다시 읽지 않아도 된다. 대신 기능마다 아래 순서를 빠짐없이 지킨다.
+
+순서 (기능 하나마다)
+1. \`.harness/bin/harness loop tick --json\` — 출력의 stopRequested 나 stop 이 true 면 새 기능을 고르지 않고 끝낸다(결과 stopped: true).
+2. \`.harness/bin/harness feature next --json --fields id\` — id 가 없으면 끝낸다.
+3. \`.harness/bin/harness feature start <id> --mode solo --criteria-seen $2\` — 그 기능의 지시다. 아래 규칙 · 품질 기준과 함께 따른다.
+4. 구현하고, acceptance 명령을 직접 실행해 통과를 확인한다.
+5. \`.harness/bin/harness feature record <id>$files_hint --json\` 로 기록한다. 기록이 게이트(빌드 · 포맷 · 테스트 약화 · acceptance)를 돌리고, 통과하면 검토 전으로 남긴다.
+   - result 가 passing 이면 다음 기능으로 간다.
+   - 아니면 출력의 사유를 원인부터 고쳐 다시 기록한다. 그 자리만 막는 수정이 아니라 원인을 구조로 고친다.
+   - 하네스가 이 기능을 막힘(blocked)으로 바꾸면(같은 실패 되풀이 · 시도 한도) 그 기능은 두고 다음 기능으로 간다.
+6. 기능 $1개를 마쳤으면(기록 · 막힘 · 판단 대기 모두 센다) 끝낸다.
+PROMPT
+  auto_commit_enabled || printf -- '- 커밋 없이 운용한다. 기록할 때 --files 에 이 기능에서 바꾸거나 만든 파일을 빠짐없이 적는다 — 그 파일이 이 기능의 범위다.\n'
+  cat <<'PROMPT'
+- git commit 하지 않는다. 기록이 한다.
+- 독립 검증자는 루프 끝에 이 루프의 기능들을 한꺼번에 본다(화면은 실제로 띄워서).
+- 테스트 코드는 acceptance 가 요구하는 것과, 핵심 규칙(돈 · 권한 · 데이터 변환 · 상태 전이) · 회귀 위험이 큰 곳에만 쓴다. 화면 동작을 확인하려고 테스트를 늘리지 않는다.
+- 끝나면 stopped(1번에서 멈췄는가)와 무엇을 했는지 2~3문장을 돌려준다.
+
+PROMPT
+  implement_rules
+  decision_rules "<id>" solo
+  printf '\n# 품질 기준 (검증 대조표 항목 · 기준 버전 %s)\n\n' "$2"
+  print_review_criteria
+}
+
+emit_solo_prompt() {  # emit_solo_prompt [--limit N] [--json]
+  local limit version prompt
+  limit="$(flag_value --limit "$@")"
+  limit="${limit:-$(solo_batch)}"
+  [[ "$limit" =~ ^[1-9][0-9]*$ ]] || die "$EXIT_USAGE" "--limit 은 1 이상의 정수"
+  CRITERIA_SECURITY=no
+  version="$(criteria_version)"
+  prompt="$(solo_session_prompt "$limit" "$version")"
+  emit "$(json_mode_of "$@")" "$(jq -cn --argjson n "$limit" --arg v "$version" --arg p "$prompt" '{limit: $n, criteriaVersion: $v, prompt: $p}')" "$prompt"
 }
 
 # 구현 프롬프트를 낼 때의 기준 버전을 원장에 남긴다. 검증 때 기준이 바뀌었으면 알린다.
@@ -254,13 +348,13 @@ emit_implement_prompt() {
   local id="$1" mode prompt; shift
   mode="$(flag_value --mode "$@")"
   mode="${mode:-sequential}"
-  [[ "$mode" =~ ^($IMPLEMENT_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 sequential · isolated · shared · light"
+  [[ "$mode" =~ ^($IMPLEMENT_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 sequential · isolated · shared · light · solo"
   set_feature_criteria_scope "$id"   # 워크스페이스 · 기준 범위 (검증 프롬프트 · 대조표 판정과 같은 함수)
   local resumed=""
   # 이 시도가 시작할 때의 트리 — 앞 시도를 되살리기 전에 남긴다(되살린 것도 이 시도의 변경이다). 범위 없는 보관이 이 뒤에 바뀐 것만 담는다(AA5)
   has_flag --start "$@" && remember_attempt_start "$id"
   has_flag --start "$@" && resumed="$(resume_after_decision "$id" "$mode")"
-  prompt="$(implement_prompt "$id" "$mode")"
+  prompt="$(implement_prompt "$id" "$mode" "$(flag_value --criteria-seen "$@")")"
   [[ -n "$resumed" ]] && prompt="$resumed"$'\n\n'"$prompt"
   has_flag --start "$@" && remember_implementation_start "$id" "$mode"
   emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg mode "$mode" --arg p "$prompt" '{id: $id, mode: $mode, prompt: $p}')" "$prompt"

@@ -97,11 +97,23 @@ print_feature_context() {  # print_feature_context <id>
   print_claude_design_reference "$id"
   print_design_reference_check
   print_baseline_reference "$id"
+  print_assumptions "$id"
   print_change_section "$id"
   print_rules_changed "$id"
   print_changes_since_recorded "$id"
   print_gate_warnings "$id"
   print_runtime_evidence "$id"
+}
+
+# 구현자가 사람 대신 정한 것(feature assume — docs/design/assumed-decisions.md). 구현자 혼자 고른 것을 다른 눈이 본다.
+#   요구 문장과 어긋나거나, 되돌릴 수 없는 일(데이터 삭제 · 비용 · 비밀값 · 계정 · 외부 공개)을 정했으면 REQ 위반이다.
+print_assumptions() {  # print_assumptions <id>
+  local listed
+  listed="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | (.assumptions // [])[] | "- \(.question) → \(.choice)" + (if (.why // "") != "" then " (이유: \(.why))" else "" end)' "$(features_file)")"
+  [[ -n "$listed" ]] || return 0
+  echo "## 구현자가 사람 대신 정한 것 — 사람이 아직 보지 않았다"
+  echo "요구 문장을 모두 만족하는 선택인지, 되돌리기 쉬운 쪽인지 본다. 요구와 어긋나거나 되돌릴 수 없는 일(데이터 삭제 · 비용 · 비밀값 · 계정 · 외부 공개)을 정했으면 REQ 위반이다."
+  printf '%s\n\n' "$listed"
 }
 
 # 루프 안의 게이트가 찾은 판정 기준 변경(commands/feature/gate.sh note_rules_changed_in_loop). 기준이 약해졌으면 REQ 위반이다.

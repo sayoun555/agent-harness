@@ -38,7 +38,7 @@
       "code": [
         "commands/feature/record.sh:cmd_record",
         "lib/features.sh:require_status",
-        "lib/features.sh:light_mode"
+        "lib/features.sh:deferred_review_mode"
       ],
       "out": "기록할 기능"
     },

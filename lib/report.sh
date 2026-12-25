@@ -59,10 +59,10 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
         ($f | group_by(.status) | map("| \(.[0].status) | \(length) |") | .[]),
         "",
         (if any($t[]; .event == "loop-end") then
-          "루프 종료: " + ([$t[] | select(.event == "loop-end")] | .[-3:] | map("\(.ts) \(.result)" + (if .result == "stopped" and (.reason // "") != "" then " — \(.reason | cell)" else "" end) + (if .mode == "light" then " (경량)" else "" end) + (if .effort then " (추론 노력: 구현 \(.effort.implementer // "세션 값") · 검증 \(.effort.reviewer // "세션 값"))" else "" end)) | join(" · "))
+          "루프 종료: " + ([$t[] | select(.event == "loop-end")] | .[-3:] | map("\(.ts) \(.result)" + (if .result == "stopped" and (.reason // "") != "" then " — \(.reason | cell)" else "" end) + (if .mode == "light" then " (경량)" elif .mode == "solo" then " (단독)" else "" end) + (if .effort then " (추론 노력: 구현 \(.effort.implementer // "세션 값") · 검증 \(.effort.reviewer // "세션 값"))" else "" end)) | join(" · "))
          else empty end),
         ([$f[] | select(.status == "passing" and .unreviewed == true) | .id] | if length == 0 then empty
-         else "검토 전으로 기록된 기능(경량 모드 — 다음 루프 끝에 묶음 검증): " + join(", ") end),
+         else "검토 전으로 기록된 기능(경량 · 단독 모드 — 다음 루프 끝에 묶음 검증): " + join(", ") end),
         "",
         "## 트러블슈팅 — 기능별 문제와 해결",
         "",
@@ -227,6 +227,9 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
         "## 사람이 할 일",
         "",
         ( [ ($f[] | select(.status == "needs-decision") | "- 판단: \(.id) — \(.question // "" | cell)\(question_age($stale)) → `harness feature decide \(.id) --answer …`"),
+            ($f[] | select((.assumptions // []) | length > 0) | . as $a | .assumptions[]
+              | "- 확인: \($a.id) — 구현자가 사람 대신 정했다: \(.question | cell) → \(.choice | cell)" + (if (.why // "") != "" then " (이유: \(.why | cell))" else "" end)
+                + " → 그대로면 `harness feature decide \($a.id) --accept`, 바꾸려면 `harness feature decide \($a.id) --answer …`" + (if $a.status == "passing" then "(다시 열린다)" else "" end)),
             ($f[] | select(.status == "awaiting-approval") | "- 승인: \(.id) → `harness feature approve \(.id)`"),
             ($f[] | select(.status == "blocked") | "- 막힘: \(.id) — \(.lastFailure // "" | cell) → 원인을 푼 뒤 `harness feature reset \(.id)`"),
             (($ledger[0].humanTasks // [])[] | select(.status == "open")

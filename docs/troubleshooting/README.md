@@ -44,5 +44,6 @@
 | [T23](T23-already-satisfied-feature-stuck.md) | 시작 코드가 이미 채운 기능을 기록이 "기록할 변경이 없다" 로 거부해 루프가 stuck 으로 멈췄다 | 비교 실험 r013(grid) 0/20 — 뒤 기능 20개가 시작도 못 함 | `lib/record.sh` · `commands/feature/record.sh` · `commands/review.sh` |
 | [T24](T24-marketplace-refuses-rewritten-history.md) | 기록을 다시 쓴 뒤 마켓 갱신이 "다른 사람 주소일 수 있다" 며 거부했다 | 새 버전을 받지 못함(설치된 것은 돎) | 마켓 복제본을 새로 받기(얕은 경계가 옛 커밋) |
 | [T25](T25-all-done-with-decision-left.md) | 사람 판단을 기다리는 기능을 남기고 루프가 all-done 으로 끝났다 | 결과 한 단어만 보면 다 된 것으로 읽힘(비교 실험 r048) | `workflows/feature-loop.js` 끝 판정에 `needs-human` |
+| [T26](T26-options-off-clears-shared-loop-mode.md) | 단독 모드인데 선택 기능이 "꺼짐", `options off light` 가 단독을 지웠다 | 목록에 단독이 없고 끄기가 상태를 안 봄 | `presets/_options.json` 단독 항목 · `commands/options.sh:cmd_off` |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)

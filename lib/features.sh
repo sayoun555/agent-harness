@@ -101,8 +101,15 @@ park_in_flight_for_resume() {
   printf '%s\t%s\n' "${parked[*]:-}" "${kept[*]:-}"
 }
 
-# 경량 모드(loop.mode: light): 구현자가 게이트까지 돌리고, 게이트를 통과하면 검토 전으로 기록한다. 독립 검증은 루프 끝에 한꺼번에.
-light_mode() { [[ "$(cfg '.loop.mode')" == light ]]; }
+# 검증을 루프 끝으로 미루는 모드 — 경량(loop.mode: light: 기능마다 구현자가 게이트까지)과 단독(solo: 구현자 하나가 기능 여럿을 차례로,
+#   기록까지 스스로 — docs/design/solo-mode.md). 둘 다 게이트를 통과하면 검토 전으로 기록하고, 독립 검증은 루프 끝에 한꺼번에 한다.
+deferred_review_mode() { [[ "$(cfg '.loop.mode')" =~ ^(light|solo)$ ]]; }
+# 단독 모드에서 구현자 하나가 맡는 기능 수(비거나 틀리면 기본 5 — 틀린 값은 사전 점검이 막는다)
+solo_batch() {
+  local batch
+  batch="$(cfg '.loop.soloBatch')"
+  if [[ "$batch" =~ ^[1-9][0-9]*$ ]]; then echo "$batch"; else echo 5; fi
+}
 unreviewed_ids() { jq -r '.features[] | select(.status == "passing" and .unreviewed == true) | .id' "$(features_file)"; }
 
 # ── 사람 작업 ──────────────────────────────────────────────────────

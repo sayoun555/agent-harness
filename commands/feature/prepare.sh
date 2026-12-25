@@ -331,16 +331,26 @@ check_models_config() {
   return 0
 }
 
-# loop.mode: 비우면 표준, light 면 경량(구현자가 게이트까지 · 루프 끝에 묶음 검증). 경량은 순차로 돈다.
+# loop.mode: 비우면 표준, light 면 경량(구현자가 게이트까지 · 루프 끝에 묶음 검증), solo 면 단독(구현자 하나가 기능 soloBatch 개를
+#   차례로 · 기록까지 스스로 · 루프 끝에 묶음 검증 — docs/design/solo-mode.md). 경량 · 단독은 순차로 돈다.
+# loop.decisions: assume(기본) · ask — 정할 수 없는 설계 결정을 사람 대신 정할지(docs/design/assumed-decisions.md)
 check_mode_config() {
-  local mode
+  local mode name decisions batch
   mode="$(cfg '.loop.mode')"
   case "$mode" in
-    ""|light) ;;
-    *) PREFLIGHT_PROBLEMS+=("loop.mode 는 비우거나(표준) light(경량) 다: $mode"); return 0 ;;
+    "") name="" ;;
+    light) name="경량" ;;
+    solo) name="단독" ;;
+    *) PREFLIGHT_PROBLEMS+=("loop.mode 는 비우거나(표준) light(경량) · solo(단독) 다: $mode"); return 0 ;;
   esac
-  [[ "$mode" == light && "$(cfg '.loop.parallel')" -gt 1 ]] && PREFLIGHT_NOTES+=("경량 모드(loop.mode: light)는 순차로 돈다 — loop.parallel 은 쓰지 않는다")
-  [[ "$mode" == light && -f "$(features_file)" ]] && [[ -n "$(unreviewed_ids)" ]] && PREFLIGHT_NOTES+=("검토 전으로 기록된 기능이 있다($(unreviewed_ids | paste -sd, - | sed 's/,/, /g')) — 이번 루프 끝에 함께 검증한다")
+  decisions="$(cfg '.loop.decisions')"
+  [[ -z "$decisions" || "$decisions" == assume || "$decisions" == ask ]] || PREFLIGHT_PROBLEMS+=("loop.decisions 는 assume(사람 대신 정하고 남긴다) · ask(늘 묻는다) 다: $decisions")
+  if [[ "$mode" == solo ]]; then
+    batch="$(cfg '.loop.soloBatch')"
+    [[ -z "$batch" || "$batch" =~ ^[1-9][0-9]*$ ]] || PREFLIGHT_PROBLEMS+=("loop.soloBatch 는 1 이상의 정수다(구현자 하나가 맡는 기능 수): $batch")
+  fi
+  [[ -n "$name" && "$(cfg '.loop.parallel')" -gt 1 ]] && PREFLIGHT_NOTES+=("${name} 모드(loop.mode: $mode)는 순차로 돈다 — loop.parallel 은 쓰지 않는다")
+  [[ -n "$name" && -f "$(features_file)" ]] && [[ -n "$(unreviewed_ids)" ]] && PREFLIGHT_NOTES+=("검토 전으로 기록된 기능이 있다($(unreviewed_ids | paste -sd, - | sed 's/,/, /g')) — 이번 루프 끝에 함께 검증한다")
   return 0
 }
 
@@ -440,13 +450,13 @@ cmd_preflight() {
     "$(jq -cn --argjson ok "$ok" --argjson problems "$problems_json" --argjson notes "$notes_json" --argjson mcp "$mcp_json" \
        --argjson parallel "$(cfg '.loop.parallel')" --argjson autoCommit "$(auto_commit_enabled && echo true || echo false)" \
        --argjson agents "$(plugin_agents_json "$mcp_json")" --argjson workspaces "$workspaces_json" --argjson effort "$(effort_json)" --argjson models "$(models_json)" --arg mode "$(cfg '.loop.mode')" \
-       --argjson usage "$PREFLIGHT_USAGE" \
+       --argjson usage "$PREFLIGHT_USAGE" --argjson soloBatch "$(solo_batch)" \
        '{ok: $ok, problems: $problems, notes: $notes, mcp: $mcp, parallel: $parallel, autoCommit: $autoCommit, agents: $agents}
         + (if $usage.result == "ok" then {usage: ($usage | {summary, stop})} else {} end)
         + (if $workspaces == null then {} else {workspaces: $workspaces} end)
         + (if $effort == null then {} else {effort: $effort} end)
         + (if $models == null then {} else {models: $models} end)
-        + (if $mode == "light" then {mode: "light"} else {} end)')" \
+        + (if $mode == "light" then {mode: "light"} elif $mode == "solo" then {mode: "solo", soloBatch: $soloBatch} else {} end)')" \
     "$([[ "$ok" == true ]] && echo "✅ preflight 통과" || { echo "⛔ preflight 실패"; printf '   - %s\n' "${PREFLIGHT_PROBLEMS[@]}"; })
 $([[ ${#PREFLIGHT_NOTES[@]} -gt 0 ]] && printf 'ℹ️ %s\n' "${PREFLIGHT_NOTES[@]}")
 $(mcp_status_text "$mcp_json")"

@@ -61,6 +61,17 @@ design check 를 통과하지 못한 설계는 원장에 들어가지 않는다.
 원장은 메인 작업 트리 한 곳에서만 쓴다. 병렬인 것은 구현(가장 느린 LLM 단계)뿐이다.
 같은 트리 병렬은 기능들이 서로 다른 파일을 맡을 때만 안전하다. 같은 파일을 고치는 기능은 순차로 돌린다.
 
+## 경량 · 단독 모드 (loop.mode)
+
+```
+경량   기능마다: 구현자 하나(게이트까지 스스로) ─▶ 기록(검토 전) ─┐
+단독   묶음마다: 구현자 하나가 기능 soloBatch 개를 차례로 ─▶ 기능마다 기록(검토 전) ─┤
+                                                                       ▼ 루프 끝
+                                              묶음 검증자 하나 ─▶ 승인 · 반려(다시 엶) ─▶ 끝 점검
+```
+
+둘 다 순차로만 돈다. 기록은 `lib/features.sh:deferred_review_mode` 가 참이면 게이트만 통과해도 한다. 단독의 기능별 결과는 구현자의 답이 아니라 묶음 앞 · 뒤 원장 비교에서 낸다([단독 모드 흐름](workflows/solo-mode.md)).
+
 ## 트리거
 
 `harness loop run` 은 모델을 부르기 전에 사전 점검과 pending 개수를 본다. 실패하거나 0 이면 끝난다(토큰 0). 잠금 파일로 겹쳐 실행되지 않는다.
@@ -73,6 +84,7 @@ pending ─verify─▶ verified ─review --approve─▶ reviewed ─record─
    │ ▲               │ review --reject           │  └─위험 파일─▶ awaiting-approval ─approve─▶ passing
    │ └── 실패(한도 전) ┴───────────────────────────┘
    └─구현자가 질문─▶ needs-decision ─decide─▶ pending (결정이 다음 구현에 전달됨)
+구현자가 사람 대신 정함(assume) ─▶ 상태 그대로, assumptions[] 에 남김 ─decide --accept─▶ 결정으로 옮김 / ─decide --answer─▶ passing 이면 pending 으로 다시 엶
 실패가 maxAttempts 에 닿거나, 같은 실패가 repeatLimit 번 연속이거나, git 훅이 커밋을 막으면 ─▶ blocked ─reset─▶ pending
 ```
 

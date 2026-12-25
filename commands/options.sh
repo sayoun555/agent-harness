@@ -189,6 +189,13 @@ cmd_off() {
   else
     [[ -z "$names" ]] || die "$EXIT_USAGE" "$(jq -r .title <<<"$option"): 끌 때는 값을 받지 않는다 — harness options off $id"
     places=(-)
+    # 이미 꺼져 있으면 설정을 건드리지 않는다. 경로를 함께 쓰는 기능(loop.mode 의 경량 · 단독)은 지우면 켜져 있는 다른 쪽이 꺼진다
+    #   — 단독 모드에서 off light 가 loop.mode 를 지워 표준으로 돌렸다(단독 모드를 목록에 넣으며 찾았다)
+    if ! reload_state_of "$id" | jq -e '.enabled' >/dev/null; then
+      reload_state_of "$id" | jq -r --argjson p "$path" '"이미 꺼져 있다: \(.title)"
+        + (if (.current // "") != "" and .kind == "equals" then " — 지금 \($p | join(".")) = \(.current | tojson)" else "" end)'
+      return 0
+    fi
   fi
   refuse_while_loop_runs
   for place in "${places[@]}"; do
