@@ -133,7 +133,8 @@ try {
   })
   const result = await run()
 
-  assert.equal(result.stopReason, 'all-done')
+  // 승인 대기(pay) · 막힘(mul) · 판단 대기(cache)가 남았다 — 고를 기능이 없어도 완료가 아니다(0.3.25 전에는 all-done)
+  assert.equal(result.stopReason, 'needs-human')
   assert.deepEqual(result.passing.sort(), ['div', 'sub', 'tail'])
   assert.deepEqual(result.awaitingApproval.map((f) => f.id), ['pay'])
   assert.deepEqual(result.blocked.map((f) => f.id), ['mul'])
@@ -157,7 +158,7 @@ try {
 
   const commits = execFileSync('git', ['log', '--format=%s'], { cwd: project, encoding: 'utf8' }).trim().split('\n')
   // 판단 대기(cache) · 막힘(mul) 으로 바뀐 원장은 루프 끝에 원장만 커밋된다(현장 보고 H8)
-  assert.deepEqual(commits, ['chore(harness): 원장 — 루프 종료(all-done)', 'feat(tail): 꼬리', 'feat(div): 나누기', 'feat(sub): 빼기', 'init'])
+  assert.deepEqual(commits, ['chore(harness): 원장 — 루프 종료(needs-human)', 'feat(tail): 꼬리', 'feat(div): 나누기', 'feat(sub): 빼기', 'init'])
   const ledgerCommit = execFileSync('git', ['show', '--name-only', '--format=', 'HEAD'], { cwd: project, encoding: 'utf8' }).trim()
   assert.equal(ledgerCommit, '.harness/features.json')
   const tailFiles = execFileSync('git', ['show', '--name-only', '--format=', 'HEAD~1'], { cwd: project, encoding: 'utf8' })

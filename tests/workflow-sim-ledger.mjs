@@ -66,7 +66,7 @@ try {
   const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: () => {}, args: {}, budget: noBudget })
   const result = await run()
 
-  assert.equal(result.stopReason, 'all-done')
+  assert.equal(result.stopReason, 'needs-human', '승인 대기(pay) · 막힘(bad)이 남았다 — 완료가 아니다(0.3.25 전에는 all-done)')
   assert.equal(result.autoCommit, false)
   const nodes = result.steps.map((s) => `${s.iteration}:${s.feature}:${s.node}:${s.result}`)
   assert.deepEqual(nodes, [

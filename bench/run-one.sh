@@ -98,7 +98,7 @@ case "$cond" in
       time_left || break
       run_until bash .harness/bin/harness loop run --max 100 > "$run/logs/harness-loop-$i.log" 2>&1
       last="$(grep '"event":"loop-end"' .harness/trace.jsonl 2>/dev/null | tail -1 | jq -r '.result // ""')"
-      [[ "$last" == all-done || "$last" == stuck || "$killed" == true ]] && break
+      [[ "$last" == all-done || "$last" == needs-human || "$last" == stuck || "$killed" == true ]] && break  # needs-human: 0.3.25 전에는 all-done 이던 경우 — 실험 동작을 그대로 둔다
     done ;;
   *) echo "조건을 모른다: $cond" >&2; exit 2 ;;
 esac

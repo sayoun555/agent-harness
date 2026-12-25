@@ -155,6 +155,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    `agentsFallback` 이 있으면 전용 에이전트 없이 기본 에이전트로 돈 것이다(도구 제한이 빠지고 비용이 크다). `claude plugin update agent-harness@agent-harness` 뒤 Claude Code 를 다시 열라고 알린다.
    판단 필요 질문은 `askedAt.head`(질문이 나온 커밋)와 함께 보여 준다. 보고서에 "그 뒤 커밋 N개" 가 붙은 질문은 전제가 바뀌었을 수 있다고 알린다.
    `stopReason` 이 `waiting` 이면 남은 기능이 앞 기능 · 사람 작업(`waiting[].waitingFor`)을 기다린다. 그 앞 기능의 승인 · 막힘을 먼저 풀거나, 사람 작업을 끝내라고 알린다(4B).
+   `needs-human` 이면 완료가 아니다 — 판단 필요 · 승인 대기 · 막힘만 남았다. 그것을 풀기 전에는 다시 돌리지 않는다.
    `mode` 가 `light`(경량 모드)면 `batchReview` 를 보여 준다 — 루프 끝에 검증자 하나가 검토 전으로 기록된 기능을 한꺼번에 봤다. 반려된 기능은 다시 열렸고 다음 루프가 사유를 들고 고친다. `missing` 은 대조표가 없어 검토 전으로 남은 것이다.
    `report` 경로(`.harness/runs/report.md`)를 알려 준다. 기능별 문제와 해결 · 시간 · 이상 신호가 들어 있다. 루프 없이 진행했으면 `.harness/bin/harness trace report` 로 만든다.
 

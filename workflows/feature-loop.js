@@ -605,12 +605,21 @@ const readyNow = features
   .filter((f) => f.status === 'pending' && (f.waitsFor || []).length === 0
     && (f.dependsOn || []).every((d) => statusOf.get(d) === 'passing'))
   .map((f) => f.id)
+// 고를 기능도, 기다리는 기능도 없는데 사람 손이 필요한 기능이 남았으면 그것도 완료가 아니다 — 판단 대기 · 승인 대기 · 막힘.
+//   무인 실행이 판단 대기 하나를 남기고 all-done 으로 끝나, 결과만 보면 다 된 것으로 읽혔다(비교 실험 r048,
+//   docs/research/harness-comparison/06-results.md). waiting 이 먼저다 — 막힌 기능에 기대는 기능이 있으면 그 대기가 더 구체적이다.
+const needsHuman = features
+  .filter((f) => ['needs-decision', 'awaiting-approval', 'blocked'].includes(f.status))
+  .map((f) => `${f.id}(${f.status})`)
 if (stopReason === 'all-done' && readyNow.length > 0) {
   stopReason = 'more-work'
   log(`끝 단계 사이에 고를 기능이 생겼다: ${readyNow.join(', ')} — 끝 점검이 다시 열었거나 그 사이 승인 · 사람 작업이 끝났다. 다시 돌리면 이어서 한다.`)
 } else if (stopReason === 'all-done' && waiting.length > 0) {
   stopReason = 'waiting'
   log(`남은 기능은 앞 기능 · 사람 작업을 기다린다: ${waiting.map((w) => `${w.id} ← ${w.waitingFor.join(', ')}`).join(' · ')} — 앞 기능을 풀거나(승인 대기면 harness feature approve) 사람 작업을 끝내면(harness human done) 이어서 한다.`)
+} else if (stopReason === 'all-done' && needsHuman.length > 0) {
+  stopReason = 'needs-human'
+  log(`고를 기능은 없지만 사람 손이 필요한 기능이 남았다: ${needsHuman.join(' · ')} — 판단(harness feature decide) · 승인(harness feature approve) · 막힘(원인을 고친 뒤 harness feature reset)을 풀면 이어서 한다.`)
 }
 // 사람이 읽는 보고서(기능별 문제와 해결 · 시간 · 이상 신호). 하네스가 trace 로 만든다 — 모델은 명령 하나만 실행한다.
 const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${stuck.reason || ''}`

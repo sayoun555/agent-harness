@@ -73,6 +73,7 @@
 | 루프가 `stuck` 으로 멈춤 (같은 결과가 진전 없이 두 번) | "왜 멈췄어?" | 결과의 `stuck.reason` 을 보고 위 방법으로 푼다 |
 | 루프가 명령 권한 확인에서 자꾸 멈춤 | "권한 때문에 멈춰" | 빌드 명령을 바꿨으면 `! .harness/bin/harness permissions`. 에이전트가 그때그때 치는 명령(mv · sed -i 등)은 규칙으로 미리 알 수 없어, 루프를 자동 모드(Shift+Tab)로 돌린다. 사용자 설정의 `ask` 규칙(예: `Bash(rm *)`)은 자동 모드에서도 묻는다 |
 | 루프가 `waiting` 으로 끝남 (남은 기능이 막힘 · 승인 대기인 앞 기능이나 사람 작업을 기다림) | "뭐 기다려?" | 결과의 `waiting[].waitingFor` 를 승인 · reset 으로 풀거나 사람 작업을 끝내면(`harness human done ID`) 다음 루프가 이어서 고른다 |
+| 루프가 `needs-human` 으로 끝남 (고를 기능은 없고 판단 대기 · 승인 대기 · 막힘만 남음) | "뭐 해 주면 돼?" | 결과의 `needsDecision` · `awaitingApproval` · `blocked` 를 위 방법(decide · approve · reset)으로 풀고 다시 돌린다 |
 | 기능을 잘못 등록함 · 순서를 바꾸고 싶음 | "F-06 은 F-05 다음에 해" | `harness feature edit ID --depends-on F-05` · `feature move` · `feature remove`. move 는 순서만 바꾼다 — 할 일이 없으면 루프가 미룬 기능도 고른다. 고르지 않게 하려면 사람 작업으로 막는다(`human add … --blocks ID`) |
 | 경량 모드에서 반려된 기능을 park 하려 함 | "반려된 거 치워 줘" | 경량 모드는 검토 전에 기록해 반려된 코드가 이미 기준선에 있다 — park 할 기록 전 변경이 없다. 다음 시도가 그 위에서 고친다. 그 코드가 다른 기능을 막으면 `feature move ID --first` 로 먼저 다시 구현한다 |
 | 리뷰 문서의 지적(이번 기능이 건드리지 않은 레거시 코드)을 고치고 싶음 | "리뷰 문서 보고 고칠 것 기능으로 만들어 줘" | 검증자는 이번 변경만 본다. 지적을 설계 문서의 기능 분해로 옮기고 `design check` → `design import` (스킬 1A) |

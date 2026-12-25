@@ -44,7 +44,7 @@
 6. **구현자 → 구현** → 새 에이전트가 `feature start ID` 의 지시문대로. `workflows/feature-loop.js:implement` · `spawn` · `lib/prompts.sh:emit_implement_prompt`
 7. **워크플로우 → 범위 → 게이트 → 검증 → 기록** → 결과를 세고 4 로(아래 "한 바퀴"). `workflows/feature-loop.js:runSequential` · `gateReviewRecord`
 8. **하네스 → 끝 점검** → 통과 기능의 acceptance 재실행 · 전체 테스트. 멈춤이면 건너뛴다. `commands/feature/gate.sh:cmd_audit`
-9. **하네스 → 대기 판정 · 보고서 · 원장 커밋** → `trace report --stop-reason`. `commands/trace.sh:cmd_report` · `lib/report.sh:build_report`
+9. **하네스 → 대기 판정 · 보고서 · 원장 커밋** → 남은 기능으로 끝난 이유를 정하고 `trace report --stop-reason`. `commands/trace.sh:cmd_report` · `lib/report.sh:build_report`
 10. **셸 → 끝까지 돌았나 · 비용 · 워커별 사용량** → `loop-end` 수 비교 · 비용 기록 · 대화 기록에서 워커별 사용량(흐름: [worker-usage.md](worker-usage.md)). 끊겼으면 보관 · 종료 1, 끝까지 돌았으면 보고서를 다시 만든다. `commands/loop.sh:run_once` · `loop_end_count` · `record_worker_usage` · `record_unfinished_loop`
 
 ### 한 바퀴 — 구현에서 기록까지
@@ -141,6 +141,13 @@
 - **하는 일:** `--stop-reason` 이면 `loop-end` → (커밋 운용) `park_attempts_left_in_tree` → `build_report` → `commit_ledger_at_loop_end`(`git commit --only -- 원장`). `--spent` 는 마지막 tick 으로.
 - **왜:** H8 · O11 · later-requests 1(그림 9번). 보고서를 gitignore 된 `.harness/runs/` 에 두는 것은 커밋 운용의 사전 점검이 더러운 트리로 실패하지 않게다(later-requests 1). 시험: `test_loop_end_commits_only_the_ledger` · `test_trace_report_documents_problems_and_fixes`.
 
+### `workflows/feature-loop.js` 끝 판정 — `readyNow` · `waiting` · `needsHuman`
+
+- **받는 것:** 끝 점검 뒤 다시 읽은 원장 요약.
+- **하는 일:** 고를 기능이 없어 끝났을 때만 이유를 고친다. 위에서부터 처음 맞는 것 하나다: 고를 수 있는 기능 → `more-work`, 기다리는 기능 → `waiting`, 판단 대기 · 승인 대기 · 막힘 → `needs-human`, 없으면 `all-done`.
+- **왜:** 이유 한 단어만 보는 곳(커밋 제목 · 무인 실행의 바깥 스크립트)이 남은 일을 다 된 것으로 읽었다(H7 · AA3 · [T25](../troubleshooting/T25-all-done-with-decision-left.md)). `waiting` 이 `needs-human` 보다 먼저인 것은 무엇을 풀어야 하는지까지 주기 때문이다. 시험: `workflow-sim-recovery.mjs` 실행 5 · 13 · 17.
+- **버림:** 셋을 `waiting` 으로 합치기 — 기다리는 기능이 없어 목록이 빈다(T25).
+
 ### `workflows/feature-loop.js:runLight` · `commands/feature/record.sh:cmd_record`(경량)
 
 - **하는 일:** 구현자 하나 → `feature record ID [--files]` 한 번. `cmd_record` 가 경량이면 claim → (pending 이면) `cmd_verify` → 기록 + `unreviewed` · `recordedChange`. 답이 두 줄(verify 결과 · record 결과)이라 루프는 마지막 줄을 읽는다.
@@ -173,7 +180,10 @@
 | 사용량 · 예상 · 몫 | `loop tick` | `usage-limit` → audit · 보고서 |
 | 사람이 `loop stop` | `stopRequested` | `stopped`, audit 건너뜀 |
 | 20바퀴 · 토큰 예산 | 바퀴 수 · `budget` | `max-iterations` · `budget` |
-| 고를 기능 없음 | `feature next` 가 `{}` | `all-done`. 끝 단계 사이에 고를 기능이 생기면 `more-work`(한 번 더 돈다), 기다리는 기능이 있으면 `waiting` |
+| 고를 기능 없음 · 모두 통과 | `feature next` 가 `{}` | `all-done` |
+| 끝 단계 사이에 고를 기능이 생김 | `readyNow` | `more-work`, 한 번 더 돈다 |
+| 앞 기능 · 사람 작업을 기다리는 기능만 남음 | `waiting` 목록 | `waiting` |
+| 판단 대기 · 승인 대기 · 막힘만 남음 | `needsHuman` | `needs-human`, 다시 돌지 않는다 |
 | 선택 답 없음 · 거부 | `lostReply` | `ledger-unreadable` |
 | 판단 요청 | `needsDecision` | needs-decision, 변경 보관 |
 | 범위 겹침 | claim `overlap` | 이번 바퀴 끝 |
@@ -184,7 +194,7 @@
 | 위험 파일 | `awaiting-approval` | 사람 승인 |
 | 워크플로우가 끊김 | `loop-end` 수 그대로 | 보관 · `interrupted` · 종료 1 |
 
-`stuck` · `waiting` · `blocked` 는 결과 JSON 과 보고서의 "사람이 할 일" 에 나온다. 워크플로우 점검 실패는 `loop-end` 를 남기지 않아, `loop run` 아래에서는 셸이 이를 끊김(`interrupted`)으로 적는다 — 코드로 확인했고 돌려 보지는 않았다.
+판단 대기 · 승인 대기 · 막힘 · 기다리는 기능은 결과 JSON 과 보고서의 "사람이 할 일" 에 나온다.
 
 ## 실제 예시
 

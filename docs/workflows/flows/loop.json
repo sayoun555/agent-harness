@@ -128,8 +128,8 @@
     {
       "lane": "harness",
       "title": "대기 판정 · 보고서 · 원장 커밋",
-      "text": "루프가 원장 요약을 읽어, 고를 기능이 없어도 앞 기능 · 사람 작업을 기다리는 기능이 있으면 waiting 으로 바꾼다. trace report --stop-reason 이 loop-end 를 남기고, 커밋 운용이면 트리에 남은 시도를 보관하고, report.md 를 만들고, 바뀐 원장만 커밋한다.",
-      "why": "기다리는 기능만 남았는데 all-done 이면 끝난 줄 안다(현장 보고 H7). 막힘 · 판단 대기는 원장만 바뀌어 stash 한 번에 잃었다(H8). 반려 직후 멈춘 시도가 다음 실행을 막았다(O11). 보고서는 모델 없이 trace 에서 만든다(later-requests 1).",
+      "text": "루프가 원장 요약을 읽어, 고를 기능이 없어도 앞 기능 · 사람 작업을 기다리는 기능이 있으면 waiting, 판단 대기 · 승인 대기 · 막힘이 남았으면 needs-human 으로 바꾼다. trace report --stop-reason 이 loop-end 를 남기고, 커밋 운용이면 트리에 남은 시도를 보관하고, report.md 를 만들고, 바뀐 원장만 커밋한다.",
+      "why": "남은 기능이 있는데 all-done 이면 끝난 줄 안다(현장 보고 H7 · T25). 막힘 · 판단 대기는 원장만 바뀌어 stash 한 번에 잃었다(H8). 반려 직후 멈춘 시도가 다음 실행을 막았다(O11). 보고서는 모델 없이 trace 에서 만든다(later-requests 1).",
       "code": [
         "workflows/feature-loop.js",
         "commands/trace.sh:cmd_report",

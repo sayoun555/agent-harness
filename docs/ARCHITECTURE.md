@@ -147,7 +147,8 @@ approve 는 보관한 변경을 되가져와 기록하고 보관본을 지운다
 
 | 조건 | 결과 |
 |---|---|
-| pending 기능이 없음 | `all-done` |
+| 고를 기능이 없고 모두 통과 | `all-done` |
+| 고를 기능이 없고 판단 대기 · 승인 대기 · 막힘이 남음 | `needs-human`([T25](troubleshooting/T25-all-done-with-decision-left.md)) |
 | `maxIterations` 바퀴 | `max-iterations`, 다음 실행에서 이어감 |
 | 토큰 예산 하한 | `budget` |
 | 사전 점검 실패 | `preflight-failed`, 루프 시작 안 함 |

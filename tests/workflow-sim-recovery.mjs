@@ -21,6 +21,7 @@
 // 실행 12 경량 · 앞 실행이 남긴 검토 전 기능 → 새 기능을 고르기 전에 묶음 검증. 루프 몫으로 끝나도 끝의 묶음 검증은 한다(현장 보고 AA1)
 // 실행 14 검증자 에이전트가 API 오류로 죽는다(agent() 가 null) → 한 번 다시 띄운다. 두 번 다 죽으면 반려로 세지 않고 멈춘다
 // 실행 13 승인 대기에 막혀 끝 단계로 간 사이 사람이 승인 → 풀린 기능을 두고 all-done 이 아니라 more-work(현장 보고 AA3)
+// 실행 17 구현자가 사람 판단을 요청해 판단 대기만 남았다 → all-done 이 아니라 needs-human(비교 실험 r048)
 
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -671,6 +672,35 @@ async function runSplitJsonReply() {
   }
 }
 
+// ── 실행 17 ────────────────────────────────────────────────────────
+// 고를 기능도, 기다리는 기능도 없지만 판단 대기가 남았다 → 완료(all-done)가 아니라 needs-human.
+//   무인 실행이 판단 대기 하나를 남기고 all-done 으로 끝나, 결과만 보면 다 된 것으로 읽혔다(비교 실험 r048).
+async function runOnlyDecisionLeft() {
+  const project = makeProject(LEDGER)
+  addFeature(project, 'a', '에이', 'true')
+  async function agent(prompt, opts = {}) {
+    const keys = schemaKeys(opts)
+    if (keys.includes('exitCode')) return runCommandNode(project, prompt)
+    if (keys.includes('filesChanged')) {
+      followBootstrap(project, prompt)
+      return { needsDecision: true, question: '레이아웃을 (A) 촘촘하게 (B) 순서 바꾸기 중 어느 쪽으로?', summary: '판단 필요', filesChanged: [] }
+    }
+    throw new Error(`알 수 없는 agent 호출: ${opts.label}`)
+  }
+  try {
+    const run = await loadWorkflow({ agent, parallel: fakeParallel, phase: () => {}, log: () => {}, args: {}, budget: noBudget })
+    const result = await run()
+    assert.deepEqual(result.needsDecision.map((f) => f.id), ['a'])
+    assert.equal(result.stopReason, 'needs-human')
+    const end = readFileSync(join(project, '.harness/trace.jsonl'), 'utf8').trim().split('\n')
+      .map((l) => JSON.parse(l)).filter((e) => e.event === 'loop-end').pop()
+    assert.equal(end.result, 'needs-human')
+    console.log('✓ 실행 17: 판단 대기만 남으면 all-done 이 아니라 needs-human 으로 끝난다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 try {
   await runRecovery()
   await runStuck()
@@ -688,6 +718,7 @@ try {
   await runReviewerUnavailable()
   await runModelsFromArgs()
   await runSplitJsonReply()
+  await runOnlyDecisionLeft()
 } finally {
   rmSync(elsewhere, { recursive: true, force: true })
 }
