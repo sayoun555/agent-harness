@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-25 09:02).** 본 36회 가운데 31개를 돌렸다(react-no-ts · jotai · expression-editor · grid · form · table · react 블록 끝, mobx 는 r029~r031). 탐색 조건 harness-light 9번 가운데 여덟(r037~r044)이 끝났다(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r032(mobx · ralph)는 5시간 몫이 날 때까지 기다린다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-25 11:53).** 본 36회 가운데 32개를 돌렸다(esmodule 블록만 남음). 탐색 조건 harness-light 9번 가운데 여덟(r037~r044)이 끝났다(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r045(esmodule · harness-light, 탐색)가 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -49,6 +49,7 @@
 | r029 | mobx | harness | 16/20 | 8 | 86.5 | 아니오 | 깨끗 | 아니오 |
 | r030 | mobx | plain | 16/20 | 8 | 8.5 | 아니오 | 깨끗 | 아니오 |
 | r031 | mobx | anthropic-ref | 17/20 | 8 | 150.3 | 예 | 깨끗 | 아니오 |
+| r032 | mobx | ralph | 17/20 | 8 | 150.3 | 예 | 깨끗 | 아니오 |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
@@ -67,7 +68,7 @@
   - form: r017 은 1 · 12 · 16 · 19번, r019 는 1 · 12 · 19번, r020 은 1 · 12번. 1 · 12번은 세 조건이 모두 실패했다. 1번이 실패라 "처음 실패 전" 은 셋 다 0 이다.
   - table: r021 은 12번, r022 · r024 는 9번. r022(plain)는 요청 19번 · 5.2분이었다.
   - react: r043(경량) · r025 · r028 은 9번, r026 · r027 은 6 · 7 · 8 · 9번. r026(plain)은 요청 16번 · 5.9분이었다.
-  - mobx: r044(경량)은 9 · 13 · 14번, r029 는 9 · 13 · 14 · 18번, r030 은 9 · 13 · 14 · 16번, r031 은 9 · 13 · 14번. r030(plain)은 요청 14번 · 8.5분이었다. 같은 앱을 다른 상태 관리로 만드는 jotai 에서 모든 조건이 틀린 세 문제와 같다.
+  - mobx: r044(경량)은 9 · 13 · 14번, r029 는 9 · 13 · 14 · 18번, r030 은 9 · 13 · 14 · 16번, r031 · r032 는 9 · 13 · 14번. 9 · 13 · 14번은 다섯 조건이 모두 실패했다. r030(plain)은 요청 14번 · 8.5분이었다. 같은 앱을 다른 상태 관리로 만드는 jotai 에서 모든 조건이 틀린 세 문제와 같다.
 - r004 "상한 닿음 아니오": ralph 루프는 남은 시간이 1분 아래면 새 바퀴를 시작하지 않는다(`run-one.sh` 의 `time_left`). 그래서 149.1분에 스스로 멈췄다.
 - 쓴 Claude Code 판(기록의 version): plain · ralph · harness 는 2.1.332, anthropic-ref 는 SDK 에 든 2.1.353(07 "Claude Code 판이 바뀜").
 
