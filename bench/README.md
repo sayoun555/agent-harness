@@ -9,7 +9,8 @@
 | `plan.py` · `plan_add_condition.py` | 시드로 섞은 실행 계획 · 본 실험 중 조건 하나를 끼운 계획 |
 | `webbench/workdir.sh` | 시작 폴더(참조 구현 · 시험 · 작업 목록 제외, src-init → src, SPEC.md) |
 | `webbench/spec.py` | tasks.jsonl · tasks.yml → SPEC.md(원문 순서대로) |
-| `webbench/grade.sh` | 에이전트 src 를 깨끗한 사본에 넣고 시험 1..N 을 playwright 한 번에 → 작업별 통과 |
+| `webbench/grade.sh` | 에이전트 src 를 깨끗한 사본에 넣고 시험 1..N 을 playwright 한 번에 → 작업별 통과. `GRADE_REPORT=경로` 면 보고서 원본도 남긴다 |
+| `failures.py <보고서>…` | 남긴 보고서에서 실패한 시험을 한 줄씩(작업 · 시험 이름 · 첫 오류 · Locator) — 실패 갈래 나누기용(research 11) |
 | `webbench/select.sh` | 시드로 섞어 검증(참조 20/20 · 뼈대 ≤2/20)한 프로젝트를 차례로 |
 | `usage.sh` | 작업 폴더의 모든 세션 · 하위 에이전트 토큰(message id 중복 제거) |
 | `audit.sh` | 도구 호출의 숨긴 자료 · 벤치마크 이름 · 웹 도구, SPEC 변경 |

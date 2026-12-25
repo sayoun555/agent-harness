@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bench/webbench/grade.sh <Web-Bench 프로젝트 폴더> <채점할 src 폴더> [포트] → 작업마다 통과 여부 JSON
+# bench/webbench/grade.sh <Web-Bench 프로젝트 폴더> <채점할 src 폴더> [포트] → 작업마다 통과 여부 JSON  (GRADE_REPORT=경로 면 보고서 원본도)
 #   에이전트가 만든 src 를 깨끗한 프로젝트 사본(설정 · 숨긴 시험)에 넣고, 작업 시험(task-N.spec.js)을 하나씩 돌린다.
 #   왜 하나씩: 작업마다 통과/실패를 따로 알아야 "몇 개 통과" 와 "처음 실패한 작업"(Web-Bench 공식 Pass) 둘 다 낸다.
 #   의존성은 프로젝트마다 한 번 설치해 캐시한다(~/.cache/bench/web-bench/<프로젝트>/node_modules).
@@ -36,6 +36,8 @@ files="$(seq -f "test/task-%g.spec.js" 1 "$n" | tr '\n' ' ')"
 ( cd "$work" && IS_EVAL_PRODUCTION=1 EVAL=1 EVAL_PROJECT_PORT="$port" EVAL_PROJECT_ROOT="$work/src" PLAYWRIGHT_JSON_OUTPUT_NAME="$work/report.json" \
     npx playwright test $files --reporter=json >/dev/null 2>&1 || true )
 report="$(cat "$work/report.json" 2>/dev/null || echo '{}')"
+# GRADE_REPORT=<경로> 면 Playwright 보고서 원본을 남긴다 — 실패 메시지를 읽으려고(docs/research/harness-comparison/11). 실험 때는 비워 두어 동작이 같다.
+[[ -n "${GRADE_REPORT:-}" && -f "$work/report.json" ]] && cp "$work/report.json" "$GRADE_REPORT"
 results="$(jq -c --argjson n "$n" '
   [.. | objects | select(has("specs") and has("file")) | . as $s | .specs[] | {file: ($s.file | split("/") | last), tests: [.tests[] | .status]}] as $specs
   | [range(1; $n + 1) as $i | ("task-\($i).spec.js") as $f

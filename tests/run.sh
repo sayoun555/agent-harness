@@ -2130,6 +2130,14 @@ test_ask_tells_where_changes_were_parked_and_prompt_forbids_probe_files() {
   assert_contains "$(h prompt implement x)" "저장소 밖 임시 폴더(\`\$TMPDIR\` 등)에 둔다"
 }
 
+# 요구 안의 두 곳이 어긋나면(타입 정의 children · 예시 body) 구현자는 둘 다 만족하게, 검증자는 "둘 다 허용" acceptance 의 통과를 근거로 삼지 않는다.
+#   비교 실험에서 계획이 둘 다 통과시키는 acceptance 를 쓰자 구현자가 한쪽만 골라 숨긴 시험에서 떨어졌다(docs/research/harness-comparison/11).
+test_prompts_do_not_let_a_lenient_acceptance_pick_one_reading() {
+  add_feature x "엑스" 'true'
+  assert_contains "$(h prompt implement x)" "한쪽만 고르지 않는다. 둘을 함께 만족하게 만들고, 그럴 수 없을 때만 판단을 요청한다"
+  assert_contains "$(h prompt review x)" "요구의 해석 여럿을 다 통과시키면"
+}
+
 # 검증자의 후속 과제(followUps)는 판정에 들어가지 않고 보고서의 "후속 과제" 에 모인다(현장 보고 M: 요약 글에 묻혔다)
 test_review_follow_ups_are_collected_in_report() {
   add_feature sub "빼기" 'true'
