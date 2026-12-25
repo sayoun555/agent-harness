@@ -42,6 +42,6 @@
 | [T21](T21-agent-scoped-mcp.md) | MCP 를 쓰는 에이전트에게만 붙이려다 부딪힌 것 넷(플러그인 정의 무시 · `${변수}` 안 펼침 · 환경 물려받음 · 같은 이름 겹침) | 사용자 MCP 를 정리하면 Figma 에이전트가 쓸 서버가 사라진다 | `lib/agents.sh` · `commands/loop.sh` · `lib/mcp.sh` |
 | [T22](T22-ancestor-claude-md-under-isolation.md) | 루프 격리를 켜도 홈 아래 프로젝트에는 전역 CLAUDE.md 가 실렸다 · `--settings` 는 마지막 것만 쓰였다 | 격리의 절감 · 개인 규칙 분리가 현장에서 안 됐다, 사용자 설정이 샌드박스 설정에 덮였다 | `commands/loop.sh` |
 | [T23](T23-already-satisfied-feature-stuck.md) | 시작 코드가 이미 채운 기능을 기록이 "기록할 변경이 없다" 로 거부해 루프가 stuck 으로 멈췄다 | 비교 실험 r013(grid) 0/20 — 뒤 기능 20개가 시작도 못 함 | `lib/record.sh` · `commands/feature/record.sh` · `commands/review.sh` |
-| [T24](T24-marketplace-refuses-rewritten-history.md) | 기록을 다시 쓴 뒤 마켓 갱신이 "다른 사람 주소일 수 있다" 며 거부했다 | 새 버전을 받지 못함(설치된 것은 돎) | 마켓 복제본을 새 기록으로(같은 트리) |
+| [T24](T24-marketplace-refuses-rewritten-history.md) | 기록을 다시 쓴 뒤 마켓 갱신이 "다른 사람 주소일 수 있다" 며 거부했다 | 새 버전을 받지 못함(설치된 것은 돎) | 마켓 복제본을 새로 받기(얕은 경계가 옛 커밋) |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)
