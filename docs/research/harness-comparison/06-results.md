@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-25 14:29).** 본 36회 가운데 33개를 돌렸다(esmodule 블록만 남음, r033 끝). 탐색 조건 harness-light 9번이 모두 끝났다(r037~r045)(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r034(esmodule · harness)가 돈다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-25 14:40).** 본 36회 가운데 34개를 돌렸다(esmodule 의 anthropic-ref · plain 만 남음). 탐색 조건 harness-light 9번이 모두 끝났다(r037~r045)(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r035(esmodule · anthropic-ref)는 5시간 몫이 날 때까지 기다린다. r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 
@@ -52,6 +52,7 @@
 | r032 | mobx | ralph | 17/20 | 8 | 150.3 | 예 | 깨끗 | 아니오 |
 | r045 | esmodule | harness-light(탐색) | 0/20 | 0 | 6.8 | 아니오 | 깨끗 | 아니오 — r013 과 같은 하네스 결함 |
 | r033 | esmodule | ralph | 18/20 | 17 | 149.3 | 아니오 | 깨끗 | 아니오 |
+| r034 | esmodule | harness | 0/20 | 0 | 10.2 | 아니오 | 깨끗 | 아니오 — r013 과 같은 하네스 결함 |
 
 - 실패한 작업
   - react-no-ts: r001 · r002 · r003(2차)은 9번, r003(1차)은 9 · 19번, r004 는 6 · 7 · 8 · 9번.
@@ -107,7 +108,7 @@
 - 점수는 react-no-ts 에서 표준보다 하나 낮고(13번), jotai 에서 같고(실패 문제까지 같다), expression-editor 에서 셋 높다(19 대 16, plain 18 보다도 하나 높다).
 - react 는 경량 · 표준이 같다(19, 둘 다 9번만 실패). plain(r026) · anthropic-ref(r027)는 16 으로 6 · 7 · 8 · 9번을 함께 틀렸는데, 두 하네스와 ralph(r025)는 6~8번을 통과했다.
 - mobx 는 경량이 하나 높다(17 대 16). 표준만 18번을, plain(r030, 16)만 16번을 더 틀렸다.
-- grid · form · table 은 표준 · 경량 모두 0점이다(r013 · r040, r018 · r041, r023 · r042). esmodule 은 경량 r045 가 0점이다 — 같은 결함(아래 "r013 이 0점")에서 멈췄다. 시간 · 토큰 비율은 그래서 이 셋을 빼고 셌다.
+- grid · form · table 은 표준 · 경량 모두 0점이다(r013 · r040, r018 · r041, r023 · r042). esmodule 도 표준 · 경량 모두 0점이다(r034 · r045) — 같은 결함(아래 "r013 이 0점")에서 멈췄다. 시간 · 토큰 비율은 그래서 이 셋을 빼고 셌다.
 - 13번(react-no-ts)은 r001 · r002 가 통과하고 r037 만 틀렸다. 한 번뿐이라 경량 구조 탓인지 실행마다의 흔들림인지 가릴 수 없다.
 
 ### 일괄 검토가 본 것
@@ -152,7 +153,7 @@
 
 **r023(table · harness)도 같다.** table 의 init("`.table` 에 thead 1행 3열 · tbody 2행 3열, 칸 내용 `cell x y`")도 시작 코드가 이미 갖고 있다. 11.7분에 `stuck`(`feature: init`, `node: record`, "기록할 변경이 없다 — 변경이 다른 기능에 보관됐거나 되돌려졌다") · 0/20 r042(table · harness-light)도 7.6분에 같은 까닭으로 stuck · 0/20.
 
-**r045(esmodule · harness-light)도 같다.** esmodule 의 init("`index.js` 를 ES 모듈로 불러오는 `index.html` 과 `.log` 요소")도 시작 코드(`src-init/index.html` 의 `<ul class="log">` · `<script type="module" src="index.js">`)가 이미 갖고 있다. 6.8분에 init 기록 거부로 stuck · 0/20.
+**r045(esmodule · harness-light)도 같다.** esmodule 의 init("`index.js` 를 ES 모듈로 불러오는 `index.html` 과 `.log` 요소")도 시작 코드(`src-init/index.html` 의 `<ul class="log">` · `<script type="module" src="index.js">`)가 이미 갖고 있다. 6.8분에 init 기록 거부로 stuck · 0/20. 표준 r034 도 10.2분에 같은 까닭으로 stuck · 0/20.
 
 **어느 프로젝트에서.** 본 실험 9개 가운데 Web-Bench 작업 목록에 `init` 항목이 있는 것은 grid · form · table · esmodule 넷이다(tasks 파일의 `id: init`). 앞의 세 프로젝트 SPEC 에는 `## init` 절이 없다(`grep -c '^## init'` 이 0). table 은 r023 · r042, esmodule 은 r045 에서 같은 결함이 났다. init 이 있는 네 프로젝트 모두 시작 코드가 init 을 이미 채운다. 다섯 조건이 같은 SPEC 을 받으므로 조건 사이 공정성은 그대로다.
 
