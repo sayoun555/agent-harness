@@ -2,7 +2,7 @@
 
 목차: [README](README.md) · 설계와 규칙: [04-preregistration.md](04-preregistration.md) · 파일럿: [05-pilot.md](05-pilot.md) · 운영 기록(멈춤 · 다시 시작 · 실험기 고침): [07-operations.md](07-operations.md)
 
-**상태(2026-12-25 17:22).** 본 36회를 모두 돌렸다. 민감도 실행(08)이 r046 부터 돈다. 탐색 조건 harness-light 9번이 모두 끝났다(r037~r045)(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
+**상태(2026-12-25 17:22).** 본 36회를 모두 돌렸다. 사전 등록한 주 분석은 [10-analysis.md](10-analysis.md) 에 있다(H1~H3 모두 확인하지 못함). 민감도 실행(08)이 r046 부터 돈다. 탐색 조건 harness-light 9번이 모두 끝났다(r037~r045)(07 "탐색 조건 harness-light"). 민감도 실행 8번(r046~r053)을 계획 끝에 붙였다(08). r007(jotai · harness)의 첫 시도는 사용자가 Claude Code 를 올린 직후 새 판으로 돌아 멈추고 세지 않았다(07 "Claude Code 판이 바뀜").
 
 ## 실행 결과
 

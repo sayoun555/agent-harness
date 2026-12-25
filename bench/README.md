@@ -13,6 +13,7 @@
 | `webbench/select.sh` | 시드로 섞어 검증(참조 20/20 · 뼈대 ≤2/20)한 프로젝트를 차례로 |
 | `usage.sh` | 작업 폴더의 모든 세션 · 하위 에이전트 토큰(message id 중복 제거) |
 | `audit.sh` | 도구 호출의 숨긴 자료 · 벤치마크 이름 · 웹 도구, SPEC 변경 |
+| `analyze.py <실험 폴더>` | 사전 등록 분석: 점수표 · H1~H3 정확 부호뒤집기 검정(Holm) · t · 부트스트랩 구간 · 민감도(-t23 바꿔 넣기) · 비용 · 표준 단가 USD → 마크다운 |
 | `conditions/ralph-setup.sh` · `anthropic-ref-setup.sh` | 기준선 원본을 고정 커밋에서 받아 최소로만 고친다 |
 | `prompts/goal.txt` · `harness-planner.md` | 조건에 주는 글 원문 |
 | `tests/run-study-guard.sh` | run-study.sh 의 사용량 보호 · 인프라 재실행 시험(가짜 claude, 모델 호출 없음) |
