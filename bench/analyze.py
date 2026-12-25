@@ -213,9 +213,9 @@ def main(study):
     ])
 
     # 비용
-    def cost_tables(title, keep):
+    def cost_tables(title, keep, results=None):
         by = defaultdict(list)
-        for r in res.values():
+        for r in (results if results is not None else list(res.values())):
             if r['project'] in keep:
                 by[r['condition']].append(r)
         print(f'## 비용 — {title}\n')
@@ -250,6 +250,12 @@ def main(study):
         print()
 
     cost_tables('9개 프로젝트 전체', set(projects))
+    # 민감도 보기: init 프로젝트의 harness · harness-light 실행을 -t23 실행으로 바꾼 결과 묶음
+    swapped = {(r['project'], r['condition'][:-4]) for r in res.values() if r['condition'].endswith('-t23')}
+    sens_runs = [dict(r, condition=r['condition'][:-4]) if r['condition'].endswith('-t23') else r
+                 for r in res.values() if (r['project'], r['condition']) not in swapped]
+    if swapped:
+        cost_tables('9개 프로젝트, init 네 프로젝트는 고친 판(민감도)', set(projects), sens_runs)
     cost_tables(f'init 없는 {len(rest)}개 프로젝트만', set(rest))
     print('## 실행별 — 점수 · 분 · 출력 토큰 · USD(5분 TTL 가정)\n')
     print('| 실행 | 프로젝트 | 조건 | 통과 | 공식식 | 분 | 상한 | 출력 토큰 | USD |')

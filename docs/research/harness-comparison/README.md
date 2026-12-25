@@ -14,6 +14,6 @@
 | [07-operations.md](07-operations.md) | 본 실험 운영 기록 — 멈춤 · 다시 시작 · 사용량 보호 · ralph 몫 실측 · Claude Code 판 고정 · 경량 조건 추가 · /tmp 정리 |
 | [08-sensitivity-t23.md](08-sensitivity-t23.md) | 민감도 실행 — init 이 있는 네 프로젝트에서 표준 · 경량을 고정판 + T23 고침만으로 다시 |
 | [09-tmp-purge.md](09-tmp-purge.md) | /tmp 의 참고 사본 32개가 지워진 일 — 디스크 98% 에서 macOS 긴급 정리, atime 규칙, 갱신 작업 |
-| [10-analysis.md](10-analysis.md) | 주 분석 — H1~H3 검정(확인하지 못함) · init 유무로 나눈 두 덩어리 · 비용(USD 다시 계산) · 상위 점수 실행 기록 읽기 |
+| [10-analysis.md](10-analysis.md) | 주 분석 — H1~H3 검정(확인하지 못함) · init 유무로 나눈 두 덩어리 · 민감도(T23 만 고치면 같은 수준) · 비용(USD 다시 계산) · 상위 점수 실행 기록 읽기 |
 
 실행 도구: 저장소의 `bench/`(작업 폴더 · 조건 실행 · 채점 · 토큰 · 감사 · 분석).
