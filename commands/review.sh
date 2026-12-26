@@ -107,12 +107,14 @@ print_feature_context() {  # print_feature_context <id>
 
 # 구현자가 사람 대신 정한 것(feature assume — docs/design/assumed-decisions.md). 구현자 혼자 고른 것을 다른 눈이 본다.
 #   요구 문장과 어긋나거나, 되돌릴 수 없는 일(데이터 삭제 · 비용 · 비밀값 · 계정 · 외부 공개)을 정했으면 REQ 위반이다.
+#   찾으면 알 수 있는 것과 이유 없이 다르게 정한 것도 REQ — 구현 지시의 "먼저 찾는다" 절과 짝(lib/prompts.sh:decision_rules).
 print_assumptions() {  # print_assumptions <id>
   local listed
   listed="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | (.assumptions // [])[] | "- \(.question) → \(.choice)" + (if (.why // "") != "" then " (이유: \(.why))" else "" end)' "$(features_file)")"
   [[ -n "$listed" ]] || return 0
   echo "## 구현자가 사람 대신 정한 것 — 사람이 아직 보지 않았다"
   echo "요구 문장을 모두 만족하는 선택인지, 되돌리기 쉬운 쪽인지 본다. 요구와 어긋나거나 되돌릴 수 없는 일(데이터 삭제 · 비용 · 비밀값 · 계정 · 외부 공개)을 정했으면 REQ 위반이다."
+  echo "찾으면 알 수 있는 것(저장소에 있는 같은 것의 표현 · 다른 기능의 설명)과 다르게 정했는데 이유가 없으면 그것도 REQ 위반이다."
   printf '%s\n\n' "$listed"
 }
 

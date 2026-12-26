@@ -114,6 +114,15 @@ decision_rules() {  # decision_rules <기능 id 또는 자리 표시> <mode>
     ask="아무 파일도 바꾸지 말고 needsDecision=true 와 질문 하나(선택지 포함)를 돌려준다"
   fi
   printf '\n'
+  # 먼저 찾기 — 찾으면 알 수 있는 사실은 판단이 아니다(docs/research/autonomous-decisions.md 1절).
+  #   후속 벤치마크에서 잃은 겉 동작 대부분이 저장소 · 뒤 기능 설명에 이미 있던 것이었다: 위치 클래스는 (행,열)인데 기록은 (열,행)으로
+  #   정했다(f05 · f08, 옛 판 r038 도), 다시 보기의 처음 표시는 뒤 기능(18) 설명에 힌트가 있었다(research/harness-comparison/15).
+  #   Codex 계획 모드도 "Discoverable facts … explore first" 로 나누고, HiL-Bench 는 환경을 탐색할 때 막힘을 61%, 명세만 볼 때 11% 찾았다.
+  printf '먼저 찾는다 — 찾으면 알 수 있는 것은 판단이 아니다\n'
+  printf -- '- 고르기 전에 찾는다: 저장소에 이미 있는 같은 것의 표현(좌표 순서 · 0/1 기준 · 단위 · 이름 · 문구 · 요소 순서), 다른 기능의 설명(뒤에 올 기능 포함 — `.harness/bin/harness feature list --json --fields id,description`), 설계 문서.\n'
+  printf -- '- 찾은 것이 있으면 그대로 따른다. 새로 보이는 표시도 저장소에 있는 같은 것과 같은 표현을 쓴다. 따른 것은 판단이 아니니 남기지 않는다. 찾은 것과 다르게 가야 하면 그것은 판단이다 — 아래 절을 따르고 다르게 간 이유를 적는다.\n'
+  printf -- '- 이름·파일 배치 같은 사소한 구현 세부는 기존 코드 관례를 따라 스스로 정한다. 묻지도 남기지도 않는다.\n'
+  printf '\n'
   if [[ "$(cfg '.loop.decisions')" == ask ]]; then
     printf '판단 요청\n'
     printf -- '- 기능 설명·저장소 코드·설계 문서·위의 결정으로 정할 수 없는 설계 결정이 있으면, 추측으로 고르지 않는다.\n  %s.\n' "$ask"
@@ -124,7 +133,6 @@ decision_rules() {  # decision_rules <기능 id 또는 자리 표시> <mode>
     printf -- '- 다음은 정하지 않고 묻는다: 데이터를 지우거나 되돌릴 수 없게 바꾸는 것 · 비용이 드는 것(유료 서비스 · 결제) · 비밀값 · 계정 · 외부에 공개하는 것 · 요구끼리 부딪혀 둘 다 만족할 수 없는 것. 묻는 법: %s.\n' "$ask"
   fi
   printf -- '- 요구 안의 두 곳이 서로 다르면(타입 정의와 예시의 이름이 다르다 등) 한쪽만 고르지 않는다. 둘을 함께 만족하게 만들고, 그럴 수 없을 때만 판단을 요청한다. acceptance 가 둘 다 통과시켜도 같다.\n'
-  printf -- '- 이름·파일 배치 같은 사소한 구현 세부는 기존 코드 관례를 따라 스스로 정한다. 묻지도 남기지도 않는다.\n'
 }
 
 implement_mode_rules() {  # implement_mode_rules <id> <mode>

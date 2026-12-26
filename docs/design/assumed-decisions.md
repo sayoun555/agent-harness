@@ -19,6 +19,7 @@
 | R4 | 되돌릴 수 없는 일은 정하지 않는다 | 데이터 삭제 · 비용 · 비밀값 · 계정 · 외부 공개 · 둘 다 만족할 수 없는 요구는 여전히 판단 요청이다 |
 | R5 | 예전 동작을 고를 수 있다 | `loop.decisions: ask` 면 지금까지의 판단 요청 규칙이 실린다 |
 | R6 | 검증자가 가정을 본다 | 검증 지시에 "구현자가 사람 대신 정한 것" 절이 실린다. 요구와 어긋나면 REQ |
+| R7 | 찾으면 알 수 있는 것은 정하지 않는다(0.3.28) | 구현 지시에 "먼저 찾는다" 절이 판단 절보다 앞에 실린다(두 모드). 검증 지시의 가정 절이 "찾을 수 있던 것과 이유 없이 다르면 REQ" 를 적는다 |
 
 ## 현재 코드
 
@@ -74,6 +75,7 @@ harness feature decide ID --answer 답             # 판단 대기면 지금처�
 
 ### 구현 지시의 판단 절
 
+- 먼저 찾기(두 모드 같다, 판단 절보다 앞): 저장소에 있는 같은 것의 표현(좌표 순서 · 0/1 기준 · 단위 · 이름 · 문구 · 요소 순서), 다른 기능의 설명(뒤 기능 포함, `feature list --json --fields id,description`), 설계 문서. 찾은 대로 따르면 남기지 않는다. 찾은 것과 다르게 가야 하면 판단이다 — 판단 절을 따르고 이유를 적는다.
 - `assume`(기본): 요구 문장을 모두 만족하는 선택지 가운데 되돌리기 쉽고 범위가 가장 작은 것을 고른다. 고르자마자 `feature assume` 로 남기고 계속한다.
 - 다음은 정하지 않는다(판단 요청): 데이터 삭제 · 되돌릴 수 없는 변경 · 비용 · 비밀값 · 계정 · 외부 공개 · 둘 다 만족할 수 없는 요구.
 - `ask`: 지금까지의 문장 그대로.
@@ -117,6 +119,7 @@ harness feature decide ID --answer 답             # 판단 대기면 지금처�
 | D2 | 되돌릴 수 없는 일은 여전히 묻는다 | 잘못 고르면 되돌릴 수 없다. 설계 결정은 코드로 되돌릴 수 있다 | 모두 정하기: 데이터 · 돈 · 비밀값은 사람의 일이다 |
 | D3 | 가정은 기능에 남기고 상태를 바꾸지 않는다 | 기능은 끝까지 간다(게이트 · 검증 · 기록). 사람 확인은 기록과 따로 한다 | 새 상태(assumed): 상태 기계 · 루프 끝 판정이 모두 바뀐다 |
 | D4 | 바꾸면 다시 연다 | 코드가 가정대로 기록돼 있다 — 결정대로 고치는 시도가 필요하다. `reopen` 과 같은 길 | 사람이 직접 고치게: 원장과 코드가 어긋난다 |
+| D6 | 정하기 전에 먼저 찾게 한다(0.3.28) | 후속 실험에서 잃은 겉 동작 대부분이 저장소 · 뒤 기능 설명에 있던 것이었다(좌표 순서 f05 · f08 · r038, 다시 보기 처음 표시). Codex 계획 모드 "Discoverable facts … explore first", HiL-Bench 탐색 61% 대 명세만 11%([research/autonomous-decisions.md](../research/autonomous-decisions.md)) | 저장소 표현만 따르라는 한 줄: 뒤 기능 설명의 힌트를 못 덮는다. 기본값을 "흔한 관례" 로: 견준 연구가 없다 |
 | D5 | 검증자에게 가정을 보인다 | 구현자 혼자 고른 것을 다른 눈이 본다 | 숨기기: 요구와 어긋난 선택이 그대로 기록된다 |
 
 ## 검증 계획
@@ -128,6 +131,7 @@ harness feature decide ID --answer 답             # 판단 대기면 지금처�
 | R3 | `tests/run.sh`: decide 케이스 표 다섯 줄 |
 | R4 · R5 | `tests/run.sh`: 지시에 "정하지 않는다" 목록 · `ask` 면 예전 문장 |
 | R6 | `tests/run.sh`: 검증 지시에 가정 절 |
+| R7 | `tests/run.sh`: 두 모드의 지시에 "먼저 찾는다" 절이 판단 절보다 앞 · 검증 지시에 "찾으면 알 수 있는 것" 줄. 효과는 끝난 실행의 중간 상태에서 옛 · 새 규칙으로 다시 돌려 본다(`bench/probe.sh`) |
 
 ## 구현 순서
 
@@ -150,8 +154,11 @@ harness feature decide ID --answer 답             # 판단 대기면 지금처�
 | R3 | `test_assume_records_and_decide_accepts_or_replaces` | accept → 결정으로, 다시 accept 는 종료 2, 통과 기능 answer → pending · 시도 0 |
 | R4 · R5 | `test_decisions_assume_is_default_and_ask_restores_old_rule` | 기본은 assume 절 · "정하지 않고 묻는다" 목록, `ask` 면 예전 판단 요청 절 |
 | R6 | `test_assume_records_and_decide_accepts_or_replaces` | 검증 지시에 "구현자가 사람 대신 정한 것" 절, 구현 지시에 앞 가정 블록 |
+| R7 | `test_decisions_assume_is_default_and_ask_restores_old_rule` · `test_assume_records_and_decide_accepts_or_replaces` | assume · ask 모두 "먼저 찾는다" 절이 판단 절보다 앞, 검증 지시에 "찾으면 알 수 있는 것 … 이유가 없으면" 줄 |
 
 **토큰 실측.** 같은 방법(`claude -p` input 토큰 − 빈 글 17,487)으로 표준 구현 지시를 쟀다. `ask`(예전 판단 요청 절) 4,946 → `assume` 5,228, 시도마다 +282 토큰(바이트 10,845 → 11,469). 판단 절은 가정이 없어도 늘 실린다 — 무인 루프에서 기능 하나가 질문으로 끝까지 남는 비용(T25)과 견주어 받아들였다. 가정 블록 · 검증 절은 가정이 있는 기능에만 실린다.
+
+**토큰 실측(0.3.28 먼저 찾기).** 같은 방법에 MCP 서버를 끄고(`--strict-mcp-config --mcp-config '{"mcpServers":{}}'`) 두 번 쟀다. 표준 구현 지시 5,259 → 5,559, 단독 세션 지시 5,929 → 6,229 — 시도마다 +300 토큰, 두 번 같은 값. MCP 를 켜 두면 서버가 늦게 붙는 정도에 따라 빈 기준이 4,000 토큰씩 흔들렸다([T27](../troubleshooting/T27-token-measure-mcp-drift.md)). 검증 지시는 가정이 있는 기능에만 한 줄(약 40 토큰) 는다.
 
 **실제 예시.** 예제 저장소에서 assume → 기록 → 상태 줄 → 검증 지시 → 보고서 → decide --answer(다시 열림) → 다음 기능 지시를 돌린 출력은 [워크플로우 문서](../workflows/assumed-decisions.md)의 "실제 예시" 에 있다.
 

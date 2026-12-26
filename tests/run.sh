@@ -4869,9 +4869,14 @@ test_decisions_assume_is_default_and_ask_restores_old_rule() {
   assert_contains "$brief" "feature assume x --question"
   assert_contains "$brief" "다음은 정하지 않고 묻는다: 데이터를 지우거나"
   assert_contains "$brief" "needsDecision=true"
+  # 먼저 찾기 — 찾으면 알 수 있는 것은 판단이 아니다(두 모드 모두, 판단 절보다 앞, research/autonomous-decisions.md)
+  assert_contains "$brief" "먼저 찾는다 — 찾으면 알 수 있는 것은 판단이 아니다"
+  assert_contains "$brief" "feature list --json --fields id,description"
+  assert_eq "$(( $(grep -n '먼저 찾는다 —' <<<"$brief" | cut -d: -f1) < $(grep -n '판단 — 사람 대신' <<<"$brief" | cut -d: -f1) ))" "1" "(먼저 찾기가 판단 절보다 앞)"
   jq '.loop.decisions = "ask"' .harness/project.json > p && mv p .harness/project.json
   brief="$(h prompt implement x)"
   assert_contains "$brief" "판단 요청"
+  assert_contains "$brief" "먼저 찾는다 — 찾으면 알 수 있는 것은 판단이 아니다"
   assert_not_contains "$brief" "feature assume"
   jq '.loop.decisions = "maybe"' .harness/project.json > p && mv p .harness/project.json
   assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.decisions 는 assume"
@@ -4887,6 +4892,7 @@ test_assume_records_and_decide_accepts_or_replaces() {
   assert_eq "$(status_of x)" "pending" "(기능은 멈추지 않는다)"
   assert_eq "$(jq -r 'select(.event == "assume") | .choice' .harness/trace.jsonl | tail -1)" "이름순"
   assert_contains "$(h prompt review x)" "## 구현자가 사람 대신 정한 것"
+  assert_contains "$(h prompt review x)" "찾으면 알 수 있는 것(저장소에 있는 같은 것의 표현 · 다른 기능의 설명)과 다르게 정했는데 이유가 없으면"
   assert_contains "$(h prompt implement x)" "[앞 시도에서 사람 대신 정한 것"
   assert_contains "$(h feature status --line)" "확인할 결정 1"
   assert_exit 0 h feature decide x --accept

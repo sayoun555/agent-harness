@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# bench/probe.sh <끝난 실행 폴더> <시작 커밋> <돌릴 기능 id,…> <하네스 폴더> <출력 폴더> [분 상한] [채점 포트]
+#   끝난 실행의 중간 상태(시작 커밋)에서 기능 몇 개만 다시 돌리고 숨긴 시험으로 채점한다.
+#   하네스 규칙 하나를 고치기 전 · 뒤로 견줄 때 쓴다 — 실행 전체(20 기능 · 1 ~ 2 시간)를 다시 돌리지 않고, 잃은 기능만 같은 출발점에서 여러 번.
+#   설계와 결과: docs/research/autonomous-decisions.md "순서와 확인" · 결과 기록은 docs/research/harness-comparison/16-*.md
+#
+#   1. 실행의 work 를 APFS 복제(cp -c)로 출력 폴더에 옮기고 시작 커밋으로 되돌린다. 무시 파일(node_modules)은 남기고 trace · runs · parked 는 비운다.
+#   2. .harness/bin/harness 를 <하네스 폴더> 로 가리키게 바꾼다(고치기 전 · 뒤 하네스를 이것으로 고른다).
+#   3. 뒤 기능은 원장에 그대로 둔다 — 구현자가 "뒤에 올 기능의 설명" 을 찾아볼 수 있어야 실제 실행과 같다(먼저 찾기 규칙).
+#      대신 루프를 한 바퀴만 돌린다: 단독 모드면 묶음 크기(loop.soloBatch)를 <돌릴 기능> 수로, 아니면 --max 를 그 수로.
+#      다음에 고를 기능이 <돌릴 기능> 과 다르면 멈춘다. 독립 검증이 반려해도 다시 구현하지 않는다 — 구현자의 선택만 견준다.
+#   4. run-one.sh 와 같은 환경(하위 에이전트 모델 강제 · 실행의 settings.json 으로 숨긴 자료 읽기 금지)으로 loop run 한 번, 상한까지.
+#   5. 숨긴 시험으로 채점(grade.sh, 보고서 원본도) · 토큰(usage.sh).
+#
+#   출력 폴더는 실행마다 새 경로여야 한다 — Claude Code 는 기록을 경로마다 쌓는다(run-one.sh 와 같은 까닭).
+set -uo pipefail
+src_run="$(cd "$1" && pwd -P)"; start="$2"; keep="$3"; harness_home="$(cd "$4" && pwd -P)"; out="$5"; cap_min="${6:-60}"; port="${7:-3401}"
+here="$(cd "$(dirname "$0")" && pwd)"
+name="$(jq -r '.project' "$src_run/meta.json")"; model="$(jq -r '.model' "$src_run/meta.json")"
+proj="${WEBBENCH_PROJECTS:-/tmp/ext/web-bench/projects}/$name"
+[[ -d "$proj" ]] || { echo "Web-Bench 프로젝트가 없다: $proj" >&2; exit 2; }
+[[ ! -e "$out" ]] || { echo "출력 폴더가 이미 있다: $out" >&2; exit 2; }
+mkdir -p "$out/logs"; out="$(cd "$out" && pwd -P)"; work="$out/work"
+started="$(date +%s)"; deadline=$(( started + cap_min * 60 ))
+
+# ── 1 ~ 3. 출발점 ──────────────────────────────────────────────────
+cp -Rc "$src_run/work" "$work" 2>/dev/null || cp -R "$src_run/work" "$work"
+cd "$work"
+git checkout -qf "$start" || { echo "시작 커밋이 없다: $start" >&2; exit 2; }
+git checkout -q -B probe
+git clean -qfd
+rm -rf .harness/runs .harness/parked .harness/loop.lock .harness/build.lock test-results playwright-report
+: > .harness/trace.jsonl
+printf '#!/usr/bin/env bash\nexec "%s/bin/harness" "$@"\n' "$harness_home" > .harness/bin/harness
+n="$(awk -F, '{print NF}' <<<"$keep")"; max="$n"
+if [[ "$(jq -r '.loop.mode // ""' .harness/project.json)" == solo ]]; then
+  jq --argjson n "$n" '.loop.soloBatch = $n' .harness/project.json > p.json && mv p.json .harness/project.json; max=1
+fi
+# 원장 순서의 통과 전 기능 앞 n 개 — feature next 는 의존하는 앞 기능이 아직 통과 전이면 고르지 않아 단독 묶음(앞 것을 기록하고 이어 감)과 다르다
+next="$(jq -r --argjson n "$n" '[.features[] | select(.status != "passing") | .id][:$n] | join(",")' .harness/features.json)"
+[[ "$next" == "$keep" ]] || { echo "다음에 고를 기능($next)이 돌릴 기능($keep)과 다르다" >&2; exit 2; }
+git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "probe: 시작($start) · 돌릴 기능 $keep" > /dev/null
+# PROBE_SETUP_ONLY=1 이면 출발점만 만들고 끝낸다(모델을 부르지 않는다) — 원장 · 하네스 연결을 먼저 눈으로 본다
+[[ -n "${PROBE_SETUP_ONLY:-}" ]] && { echo "다음 기능: $next · loop run --max $max · soloBatch $(jq -r '.loop.soloBatch // "-"' .harness/project.json)"; exit 0; }
+
+# ── 4. 루프 ────────────────────────────────────────────────────────
+export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_SUBAGENT_MODEL="$model" CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1
+killed=false
+run_until() {
+  perl -e 'setpgrp(0,0); exec @ARGV or die "exec: $!"' "$@" & local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( $(date +%s) >= deadline )); then
+      kill -TERM -"$pid" 2>/dev/null; sleep 15; kill -KILL -"$pid" 2>/dev/null; wait "$pid" 2>/dev/null; killed=true; return 124
+    fi
+    sleep 5
+  done
+  wait "$pid"
+}
+run_until bash .harness/bin/harness loop run --max "$max" > "$out/logs/harness-loop.log" 2>&1
+last="$(grep '"event":"loop-end"' .harness/trace.jsonl 2>/dev/null | tail -1 | jq -r '.result // ""')"
+ended="$(date +%s)"
+cd "$out"
+pkill -f "$work" 2>/dev/null || true
+
+# ── 5. 채점 · 토큰 ─────────────────────────────────────────────────
+GRADE_REPORT="$out/grade-report.json" "$here/webbench/grade.sh" "$proj" "$work/src" "$port" > "$out/grade.json" 2> "$out/logs/grade.err" || true
+"$here/usage.sh" "$work" > "$out/usage.json" 2>/dev/null || true
+jq -n --arg src "$src_run" --arg start "$start" --arg keep "$keep" --arg hh "$harness_home" --arg hc "$(git -C "$harness_home" rev-parse --short HEAD)" \
+  --arg last "${last:-}" --argjson killed "$killed" --argjson s "$started" --argjson e "$ended" \
+  '{source: $src, start: $start, keep: ($keep | split(",")),
+    harnessHome: $hh, harnessCommit: $hc, loopEnd: $last, killedAtCap: $killed, minutes: (($e - $s) / 60 | . * 10 | round / 10)}' > "$out/meta.json"
+# 돌린 기능의 작업만 한 줄로 — 숨긴 시험은 작업마다 시험 여럿이라 통과 · 실패 수를 함께 적는다
+jq -c -s '.[0] as $m | .[1] as $g | $m + {grade: {passed: $g.passed, tasks: $g.tasks,
+  kept: [$g.detail[] | select("task-\(.task)" as $t | $m.keep | index($t))]}}' "$out/meta.json" "$out/grade.json" 2>/dev/null || cat "$out/meta.json"
