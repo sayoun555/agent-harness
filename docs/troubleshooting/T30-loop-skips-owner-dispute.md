@@ -71,7 +71,7 @@ readonly JQ_OWNER_DISPUTE='def owner_dispute: .status == "disputed" and ((.dispu
   - 고치기 전 코드로 돌리면 이 시험이 실패한다(통과 0 · 실패 1). 고친 뒤 통과한다.
 - 관련 시험 20개(loop_run · dispute · settle · tick): 통과 20 · 실패 0.
 - 전체 시험(작업 트리 복사본, 2026-12-27): 통과 387 · 실패 0, 워크플로우 모의 실행 6개 통과, fuzz-ledger 40 seeds × 20단계 위반 없음.
-- 같은 반대 경우 탐침을 고친 하네스로 다시 돌린다(결과는 연구 기록 17).
+- 같은 반대 경우 탐침을 고친 하네스(8443c37)로 다시 돌렸다. 두 번 다 루프가 돌아 시험 주인이 시험을 지켰고(uphold), 구현 뒤 숨긴 시험까지 통과했다([research 17](../research/harness-comparison/17-probe-acceptance-disputes.md)).
 
 ## 배운 점
 
