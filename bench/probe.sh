@@ -42,12 +42,19 @@ n="$(awk -F, '{print NF}' <<<"$keep")"; max="$n"
 if [[ "$(jq -r '.loop.mode // ""' .harness/project.json)" == solo ]]; then
   jq --argjson n "$n" '.loop.soloBatch = $n' .harness/project.json > p.json && mv p.json .harness/project.json; max=1
 fi
+# PROBE_MAX 로 바퀴 수를 바꾼다 — 인수 시험 이의처럼 다음 바퀴가 있어야 끝나는 흐름을 볼 때(시험 주인은 다음 바퀴 처음에 돈다).
+max="${PROBE_MAX:-$max}"
 # 원장 순서의 통과 전 기능 앞 n 개 — feature next 는 의존하는 앞 기능이 아직 통과 전이면 고르지 않아 단독 묶음(앞 것을 기록하고 이어 감)과 다르다
 next="$(jq -r --argjson n "$n" '[.features[] | select(.status != "passing") | .id][:$n] | join(",")' .harness/features.json)"
 [[ "$next" == "$keep" ]] || { echo "다음에 고를 기능($next)이 돌릴 기능($keep)과 다르다" >&2; exit 2; }
 git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "probe: 시작($start) · 돌릴 기능 $keep" > /dev/null
 # PROBE_SETUP_ONLY=1 이면 출발점만 만들고 끝낸다(모델을 부르지 않는다) — 원장 · 하네스 연결을 먼저 눈으로 본다
 [[ -n "${PROBE_SETUP_ONLY:-}" ]] && { echo "다음 기능: $next · loop run --max $max · soloBatch $(jq -r '.loop.soloBatch // "-"' .harness/project.json)"; exit 0; }
+# PROBE_BEFORE_LOOP 는 출발점을 커밋한 뒤 · 루프 전에 작업 폴더에서 돈다 — 예: 통과할 수 있는 시험에 이의를 미리 걸어
+# 시험 주인이 시험을 지키는지 본다(인수 시험 이의의 반대 경우). 실패하면 루프를 돌리지 않는다.
+if [[ -n "${PROBE_BEFORE_LOOP:-}" ]]; then
+  bash -c "$PROBE_BEFORE_LOOP" > "$out/logs/before-loop.log" 2>&1 || { echo "루프 전 명령이 실패했다: $out/logs/before-loop.log" >&2; exit 2; }
+fi
 
 # ── 4. 루프 ────────────────────────────────────────────────────────
 export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_SUBAGENT_MODEL="$model" CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1
