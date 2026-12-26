@@ -15,7 +15,9 @@
 #   출력 폴더는 실행마다 새 경로여야 한다 — Claude Code 는 기록을 경로마다 쌓는다(run-one.sh 와 같은 까닭).
 set -uo pipefail
 src_run="$(cd "$1" && pwd -P)"; start="$2"; keep="$3"; harness_home="$(cd "$4" && pwd -P)"; out="$5"; cap_min="${6:-60}"; port="${7:-3401}"
-here="$(cd "$(dirname "$0")" && pwd)"
+# 채점 · 토큰 도구(webbench/grade.sh · usage.sh)가 있는 bench 폴더. 이 파일을 실행 중 고치지 않으려고 다른 곳에 사본을 두고
+# 돌릴 때는 PROBE_BENCH_DIR 로 저장소의 bench 를 가리킨다 — 사본 옆에는 도구가 없어 채점이 빠졌다(첫 탐침에서 겪음).
+here="${PROBE_BENCH_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 name="$(jq -r '.project' "$src_run/meta.json")"; model="$(jq -r '.model' "$src_run/meta.json")"
 proj="${WEBBENCH_PROJECTS:-/tmp/ext/web-bench/projects}/$name"
 [[ -d "$proj" ]] || { echo "Web-Bench 프로젝트가 없다: $proj" >&2; exit 2; }
