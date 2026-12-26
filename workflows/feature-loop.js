@@ -711,7 +711,8 @@ const report = await runHarness(`trace report --stop-reason ${stopReason}${stopN
 const assumed = features
   .filter((f) => Array.isArray(f.assumptions) && f.assumptions.length > 0)
   .map((f) => ({ id: f.id, status: f.status, assumptions: f.assumptions.map((a) => ({ question: a.question, choice: a.choice })) }))
-if (assumed.length) log(`사람 대신 정한 것 ${assumed.reduce((n, f) => n + f.assumptions.length, 0)}개(${assumed.map((f) => f.id).join(', ')}) — 보고서 "사람이 할 일" 에서 확인한다: harness feature decide ID --accept(그대로) | --answer …(바꿈)`)
+//   할 일이 아니라 참고다(0.3.28) — 보고서 "대신 정한 것" 절에 있고, 바꾸고 싶은 것만 사람이 고른다.
+if (assumed.length) log(`사람 대신 정한 것 ${assumed.reduce((n, f) => n + f.assumptions.length, 0)}개(${assumed.map((f) => f.id).join(', ')}) — 참고: 보고서 "대신 정한 것". 바꾸려면 harness feature decide ID --answer …`)
 const byStatus = (status) => features
   .filter((f) => f.status === status)
   .map((f) => ({ id: f.id, reason: f.lastFailure || '' }))
@@ -724,7 +725,7 @@ return {
   autoCommit: AUTO_COMMIT,
   mode: MODE,
   batchReview,                                        // 경량 · 단독: 묶음 검증 결과 [{id, result: approve|reject|missing|error, reason}]
-  assumed,                                            // 사람: 구현자가 사람 대신 정한 것 — harness feature decide ID --accept | --answer
+  assumed,                                            // 참고: 구현자가 사람 대신 정한 것 — 바꾸려면 harness feature decide ID --answer
   agentsFallback: agentsFallback || null,             // 사람: 전용 에이전트 없이 돌았다 — 플러그인을 업데이트 · 재설치한다
   iterations: steps.length,
   passing: byStatus('passing').map((f) => f.id),

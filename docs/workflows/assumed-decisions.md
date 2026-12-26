@@ -4,7 +4,7 @@
 
 ## 한 줄 요약
 
-구현자는 먼저 찾는다 — 저장소에 있는 같은 것의 표현 · 다른 기능의 설명으로 알 수 있으면 따르고 남기지 않는다. 그래도 정할 수 없는 설계 결정을 만나면(`loop.decisions: assume`, 기본) 되돌리기 쉬운 쪽을 고르고 `feature assume` 로 남긴 채 구현을 이어 가고, 검증자가 그 선택을 본 뒤, 루프 결과 · 보고서 · 상태 줄이 사람에게 "확인할 결정" 으로 알린다.
+구현자는 먼저 찾는다 — 저장소에 있는 같은 것의 표현 · 다른 기능의 설명으로 알 수 있으면 따르고 남기지 않는다. 그래도 정할 수 없는 설계 결정을 만나면(`loop.decisions: assume`, 기본) 되돌리기 쉬운 쪽을 고르고 `feature assume` 로 남긴 채 구현을 이어 가고, 검증자가 그 선택을 본 뒤, 루프 결과 · 보고서 · 상태 줄이 사람에게 "대신 정한 것" 을 참고로 알린다(할 일이 아니다).
 
 ## 그림
 
@@ -20,8 +20,8 @@
 2. **구현자 → 찾고, 못 찾으면 고르고 남기기** → 저장소 · 다른 기능 설명 · 설계 문서에서 찾으면 따르고 남기지 않는다. 못 찾으면 요구를 모두 만족하는 것 가운데 되돌리기 쉽고 가장 작은 쪽을 고르고 `feature assume ID --question … --choice … --why …`. 구현은 이어 간다. `commands/feature/human.sh:cmd_assume`
 3. **하네스 → 원장 · trace 에 남김** → 기능의 `assumptions[]` 에 한 줄, trace 에 `assume`. 같은 질문은 마지막 것으로 바꾼다. `commands/feature/human.sh:cmd_assume`
 4. **검증자 → 본다** → 검증 지시의 "구현자가 사람 대신 정한 것" 절로 판정. 다음 시도의 구현 지시에도 실린다. `commands/review.sh:print_assumptions` · `lib/prompts.sh:feature_brief_block`
-5. **하네스 → 알리기** → 루프 결과 `assumed` · 끝 로그, 보고서 "사람이 할 일" 의 `확인:` 줄, 상태 줄 "확인할 결정 N". `workflows/feature-loop.js` · `lib/report.sh:build_report` · `commands/feature/query.sh:status_line_json`
-6. **사람 → 받아들이기 · 바꾸기** → `feature decide ID --accept` 또는 `--answer 답`.
+5. **하네스 → 참고로 알리기** → 루프 결과 `assumed` · 끝 로그, 보고서 "대신 정한 것 — 참고" 절, 상태 줄 "대신 정함 N"(주의 신호는 켜지 않는다). `workflows/feature-loop.js` · `lib/report.sh:build_report` · `commands/feature/query.sh:status_line_json`
+6. **사람 → 바꾸고 싶은 것만** → `feature decide ID --answer 답`. 그대로 두면 아무것도 하지 않아도 된다. 목록에서 지우려면 `--accept`.
 7. **하네스 → 결정으로 옮기기 · 다시 열기** → accept 는 결정으로 옮기고 상태 그대로. answer 는 결정으로 남기고, 통과한 기능이면 다시 연다. `commands/feature/human.sh:cmd_decide` · `decide_assumptions`
 
 ## 코드 단위 — 무엇을 왜
@@ -52,9 +52,11 @@
 
 ### `lib/report.sh:build_report` · `commands/feature/query.sh:status_line_json` · `workflows/feature-loop.js`
 
-- 하는 일: 보고서 "사람이 할 일" 에 기능마다 `- 확인: ID — 구현자가 사람 대신 정했다: 질문 → 고른 것 (이유: …) → 명령` 줄. 상태 줄은 가정 수를 `assumed` 로 세어 "확인할 결정 N" 을 붙이고 주의(attention) 신호를 켠다. 루프 결과 JSON 에 `assumed: [id…]`, 끝 로그 한 줄.
+- 하는 일: 보고서 "사람이 할 일" 다음에 "대신 정한 것 — 참고" 절. 안내 한 줄 뒤 `- ID: 질문 → 고른 것 (이유: …) · 기록됨` 을 새것(`at`)부터 열 줄, 넘치면 "외 N건" 과 전체를 보는 명령. 가정이 없으면 절을 싣지 않는다. 상태 줄은 가정 수를 `assumed` 로 세어 "대신 정함 N" 을 붙이되 주의(attention) 신호는 켜지 않는다. 루프 결과 JSON 에 `assumed: [id…]`, 끝 로그 한 줄(참고).
 - 왜: 사람이 루프를 띄워 두고 나중에 보는 곳이 셋이다 — 실행 결과 · 보고서 · 입력창 위 상태 줄. 하네스는 메일 · 푸시처럼 바깥으로 보내지 않는다(설계 "하지 않는 것").
-- 시험: `tests/workflow-sim-solo.mjs` 실행 1(결과 `assumed` · 보고서 `- 확인: b` · 상태 줄 "확인할 결정 1").
+- 왜 할 일이 아니라 참고인가(0.3.28, 설계 D7): 0.3.27 은 가정마다 "확인:" 줄을 할 일에 넣었다. 후속 실험 f04 는 한 실행에 40 건이 쌓여 판단 · 승인 · 막힘이 묻혔다. 되돌릴 수 없는 일은 애초에 묻게 했으니 남는 가정은 모두 되돌릴 수 있다. SRE 의 "무시해도 되는 경보" 이고, 승인 요청의 93% 는 그냥 받아들여진다(Anthropic auto mode). 숨기지는 않는다 — 새것부터 열 줄과 개수, 전체를 보는 명령([research/autonomous-decisions.md](../research/autonomous-decisions.md) 3절).
+- 버린 방법: 겉 동작 표시(`--visible`)로 위에 올리기 — 구현자 판단이 하나 더 늘고 사람 검토를 부른다(사용자 지적 "점점 사람 손을 타게 만든다"). 다 숨기기 — 무엇을 대신 정했는지 모른다.
+- 시험: `tests/workflow-sim-solo.mjs` 실행 1(결과 `assumed` · 참고 절 `- b: …` · 할 일에는 없음 · 상태 줄 "대신 정함 1"), `test_assume_records_and_decide_accepts_or_replaces`(attention false).
 
 ### `commands/feature/human.sh:cmd_decide` · `decide_assumptions`
 
@@ -85,14 +87,14 @@
 
 ```
 $ harness feature assume mul --question "결과 표시 자릿수" --choice "반올림하지 않고 그대로 돌려준다" --why "설명에 자릿수가 없다 — 가장 작은 변경이고 나중에 반올림을 더하기 쉽다"
-📝 assume mul: 결과 표시 자릿수 → 반올림하지 않고 그대로 돌려준다 (사람이 나중에 확인한다: harness feature decide mul --accept | --answer …)
+📝 assume mul: 결과 표시 자릿수 → 반올림하지 않고 그대로 돌려준다 (참고로 남는다 — 사람이 바꾸려면 harness feature decide mul --answer …)
 
 $ harness feature record mul --json
 {"id":"mul","result":"pass","status":"verified", …}
 {"id":"mul","result":"passing","status":"passing", …}
 
 $ harness feature status --line
-🧭 하네스 통과 2/2 · 확인할 결정 1 · 켜짐: 단독 모드
+🧭 하네스 통과 2/2 · 대신 정함 1 · 켜짐: 단독 모드
 
 $ harness prompt review mul
 …
@@ -102,10 +104,18 @@ $ harness prompt review mul
 - 결과 표시 자릿수 → 반올림하지 않고 그대로 돌려준다 (이유: 설명에 자릿수가 없다 — 가장 작은 변경이고 나중에 반올림을 더하기 쉽다)
 ```
 
-보고서(`.harness/runs/report.md`)의 "사람이 할 일":
+보고서(`.harness/runs/report.md`)의 끝(0.3.28):
 
 ```
-- 확인: mul — 구현자가 사람 대신 정했다: 결과 표시 자릿수 → 반올림하지 않고 그대로 돌려준다 (이유: 설명에 자릿수가 없다 — 가장 작은 변경이고 나중에 반올림을 더하기 쉽다) → 그대로면 `harness feature decide mul --accept`, 바꾸려면 `harness feature decide mul --answer …`(다시 열린다)
+## 사람이 할 일
+
+없음.
+
+## 대신 정한 것 — 참고
+
+구현자가 찾아도 알 수 없어 사람 대신 정한 것이다. 할 일이 아니다 — 그대로 두면 그대로 간다. 바꾸고 싶은 것만 `harness feature decide ID --answer …`(기록된 기능은 다시 열려 다음 구현이 고친다).
+
+- mul: 결과 표시 자릿수 → 반올림하지 않고 그대로 돌려준다 (이유: 설명에 자릿수가 없다 — 가장 작은 변경이고 나중에 반올림을 더하기 쉽다) · 기록됨
 ```
 
 사람이 바꾸면 통과한 기능이 다시 열리고, 다음 지시에 결정이 실린다.
@@ -126,7 +136,8 @@ $ harness feature start mul --mode solo --criteria-seen 9064c2f6026b
 - **정하기 전에 찾는다.** 찾으면 알 수 있는 것을 가정으로 정하면 사람이 확인할 거리만 늘고, 저장소 안에서 표현이 어긋난다. 후속 실험의 좌표 순서가 그랬다.
 - **멈추지 않고 정한다.** 무인 루프에서 질문은 답이 올 때까지 그 기능을 세운다. r048 은 질문 하나로 기능이 끝까지 남았다(T25). 설계 결정은 대부분 코드로 되돌릴 수 있으니, 고르고 계속한 뒤 나중에 사람이 바꾸는 쪽이 싸다.
 - **되돌릴 수 없는 것만 묻는다.** 데이터 삭제 · 비용 · 비밀값 · 계정 · 외부 공개는 잘못 고르면 코드로 되돌릴 수 없다.
-- **상태를 바꾸지 않는다.** 가정은 기능에 붙은 메모다. 기록 · 루프 끝 판정은 예전 그대로고, 사람 확인은 따로 센다("확인할 결정").
+- **상태를 바꾸지 않는다.** 가정은 기능에 붙은 메모다. 기록 · 루프 끝 판정은 예전 그대로고, 따로 센다("대신 정함").
+- **할 일이 아니라 참고로 알린다.** 남는 가정은 모두 되돌릴 수 있다. 할 일에 쌓이면 진짜 할 일이 묻힌다.
 - **검증자가 먼저 본다.** 사람이 보기 전에 다른 에이전트가 요구와 어긋났는지 거른다.
 - **알림은 하네스 안에서.** 결과 · 보고서 · 상태 줄. 바깥으로 보내는 일은 사용자 환경마다 달라 하네스가 하지 않는다.
 

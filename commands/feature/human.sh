@@ -44,7 +44,7 @@ cmd_assume() {
     --arg id "$id" --arg q "$question" --arg c "$choice" --arg w "$why" --arg at "$(utc_now)" --arg head "$(current_head)"
   trace_add assume "$(jq -cn --arg id "$id" --arg q "$question" --arg c "$choice" '{feature: $id, question: $q, choice: $c}')"
   emit "$(json_mode_of "$@")" "$(result_json "$id" assumed "$question → $choice")" \
-    "📝 assume $id: $question → $choice (사람이 나중에 확인한다: harness feature decide $id --accept | --answer …)"
+    "📝 assume $id: $question → $choice (참고로 남는다 — 사람이 바꾸려면 harness feature decide $id --answer …)"
 }
 
 cmd_decide() {

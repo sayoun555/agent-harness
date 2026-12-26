@@ -4894,7 +4894,12 @@ test_assume_records_and_decide_accepts_or_replaces() {
   assert_contains "$(h prompt review x)" "## 구현자가 사람 대신 정한 것"
   assert_contains "$(h prompt review x)" "찾으면 알 수 있는 것(저장소에 있는 같은 것의 표현 · 다른 기능의 설명)과 다르게 정했는데 이유가 없으면"
   assert_contains "$(h prompt implement x)" "[앞 시도에서 사람 대신 정한 것"
-  assert_contains "$(h feature status --line)" "확인할 결정 1"
+  # 사람 대신 정한 것은 할 일이 아니라 참고다(0.3.28) — 상태 줄은 세기만 하고 attention 을 켜지 않는다, 보고서는 "사람이 할 일" 밖 참고 절
+  assert_contains "$(h feature status --line)" "대신 정함 1"
+  assert_eq "$(h feature status --line --json | jq -r .attention)" "false" "(참고는 사람을 부르지 않는다)"
+  h trace report --stop-reason all-done >/dev/null 2>&1
+  assert_contains "$(sed -n '/^## 대신 정한 것 — 참고/,$p' .harness/runs/report.md)" "- x: 정렬 → 이름순"
+  assert_not_contains "$(sed -n '/^## 사람이 할 일/,/^## 대신 정한 것/p' .harness/runs/report.md)" "x: 정렬"
   assert_exit 0 h feature decide x --accept
   assert_eq "$(field_of x assumptions)" "null"
   assert_eq "$(jq -c '[.features[] | select(.id == "x") | .decisions[] | [.question, .answer]]' .harness/features.json)" '[["정렬","이름순"]]'

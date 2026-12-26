@@ -6,7 +6,7 @@
 //
 // 실행 1  기능 3개 · soloBatch 2 → 단독 구현자 2번(a·b, c), 기능마다 검증자를 띄우지 않고 끝에 묶음 검증 하나.
 //         c 는 첫 기록이 게이트에서 떨어지고 고친 뒤 통과한다(구현자 안에서 다시 기록). b 는 사람 대신 정한 것(assume)을 남긴다
-//         → 결과 assumed · 보고서 "확인:" · 상태 줄 "확인할 결정 1". 기능 지시는 기준 버전이 같으면 기준 본문을 싣지 않는다.
+//         → 결과 assumed · 보고서 "대신 정한 것 — 참고"(사람이 할 일 밖) · 상태 줄 "대신 정함 1". 기능 지시는 기준 버전이 같으면 기준 본문을 싣지 않는다.
 // 실행 2  묶음 안에서 사람이 멈춤을 요청했다(loop stop) → 구현자가 tick 에서 보고 끝낸다 → 루프는 stopped 로 끝난다
 // 실행 3  구현자가 원장을 하나도 바꾸지 못했다 → 같은 묶음을 되풀이하지 않고 stuck(no-progress)으로 멈춘다
 
@@ -123,10 +123,12 @@ async function runSoloNormal() {
     assert.ok(logs.some((m) => m.includes('사람 대신 정한 것 1개(b)')), logs.join(' | '))
     const report = readFileSync(join(project, result.report), 'utf8')
     assert.match(report, /all-done \(단독\)/)
-    assert.match(report, /- 확인: b — 구현자가 사람 대신 정했다: 목록을 어떻게 정렬할까 → 만든 순서 \(이유: 요구에 정렬이 없다 · 이름순은 버림\)/)
-    assert.match(report, /harness feature decide b --accept/)
-    assert.match(harness(project, 'feature status --line'), /확인할 결정 1/)
-    console.log(`✓ 실행 1: 단독 — 기능 3개에 구현자 ${kinds.solo} · 묶음 검증 ${kinds.batch} · 실행기 ${kinds.runner}, 사람 대신 정한 것을 알린다`)
+    // 사람 대신 정한 것은 할 일이 아니라 참고 절에 — 사람이 할 일에는 없다(0.3.28)
+    const reference = report.slice(report.indexOf('## 대신 정한 것 — 참고'))
+    assert.match(reference, /- b: 목록을 어떻게 정렬할까 → 만든 순서 \(이유: 요구에 정렬이 없다 · 이름순은 버림\) · 기록됨/)
+    assert.doesNotMatch(report.slice(report.indexOf('## 사람이 할 일'), report.indexOf('## 대신 정한 것')), /목록을 어떻게 정렬할까/)
+    assert.match(harness(project, 'feature status --line'), /대신 정함 1/)
+    console.log(`✓ 실행 1: 단독 — 기능 3개에 구현자 ${kinds.solo} · 묶음 검증 ${kinds.batch} · 실행기 ${kinds.runner}, 사람 대신 정한 것은 참고로 알린다`)
   } finally {
     rmSync(project, { recursive: true, force: true })
   }

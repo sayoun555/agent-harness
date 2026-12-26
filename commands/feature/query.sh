@@ -52,6 +52,7 @@ cmd_next() {
 # 상태별 개수와 진행 중인 기능(기록 전 — 변경이 트리에 있을 수 있다). 범위 없는 진행 중 기능은
 # 커밋 없는 운용에서 기록할 때 트리의 기록 전 변경을 모두 가져간다 — 미리 보이게 한다(현장 보고 K).
 # 한 줄 — 입력창 위 band(hooks/harness-band.tsx)가 턴마다 그린다. 사람이 손댈 것(판단 · 막힘 · 승인 · 사람 작업)이 있으면 attention.
+#   사람 대신 정한 것은 "대신 정함 N" 으로 세기만 하고 attention 을 켜지 않는다 — 할 일이 아니라 참고다(0.3.28, lib/report.sh 의 같은 까닭).
 #   선택 기능은 켜진 것만 적는다(꺼진 목록까지 매 턴 그리면 길다 — 전체는 harness options).
 status_line_json() {
   local enabled
@@ -61,12 +62,12 @@ status_line_json() {
     ([(.humanTasks // [])[] | select(.status == "open")] | length) as $human
     | {total: (.features | length), passing: n("passing"), decision: n("needs-decision"), blocked: n("blocked"),
        approval: n("awaiting-approval"), human: $human, assumed: ([.features[] | (.assumptions // [])[]] | length)}
-    | .attention = (.decision + .blocked + .approval + .human + .assumed > 0)
+    | .attention = (.decision + .blocked + .approval + .human > 0)
     | .line = ("🧭 하네스 통과 \(.passing)/\(.total)"
         + ([(if .decision > 0 then "판단 필요 \(.decision)" else empty end),
             (if .blocked > 0 then "막힘 \(.blocked)" else empty end),
             (if .approval > 0 then "승인 대기 \(.approval)" else empty end),
-            (if .assumed > 0 then "확인할 결정 \(.assumed)" else empty end),
+            (if .assumed > 0 then "대신 정함 \(.assumed)" else empty end),
             (if .human > 0 then "사람 작업 \(.human)" else empty end)] | map(" · " + .) | join(""))
         + (if ($on | length) > 0 then " · 켜짐: " + ($on | join(" · ")) else " · 선택 기능 꺼짐" end))' "$(features_file)"
 }

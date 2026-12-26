@@ -32,6 +32,10 @@ git clean -qfd
 rm -rf .harness/runs .harness/parked .harness/loop.lock .harness/build.lock test-results playwright-report
 : > .harness/trace.jsonl
 printf '#!/usr/bin/env bash\nexec "%s/bin/harness" "$@"\n' "$harness_home" > .harness/bin/harness
+# 앞 실행이 "검토 전" 으로 기록한 기능(경량 · 단독)은 검토된 것으로 둔다. 남겨 두면 루프가 새 기능 전에 그 묶음 검증부터 하고,
+#   반려한 앞 기능을 다시 구현하느라 견줄 기능에 닿지 못한다(첫 시도: task-16 대신 task-9 를 다시 구현, 0/4 — 버림).
+#   실제 실행에서도 그 기능들은 이 시점에 검토 전이었지만, 묶음 검증은 루프 끝에 한 번이라 견줄 기능의 구현에는 끼지 않았다.
+jq '(.features[] | select(.unreviewed == true)) |= del(.unreviewed)' .harness/features.json > f.json && mv f.json .harness/features.json
 n="$(awk -F, '{print NF}' <<<"$keep")"; max="$n"
 if [[ "$(jq -r '.loop.mode // ""' .harness/project.json)" == solo ]]; then
   jq --argjson n "$n" '.loop.soloBatch = $n' .harness/project.json > p.json && mv p.json .harness/project.json; max=1

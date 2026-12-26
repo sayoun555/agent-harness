@@ -227,9 +227,6 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
         "## 사람이 할 일",
         "",
         ( [ ($f[] | select(.status == "needs-decision") | "- 판단: \(.id) — \(.question // "" | cell)\(question_age($stale)) → `harness feature decide \(.id) --answer …`"),
-            ($f[] | select((.assumptions // []) | length > 0) | . as $a | .assumptions[]
-              | "- 확인: \($a.id) — 구현자가 사람 대신 정했다: \(.question | cell) → \(.choice | cell)" + (if (.why // "") != "" then " (이유: \(.why | cell))" else "" end)
-                + " → 그대로면 `harness feature decide \($a.id) --accept`, 바꾸려면 `harness feature decide \($a.id) --answer …`" + (if $a.status == "passing" then "(다시 열린다)" else "" end)),
             ($f[] | select(.status == "awaiting-approval") | "- 승인: \(.id) → `harness feature approve \(.id)`"),
             ($f[] | select(.status == "blocked") | "- 막힘: \(.id) — \(.lastFailure // "" | cell) → 원인을 푼 뒤 `harness feature reset \(.id)`"),
             (($ledger[0].humanTasks // [])[] | select(.status == "open")
@@ -239,7 +236,19 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
               | ([(.dependsOn // [])[] as $d | $all[] | select(.id == $d and .status != "passing") | "\(.id)(\(.status))"]
                  + [(.waitsFor // [])[] | "\(.)(사람 작업)"]) as $w
               | select($w | length > 0) | "- 대기: \(.id) ← \($w | join(", ")) — 앞 기능이 기록되거나 사람 작업이 끝나면 루프가 이어서 고른다") ]
-          | if length == 0 then "없음." else .[] end )
+          | if length == 0 then "없음." else .[] end ),
+        # 사람 대신 정한 것은 할 일이 아니라 참고다(0.3.28, docs/research/autonomous-decisions.md 3절). 할 일에 두면 한 실행에 40 건이
+        #   "확인:" 으로 쌓여(후속 실험 f04) 진짜 할 일(판단 · 승인 · 막힘)이 묻혔다 — SRE 의 "무시해도 되는 경보" 이고, 승인 요청의 93% 는
+        #   그냥 받아들여진다(Anthropic auto mode). 숨기지는 않는다: 새것부터 열 줄, 나머지는 개수와 전체를 보는 명령.
+        ( [$f[] | . as $a | (.assumptions // [])[] | {at: (.at // ""), line: ("- \($a.id): \(.question | cell) → \(.choice | cell)"
+              + (if (.why // "") != "" then " (이유: \(.why | cell))" else "" end) + (if $a.status == "passing" then " · 기록됨" else "" end))}]
+          | sort_by(.at) | reverse | map(.line)
+          | if length == 0 then empty
+            else ("", "## 대신 정한 것 — 참고", "",
+                  "구현자가 찾아도 알 수 없어 사람 대신 정한 것이다. 할 일이 아니다 — 그대로 두면 그대로 간다. 바꾸고 싶은 것만 `harness feature decide ID --answer …`(기록된 기능은 다시 열려 다음 구현이 고친다).", "",
+                  .[0:10][],
+                  (if length > 10 then "- 외 \(length - 10)건 — 전체: `harness feature list --json --fields id,assumptions`" else empty end))
+            end )
       ] | .[]
   ' "$1"
 }

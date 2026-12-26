@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2144.5" viewBox="0 0 960 2144.5">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2184.5" viewBox="0 0 960 2184.5">
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6F6E69"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#AF3029"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#100F0F" flood-opacity="0.10"/></filter></defs>
-<rect x="0" y="0" width="960" height="2144.5" rx="14" fill="#FFFCF0"/>
+<rect x="0" y="0" width="960" height="2184.5" rx="14" fill="#FFFCF0"/>
 <text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="22" font-weight="700" fill="#100F0F" text-anchor="start">사람 대신 정하기 — 정하고 남긴 뒤 알린다</text>
 <text x="36" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">구현자는 먼저 찾는다 — 저장소에 있는 같은 것의 표현 · 다른 기능의 설명으로 알 수 있으면 따르고 남기지 않는다. 그래도 정할 수 없는 설계</text>
 <text x="36" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">결정이면(loop.decisions: assume, 기본) 되돌리기 쉬운 쪽을 고르고 feature assume 로 남긴 뒤 계속한다. 검증자가 그 선택을 보고, 루프 결과 ·</text>
-<text x="36" y="128" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">보고서 · 상태 줄이 사람에게 알린다. 사람은 받아들이거나 바꾼다.</text>
+<text x="36" y="128" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">보고서 · 상태 줄이 참고로 알린다(할 일이 아니다). 사람은 바꾸고 싶은 것만 바꾼다.</text>
 <rect x="36" y="158" width="12" height="12" rx="3" fill="#66800B"/>
 <text x="54" y="168.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">구현자 · 검증자</text>
 <rect x="159" y="158" width="12" height="12" rx="3" fill="#205EA6"/>
@@ -15,8 +15,8 @@
 <line x1="58" y1="603.5" x2="58" y2="869.5" stroke="#CECDC3" stroke-width="2"/>
 <line x1="58" y1="869.5" x2="58" y2="1115.5" stroke="#CECDC3" stroke-width="2"/>
 <line x1="58" y1="1115.5" x2="58" y2="1411.5" stroke="#CECDC3" stroke-width="2"/>
-<line x1="58" y1="1411.5" x2="58" y2="1694.5" stroke="#CECDC3" stroke-width="2"/>
-<line x1="58" y1="1694.5" x2="58" y2="1870" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="1411.5" x2="58" y2="1714.5" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="1714.5" x2="58" y2="1910" stroke="#CECDC3" stroke-width="2"/>
 <circle cx="58" cy="226" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
 <text x="58" y="230.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">1</text>
 <rect x="88" y="196" width="836" height="361.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
@@ -97,61 +97,63 @@
 <text x="170" y="1256.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">commands/review.sh:print_assumptions</text>
 <text x="170" y="1275.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">lib/prompts.sh:feature_brief_block</text>
 <text x="106" y="1306.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
-<text x="170" y="1306.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 5. 알리기 — 승인 · 반려</text>
+<text x="170" y="1306.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 5. 참고로 알리기 — 승인 · 반려</text>
 <text x="106" y="1338.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
 <text x="170" y="1338.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">✕ 요구와 어긋난 선택 → REQ 반려 — 다시 열림 — 다음 시도가 사유와 앞 가정을 들고 고친다</text>
 <circle cx="58" cy="1411.5" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
 <text x="58" y="1416" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">5</text>
-<rect x="88" y="1381.5" width="836" height="267" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="1381.5" width="5" height="267" rx="2.5" fill="#205EA6"/>
+<rect x="88" y="1381.5" width="836" height="287" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1381.5" width="5" height="287" rx="2.5" fill="#205EA6"/>
 <rect x="106" y="1399.5" width="80" height="22" rx="11" fill="#C6DDE8"/>
 <text x="146" y="1414.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI</text>
-<text x="198" y="1415.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">알리기</text>
+<text x="198" y="1415.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">참고로 알리기</text>
 <text x="106" y="1450.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="1450.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">루프 결과의 assumed 와 끝 로그 한 줄, 보고서 &apos;사람이 할 일&apos; 의 &apos;확인:&apos; 줄(질문 → 고른 것 · 이유 · 명령), 상태 줄의 &apos;확인할</text>
-<text x="170" y="1470.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">결정 N&apos;(사람 손이 필요한 신호).</text>
-<rect x="100" y="1483.5" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="170" y="1450.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">루프 결과의 assumed 와 끝 로그 한 줄, 보고서 &apos;대신 정한 것 — 참고&apos; 절(새것부터 열 줄 · 넘치면 개수), 상태 줄의 &apos;대신 정함</text>
+<text x="170" y="1470.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">N&apos;. 할 일이 아니다 — 주의 신호를 켜지 않고 &apos;사람이 할 일&apos; 에 넣지 않는다.</text>
+<rect x="100" y="1483.5" width="812" height="68" rx="8" fill="#F2F0E5"/>
 <text x="106" y="1502.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
-<text x="170" y="1502.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">사람이 루프를 띄워 두고 나중에 보는 곳이 셋이다 — 실행 결과 · 보고서 · 입력창 위 band. 하네스는 바깥(메일 · 푸시)으로</text>
-<text x="170" y="1522.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">보내지 않는다(설계 &apos;하지 않는 것&apos;). 시뮬레이션: workflow-sim-solo 실행 1.</text>
-<text x="106" y="1552.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="1552.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">workflows/feature-loop.js</text>
-<text x="170" y="1571.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/report.sh:build_report</text>
-<text x="170" y="1589.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/query.sh:status_line_json</text>
-<text x="106" y="1621.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
-<text x="170" y="1621.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 6. 받아들이기 · 바꾸기 — 확인할 것</text>
-<circle cx="58" cy="1694.5" r="14" fill="#BC5215" stroke="#FFFCF0" stroke-width="3"/>
-<text x="58" y="1699" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
-<rect x="88" y="1664.5" width="836" height="159.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="1664.5" width="5" height="159.5" rx="2.5" fill="#BC5215"/>
-<rect x="106" y="1682.5" width="43" height="22" rx="11" fill="#FED3AF"/>
-<text x="127.5" y="1697.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#9D4310" text-anchor="middle">사람</text>
-<text x="161" y="1698.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">받아들이기 · 바꾸기</text>
-<text x="106" y="1733.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="1733.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">사람이 feature decide ID --accept 로 그대로 두거나, --answer 답 으로 바꾼다.</text>
-<rect x="100" y="1746.5" width="812" height="28" rx="8" fill="#F2F0E5"/>
-<text x="106" y="1765.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#9D4310" text-anchor="start">왜</text>
-<text x="170" y="1765.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">결정권은 사람에게 남는다 — 가정은 사람이 볼 때까지 &apos;확인할 것&apos; 이다(목표).</text>
-<text x="106" y="1796.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
-<text x="170" y="1796.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 7. 결정으로 옮기기 · 다시 열기 — decide</text>
-<circle cx="58" cy="1870" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
-<text x="58" y="1874.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
-<rect x="88" y="1840" width="836" height="268.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="1840" width="5" height="268.5" rx="2.5" fill="#205EA6"/>
-<rect x="106" y="1858" width="80" height="22" rx="11" fill="#C6DDE8"/>
-<text x="146" y="1873" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI</text>
-<text x="198" y="1874" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">결정으로 옮기기 · 다시 열기</text>
-<text x="106" y="1908.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="1908.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">--accept: 가정을 decisions[] 로 옮기고(이유 &apos;구현자가 정한 것을 사람이 확인&apos;) 상태는 그대로. --answer: 사람의 답을</text>
-<text x="170" y="1928.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">결정으로 남기고 가정을 비운다. 통과한 기능이면 다시 연다(pending · 시도 0 · 사유 &apos;사람이 구현자가 정한 것을 바꿨다&apos;, 통과</text>
-<text x="170" y="1948.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기록은 history). 다음 구현이 지금 코드 위에서 결정대로 고친다.</text>
-<rect x="100" y="1962" width="812" height="48" rx="8" fill="#F2F0E5"/>
-<text x="106" y="1980.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
-<text x="170" y="1980.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">코드가 가정대로 기록돼 있어 결정대로 고치는 시도가 필요하다 — reopen 과 같은 길(D4). 시험:</text>
-<text x="170" y="2000.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">test_assume_records_and_decide_accepts_or_replaces.</text>
-<text x="106" y="2031.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="2031.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/human.sh:cmd_decide</text>
-<text x="170" y="2049.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/human.sh:decide_assumptions</text>
-<text x="106" y="2081.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
-<text x="170" y="2081.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">✕ 가정 없음 → 종료 2 — decide --accept · --answer 는 가정(또는 판단 대기)이 있는 기능에만</text>
+<text x="170" y="1502.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">사람이 루프를 띄워 두고 나중에 보는 곳이 셋이다 — 실행 결과 · 보고서 · 입력창 위 band. 0.3.27 은 할 일에 넣어 한 실행에 40</text>
+<text x="170" y="1522.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">건이 쌓였다(f04). 남는 가정은 모두 되돌릴 수 있고, 무시해도 되는 경보는 사람에게 보내지 않는다(SRE · 승인 피로 93%, 설계</text>
+<text x="170" y="1542.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">D7). 시뮬레이션: workflow-sim-solo 실행 1.</text>
+<text x="106" y="1572.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="1572.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">workflows/feature-loop.js</text>
+<text x="170" y="1591.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/report.sh:build_report</text>
+<text x="170" y="1609.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/query.sh:status_line_json</text>
+<text x="106" y="1641.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="1641.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 6. 바꾸고 싶은 것만 — 참고</text>
+<circle cx="58" cy="1714.5" r="14" fill="#BC5215" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="1719" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
+<rect x="88" y="1684.5" width="836" height="179.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1684.5" width="5" height="179.5" rx="2.5" fill="#BC5215"/>
+<rect x="106" y="1702.5" width="43" height="22" rx="11" fill="#FED3AF"/>
+<text x="127.5" y="1717.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#9D4310" text-anchor="middle">사람</text>
+<text x="161" y="1718.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">바꾸고 싶은 것만</text>
+<text x="106" y="1753.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="1753.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">사람이 바꾸고 싶은 것만 feature decide ID --answer 답 으로 바꾼다. 그대로 두면 아무것도 하지 않아도 된다. 목록에서</text>
+<text x="170" y="1773.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">지우려면 --accept.</text>
+<rect x="100" y="1786.5" width="812" height="28" rx="8" fill="#F2F0E5"/>
+<text x="106" y="1805.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#9D4310" text-anchor="start">왜</text>
+<text x="170" y="1805.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">결정권은 사람에게 남는다 — 가정은 사람이 볼 때까지 &apos;확인할 것&apos; 이다(목표).</text>
+<text x="106" y="1836.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="1836.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 7. 결정으로 옮기기 · 다시 열기 — decide</text>
+<circle cx="58" cy="1910" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="1914.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
+<rect x="88" y="1880" width="836" height="268.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1880" width="5" height="268.5" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="1898" width="80" height="22" rx="11" fill="#C6DDE8"/>
+<text x="146" y="1913" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI</text>
+<text x="198" y="1914" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">결정으로 옮기기 · 다시 열기</text>
+<text x="106" y="1948.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="1948.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">--accept: 가정을 decisions[] 로 옮기고(이유 &apos;구현자가 정한 것을 사람이 확인&apos;) 상태는 그대로. --answer: 사람의 답을</text>
+<text x="170" y="1968.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">결정으로 남기고 가정을 비운다. 통과한 기능이면 다시 연다(pending · 시도 0 · 사유 &apos;사람이 구현자가 정한 것을 바꿨다&apos;, 통과</text>
+<text x="170" y="1988.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기록은 history). 다음 구현이 지금 코드 위에서 결정대로 고친다.</text>
+<rect x="100" y="2002" width="812" height="48" rx="8" fill="#F2F0E5"/>
+<text x="106" y="2020.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="2020.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">코드가 가정대로 기록돼 있어 결정대로 고치는 시도가 필요하다 — reopen 과 같은 길(D4). 시험:</text>
+<text x="170" y="2040.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">test_assume_records_and_decide_accepts_or_replaces.</text>
+<text x="106" y="2071.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="2071.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/human.sh:cmd_decide</text>
+<text x="170" y="2089.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/human.sh:decide_assumptions</text>
+<text x="106" y="2121.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
+<text x="170" y="2121.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">✕ 가정 없음 → 종료 2 — decide --accept · --answer 는 가정(또는 판단 대기)이 있는 기능에만</text>
 </svg>

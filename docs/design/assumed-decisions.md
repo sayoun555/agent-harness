@@ -14,7 +14,7 @@
 | 요구 ID | 내용 | 인수 기준 |
 |---|---|---|
 | R1 | 사용자: "사람 대신 정하고 이후 알려줘" | 구현 지시가 "정하고 남긴다"를 기본으로 한다. 구현자는 `feature assume` 로 남기고 계속한다 |
-| R2 | 알려 준다 | 가정이 남은 기능이 보고서 "사람이 할 일" · 상태 줄(`확인할 결정 N`) · 루프 결과(`assumed`)에 나온다 |
+| R2 | 알려 준다 | 가정이 보고서 "대신 정한 것 — 참고" 절 · 상태 줄(`대신 정함 N`) · 루프 결과(`assumed`)에 나온다. "사람이 할 일" 에는 넣지 않고 주의(attention) 신호도 켜지 않는다(0.3.28) |
 | R3 | 사람이 바꿀 수 있다 | `feature decide ID --accept` 는 가정을 결정으로 옮긴다. `--answer` 는 결정으로 남기고, 통과한 기능이면 다시 연다 |
 | R4 | 되돌릴 수 없는 일은 정하지 않는다 | 데이터 삭제 · 비용 · 비밀값 · 계정 · 외부 공개 · 둘 다 만족할 수 없는 요구는 여전히 판단 요청이다 |
 | R5 | 예전 동작을 고를 수 있다 | `loop.decisions: ask` 면 지금까지의 판단 요청 규칙이 실린다 |
@@ -108,8 +108,8 @@ harness feature decide ID --answer 답             # 판단 대기면 지금처�
 
 ## 화면·상태
 
-- 상태 줄: `🧭 하네스 통과 5/7 · 확인할 결정 2` — 사람 손이 필요한 신호(attention)로 친다.
-- 보고서 "사람이 할 일": `- 확인: 기능 — 질문 → 고른 것 (이유) → harness feature decide ID --accept 또는 --answer …`
+- 상태 줄: `🧭 하네스 통과 5/7 · 대신 정함 2` — 세기만 한다. 사람 손이 필요한 신호(attention)는 켜지 않는다(0.3.28 전에는 "확인할 결정 N" 으로 켰다).
+- 보고서 "대신 정한 것 — 참고"("사람이 할 일" 다음, 가정이 없으면 절이 없다): 안내 한 줄, `- 기능: 질문 → 고른 것 (이유) · 기록됨` 을 새것부터 열 줄, 넘치면 `- 외 N건 — 전체: harness feature list --json --fields id,assumptions`.
 
 ## 설계 결정
 
@@ -119,6 +119,7 @@ harness feature decide ID --answer 답             # 판단 대기면 지금처�
 | D2 | 되돌릴 수 없는 일은 여전히 묻는다 | 잘못 고르면 되돌릴 수 없다. 설계 결정은 코드로 되돌릴 수 있다 | 모두 정하기: 데이터 · 돈 · 비밀값은 사람의 일이다 |
 | D3 | 가정은 기능에 남기고 상태를 바꾸지 않는다 | 기능은 끝까지 간다(게이트 · 검증 · 기록). 사람 확인은 기록과 따로 한다 | 새 상태(assumed): 상태 기계 · 루프 끝 판정이 모두 바뀐다 |
 | D4 | 바꾸면 다시 연다 | 코드가 가정대로 기록돼 있다 — 결정대로 고치는 시도가 필요하다. `reopen` 과 같은 길 | 사람이 직접 고치게: 원장과 코드가 어긋난다 |
+| D7 | 가정은 할 일이 아니라 참고로 알린다(0.3.28) | 한 실행에 가정이 40 건까지 쌓여(후속 실험 f04) "사람이 할 일" 의 진짜 할 일(판단 · 승인 · 막힘)이 묻혔다. SRE 는 "무시해도 되는 경보" 를 사람에게 보내지 말라 하고, 승인 요청의 93% 는 그냥 받아들여진다(Anthropic auto mode). 되돌릴 수 없는 일은 애초에 가정하지 않으니(D2) 남는 가정은 모두 되돌릴 수 있다([research/autonomous-decisions.md](../research/autonomous-decisions.md) 3절) | 겉 동작 표시(`--visible`)를 달아 먼저 보이기: 구현자 판단이 하나 더 늘고 사람 검토를 부른다. 다 숨기기: 무엇을 대신 정했는지 모른다(Willison "shifts the burden") — 참고 절과 열 줄 제한으로 둘 사이를 고른다 |
 | D6 | 정하기 전에 먼저 찾게 한다(0.3.28) | 후속 실험에서 잃은 겉 동작 대부분이 저장소 · 뒤 기능 설명에 있던 것이었다(좌표 순서 f05 · f08 · r038, 다시 보기 처음 표시). Codex 계획 모드 "Discoverable facts … explore first", HiL-Bench 탐색 61% 대 명세만 11%([research/autonomous-decisions.md](../research/autonomous-decisions.md)) | 저장소 표현만 따르라는 한 줄: 뒤 기능 설명의 힌트를 못 덮는다. 기본값을 "흔한 관례" 로: 견준 연구가 없다 |
 | D5 | 검증자에게 가정을 보인다 | 구현자 혼자 고른 것을 다른 눈이 본다 | 숨기기: 요구와 어긋난 선택이 그대로 기록된다 |
 
@@ -150,7 +151,7 @@ harness feature decide ID --answer 답             # 판단 대기면 지금처�
 | 요구 | 시험 | 결과 |
 |---|---|---|
 | R1 | `test_assume_records_and_decide_accepts_or_replaces` | 원장 · trace 에 남고 상태는 pending 그대로, 같은 질문은 마지막 것 |
-| R2 | 같은 시험 · `workflow-sim-solo.mjs` 실행 1 | 상태 줄 "확인할 결정 1", 보고서 `- 확인: b …`, 결과 `assumed: [b]` |
+| R2 | 같은 시험 · `workflow-sim-solo.mjs` 실행 1 | 상태 줄 "대신 정함 1" · attention false, 보고서 "대신 정한 것 — 참고" 에 `- b: …`("사람이 할 일" 에는 없음), 결과 `assumed: [b]`. 열 줄 제한은 예제 저장소에서 가정 12 개로 손으로 돌려 "외 2건" 을 봤다 |
 | R3 | `test_assume_records_and_decide_accepts_or_replaces` | accept → 결정으로, 다시 accept 는 종료 2, 통과 기능 answer → pending · 시도 0 |
 | R4 · R5 | `test_decisions_assume_is_default_and_ask_restores_old_rule` | 기본은 assume 절 · "정하지 않고 묻는다" 목록, `ask` 면 예전 판단 요청 절 |
 | R6 | `test_assume_records_and_decide_accepts_or_replaces` | 검증 지시에 "구현자가 사람 대신 정한 것" 절, 구현 지시에 앞 가정 블록 |
