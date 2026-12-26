@@ -10,6 +10,7 @@
 #      └── 실패(한도 전) ┴──────────────────────────────┘
 #   실패가 한도에 닿거나 같은 실패가 반복되면 ──▶ blocked (reset 으로만 복귀)
 #   구현자가 스스로 정할 수 없는 설계 결정을 만나면 ──▶ needs-decision (decide 로 답하면 pending)
+#   구현자가 인수 시험이 틀렸다고 보면 ──▶ disputed (시험 주인 · 사람이 settle 로 판정하면 pending)
 #   통과하지 못하고 떠나는 기능의 변경은 치워서 보관된다 (lib/record.sh — 커밋 운용이면 브랜치, 아니면 패치)
 #
 
@@ -20,6 +21,7 @@ readonly STATUS_PASSING="passing"
 readonly STATUS_AWAITING="awaiting-approval"
 readonly STATUS_BLOCKED="blocked"
 readonly STATUS_NEEDS_DECISION="needs-decision"
+readonly STATUS_DISPUTED="disputed"   # 인수 시험 이의 — 시험 주인 · 사람의 판정(settle)을 기다린다(docs/design/acceptance-disputes.md)
 
 features_file() { project_path "$(cfg '.state.featuresFile')"; }
 
@@ -256,6 +258,7 @@ features_summary() {
     + " · 남음 \([.features[] | select(.status == "pending" or .status == "verified" or .status == "reviewed")] | length)"
     + (if ids("blocked") != "" then "\n  막힘(사람 확인 필요): " + ids("blocked") else "" end)
     + (if ids("awaiting-approval") != "" then "\n  승인 대기: " + ids("awaiting-approval") else "" end)
+    + (if ids("disputed") != "" then "\n  시험 이의(시험 주인 · 사람이 판정한다 — harness feature settle): " + ids("disputed") else "" end)
     + ([.features[] | select(.status == "needs-decision") | "\n  판단 필요: \(.id) — \(.question)\(question_age($stale))"] | join(""))
     + ([.features[] | select(.status == "pending" and (ready($all) | not)) | "\n  대기: \(.id) ← \(waiting_for($all) | join(", "))"] | join(""))
     + ([(.humanTasks // [])[] | select(.status == "open") | "\n  사람 작업: \(.id) — \(.task) (끝나면 harness human done \(.id))"] | join(""))

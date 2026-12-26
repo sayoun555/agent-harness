@@ -98,6 +98,7 @@ print_feature_context() {  # print_feature_context <id>
   print_design_reference_check
   print_baseline_reference "$id"
   print_assumptions "$id"
+  print_fixed_tests "$id"
   print_change_section "$id"
   print_rules_changed "$id"
   print_changes_since_recorded "$id"
@@ -115,6 +116,17 @@ print_assumptions() {  # print_assumptions <id>
   echo "## 구현자가 사람 대신 정한 것 — 사람이 아직 보지 않았다"
   echo "요구 문장을 모두 만족하는 선택인지, 되돌리기 쉬운 쪽인지 본다. 요구와 어긋나거나 되돌릴 수 없는 일(데이터 삭제 · 비용 · 비밀값 · 계정 · 외부 공개)을 정했으면 REQ 위반이다."
   echo "찾으면 알 수 있는 것(저장소에 있는 같은 것의 표현 · 다른 기능의 설명)과 다르게 정했는데 이유가 없으면 그것도 REQ 위반이다."
+  printf '%s\n\n' "$listed"
+}
+
+# 시험 주인이 고친 인수 시험(feature settle --verdict fix — docs/design/acceptance-disputes.md R8). 시험을 고친 것은 구현자가 아니지만,
+#   판정 기준이 바뀐 것이라 다른 눈이 한 번 더 본다 — 고친 시험이 요구 문장의 단언을 지우거나 약하게 했으면 REQ 위반이다.
+print_fixed_tests() {  # print_fixed_tests <id>
+  local listed
+  listed="$(jq -r --arg id "$1" '.features[] | select(.id == $id) | (.disputes // [])[] | select(.verdict == "fix") | "- \((.files // []) | join(", ")): \(.ownerReason)"' "$(features_file)")"
+  [[ -n "$listed" ]] || return 0
+  echo "## 시험 주인이 고친 인수 시험"
+  echo "구현자가 이의를 남겨 구현하지 않은 시험 주인이 시험을 고쳤다(커밋 · 기준선에 있다). 고친 시험이 여전히 요구 문장을 모두 시험하는지 본다 — 요구의 단언을 지우거나 약하게 했으면 REQ 위반이다."
   printf '%s\n\n' "$listed"
 }
 

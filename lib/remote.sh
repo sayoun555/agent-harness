@@ -38,3 +38,13 @@ loop_human_only_command() {  # loop_human_only_command <셸 명령> → 걸리�
   [[ "$1" =~ $LOOP_HUMAN_ONLY || "$1" =~ $LOOP_HUMAN_ONLY_REVIEW ]]
 }
 
+# ── 구현자는 인수 시험 이의를 판정하지 않는다 ──
+# 판정(feature settle)은 구현하지 않은 시험 주인 · 사람의 몫이다. 이의한 구현자가 스스로 fix 를 남기면 시험을 고쳐 통과하는 길이
+#   다시 열린다(docs/design/acceptance-disputes.md D1). 훅 입력의 agent_type(하위 에이전트 안에서 불릴 때만 있다)이 구현자 정의면 막는다.
+#   루프 밖 대화 세션도 같다 — 구현자 정의는 루프 · 스킬이 띄운 것이다. 플러그인 없이 기본 에이전트로 띄운 구현자는 가를 수 없다(이름이 없다).
+readonly SETTLE_COMMAND="${COMMAND_START}(bash[[:space:]]+)?([^[:space:];&|]*/)?harness[[:space:]]+feature[[:space:]]+settle([[:space:]]|$)"
+
+implementer_settle_command() {  # implementer_settle_command <셸 명령> <agent_type> → 걸리면 0
+  [[ "$2" =~ harness-(figma-)?implementer$ && "$1" =~ $SETTLE_COMMAND ]]
+}
+

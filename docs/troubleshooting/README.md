@@ -46,5 +46,6 @@
 | [T25](T25-all-done-with-decision-left.md) | 사람 판단을 기다리는 기능을 남기고 루프가 all-done 으로 끝났다 | 결과 한 단어만 보면 다 된 것으로 읽힘(비교 실험 r048) | `workflows/feature-loop.js` 끝 판정에 `needs-human` |
 | [T26](T26-options-off-clears-shared-loop-mode.md) | 단독 모드인데 선택 기능이 "꺼짐", `options off light` 가 단독을 지웠다 | 목록에 단독이 없고 끄기가 상태를 안 봄 | `presets/_options.json` 단독 항목 · `commands/options.sh:cmd_off` |
 | [T27](T27-token-measure-mcp-drift.md) | 지시 토큰을 재는데 같은 글이 4,000 토큰씩 다르게 나왔다 | 빈 입력 기준이 흔들려 늘어난 토큰이 틀림 | 재는 명령에 MCP 끄기(`--strict-mcp-config` + 빈 `--mcp-config`) |
+| [T28](T28-temp-index-loses-racy-check.md) | 같은 초에 같은 크기로 고친 시험 파일을 게이트가 "안 바뀜" 으로 봤다 | 시험 수정이 시험 보호 게이트를 지나감(드묾) | `lib/changes.sh:with_temp_index` 의 인덱스 복사를 `cp -p` 로 |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)

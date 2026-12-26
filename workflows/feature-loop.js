@@ -69,8 +69,20 @@ const IMPLEMENTATION = {
     question: { type: 'string', description: 'needsDecision 일 때: 사람에게 묻는 질문 하나와 선택지. 아니면 빈 문자열' },
     summary: { type: 'string', description: '무엇을 어떻게 바꿨는지 2~3문장' },
     filesChanged: { type: 'array', items: { type: 'string' }, description: '바꾸거나 만든 파일 경로 전부' },
+    dispute: { type: 'string', description: '인수 시험이 요구와 맞지 않거나 어떤 구현으로도 통과할 수 없어 이의할 때: 어느 단언이 · 왜. 아니면 빈 문자열' },
   },
   required: ['needsDecision', 'question', 'summary', 'filesChanged'],
+}
+
+// 시험 주인: 판정을 스스로 남기고(feature settle) 무엇으로 했는지 돌려준다. 루프는 원장으로 확인한다.
+const TEST_OWNER_RESULT = {
+  type: 'object',
+  properties: {
+    verdict: { type: 'string', enum: ['fix', 'uphold', 'human'], description: '남긴 판정' },
+    reason: { type: 'string', description: '판정 이유 한두 문장' },
+    question: { type: 'string', description: 'human 일 때 사람에게 물을 것. 아니면 빈 문자열' },
+  },
+  required: ['verdict', 'reason', 'question'],
 }
 
 // 단독 구현자: 기능별 결과는 원장에서 읽는다. 구현자는 멈췄는지와 요약만 돌려준다.
@@ -248,6 +260,48 @@ async function askIfNeeded(feature, work, iteration) {
   return { ...stepOf(feature, iteration), node: 'implement', result: asked ? asked.status || asked.result : 'no-response', reason: work.question }
 }
 
+// 구현자가 인수 시험에 이의했으면 원장에 이의를 남긴다(변경은 하네스가 보관한다). 이의하지 않았으면 null.
+//   판단 요청과 같은 길이다 — 구현자는 결과에 적기만 하고, 명령은 메인 작업 트리에서 하네스가 부른다(워크트리 구현도 같다).
+async function disputeIfNeeded(feature, work, iteration) {
+  if (!(work && work.dispute)) return null
+  const disputed = await runHarness(`feature dispute ${feature.id} --reason ${shellQuote(work.dispute)} --json`, `이의:${tagOf(feature)}`)
+  return { ...stepOf(feature, iteration), node: 'implement', result: disputed ? disputed.status || disputed.result : 'no-response', reason: work.dispute }
+}
+
+// 시험 주인: 바퀴 처음에 이의(disputed, 시험 주인을 기다림)마다 구현하지 않은 에이전트를 띄운다(docs/design/acceptance-disputes.md D5).
+//   시험 주인이 판정을 스스로 남긴다(feature settle). 원장이 아직 이의 중이면 사람에게 넘긴다 — human 판정이거나, 응답하지 못했거나,
+//   판정을 남기지 못한 것이다(fix 인데 시험을 고치지 않았다 등). 같은 이의를 다음 바퀴에 다시 띄우지 않게 끝을 짓는다.
+//   검증자와 같은 모델 · 노력이다 — 시험이 요구와 맞는지 읽는 일이다.
+function testOwnerPrompt(id) {
+  return [
+    `너는 기능 ${id} 의 인수 시험을 판정하는 시험 주인이다. 이 기능을 구현하지 않았다.`,
+    WHERE,
+    `먼저 \`${HARNESS} prompt test-owner ${id}\` 를 실행하고, 출력된 지시를 그대로 따른다.`,
+  ].filter(Boolean).join('\n')
+}
+
+async function settleDisputes(ids, iteration) {
+  const outcomes = []
+  for (const id of ids) {
+    const opts = { label: `시험 주인:${id}`, phase: 'Loop', schema: TEST_OWNER_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') }
+    let owner = await spawn(testOwnerPrompt(id), opts, 'testOwner')
+    if (owner === null) owner = await spawn(testOwnerPrompt(id), opts, 'testOwner')   // 에이전트 오류 — 한 번 다시
+    const status = await ledgerStatus({ id })
+    const step = { iteration, feature: id, attempt: 0, node: 'test-owner' }
+    if (status !== 'disputed') {
+      outcomes.push({ ...step, result: owner ? `settled-${owner.verdict}` : status || 'no-response', reason: owner ? owner.reason : '응답을 잃었지만 원장에 판정이 남았다' })
+      continue
+    }
+    const why = !owner ? '시험 주인이 응답하지 못했다(에이전트 오류 두 번)'
+      : owner.verdict === 'human' ? owner.reason
+      : `시험 주인의 판정(${owner.verdict})이 남지 않았다 — ${owner.reason}`
+    const question = owner && owner.question ? ` --question ${shellQuote(owner.question)}` : ''
+    await runHarness(`feature settle ${id} --verdict human --reason ${shellQuote(why)}${question} --json`, `사람에게:${id}`)
+    outcomes.push({ ...step, result: 'needs-human', reason: why })
+  }
+  return outcomes
+}
+
 // 커밋 없이 운용할 때: 같은 트리에서 구현했으니, 바꾼 파일을 그 기능의 범위로 적는다. 된 것이면 null.
 // 다른 기능의 범위와 겹치면 이번 바퀴에는 게이트로 가지 않는다 (앞 기능이 기록된 뒤 다시 구현).
 async function claimChangedFiles(feature, work, iteration) {
@@ -328,7 +382,8 @@ function modelFor(role) { return MODELS[role] ? { model: MODELS[role] } : {} }
 //   커밋 운용에는 범위가 없다(트리가 깨끗한 데서 한 기능씩 · 병렬은 워크트리).
 async function claimThenAsk(feature, work, iteration, autoCommit) {
   return (autoCommit ? null : await claimChangedFiles(feature, work, iteration))
-    || askIfNeeded(feature, work, iteration)
+    || (await askIfNeeded(feature, work, iteration))
+    || disputeIfNeeded(feature, work, iteration)
 }
 
 // ── 한 바퀴: 순차 ──────────────────────────────────────────────────
@@ -390,7 +445,7 @@ async function runLight(feature, iteration, autoCommit) {
   let files = ''
   if (!recheckOnly(feature)) {
     const work = await implement(feature, 'light', IMPLEMENTATION)
-    if (work && work.needsDecision) return claimThenAsk(feature, work, iteration, autoCommit)
+    if (work && (work.needsDecision || work.dispute)) return claimThenAsk(feature, work, iteration, autoCommit)
     const changed = (work && work.filesChanged) || []
     if (!autoCommit && changed.length) files = ` --files ${shellQuote(changed.join(','))}`
   }
@@ -573,6 +628,13 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
   if (read && read.stopRequested) { stopReason = 'stopped'; break }
   usage = read && read.result === 'ok' ? read : null
   if (usage && usage.stop) { stopReason = 'usage-limit'; break }
+  // 시험 주인이 판정할 이의가 있으면 먼저 — 판정이 나면 그 기능이 이 바퀴에 다시 골린다(보관한 구현을 되살려)
+  if (read && Array.isArray(read.disputes) && read.disputes.length) {
+    for (const outcome of await settleDisputes(read.disputes, iteration)) {
+      steps.push(outcome)
+      log(`[${iteration}/${MAX_ITERATIONS}] ${outcome.feature}: 시험 주인 → ${outcome.result} — ${outcome.reason}`)
+    }
+  }
   if (usage) {
     if (lastHighest !== null && usage.highest > lastHighest) largestStep = Math.max(largestStep, usage.highest - lastHighest)
     lastHighest = usage.highest
@@ -684,7 +746,7 @@ const readyNow = features
 //   무인 실행이 판단 대기 하나를 남기고 all-done 으로 끝나, 결과만 보면 다 된 것으로 읽혔다(비교 실험 r048,
 //   docs/research/harness-comparison/06-results.md). waiting 이 먼저다 — 막힌 기능에 기대는 기능이 있으면 그 대기가 더 구체적이다.
 const needsHuman = features
-  .filter((f) => ['needs-decision', 'awaiting-approval', 'blocked'].includes(f.status))
+  .filter((f) => ['needs-decision', 'awaiting-approval', 'blocked', 'disputed'].includes(f.status))
   .map((f) => `${f.id}(${f.status})`)
 if (stopReason === 'all-done' && readyNow.length > 0) {
   stopReason = 'more-work'
@@ -694,7 +756,7 @@ if (stopReason === 'all-done' && readyNow.length > 0) {
   log(`남은 기능은 앞 기능 · 사람 작업을 기다린다: ${waiting.map((w) => `${w.id} ← ${w.waitingFor.join(', ')}`).join(' · ')} — 앞 기능을 풀거나(승인 대기면 harness feature approve) 사람 작업을 끝내면(harness human done) 이어서 한다.`)
 } else if (stopReason === 'all-done' && needsHuman.length > 0) {
   stopReason = 'needs-human'
-  log(`고를 기능은 없지만 사람 손이 필요한 기능이 남았다: ${needsHuman.join(' · ')} — 판단(harness feature decide) · 승인(harness feature approve) · 막힘(원인을 고친 뒤 harness feature reset)을 풀면 이어서 한다.`)
+  log(`고를 기능은 없지만 사람 손이 필요한 기능이 남았다: ${needsHuman.join(' · ')} — 판단(harness feature decide) · 승인(harness feature approve) · 막힘(원인을 고친 뒤 harness feature reset) · 시험 이의(시험을 보고 harness feature settle)를 풀면 이어서 한다.`)
 }
 // 사람이 읽는 보고서(기능별 문제와 해결 · 시간 · 이상 신호). 하네스가 trace 로 만든다 — 모델은 명령 하나만 실행한다.
 const stopWhy = stuck ? `${stuck.feature}: ${stuck.node} → ${stuck.result} ${stuck.reason || ''}`
@@ -732,6 +794,7 @@ return {
   needsDecision: features                             // 사람: harness feature decide ID --answer 답
     .filter((f) => f.status === 'needs-decision').map((f) => ({ id: f.id, question: f.question, askedAt: f.askedAt || null })),  // askedAt.head: 질문이 나온 커밋
   awaitingApproval: byStatus('awaiting-approval'),    // 사람: harness feature approve ID
+  disputed: byStatus('disputed').map((f) => f.id),    // 인수 시험 이의 — 시험 주인 · 사람의 판정을 기다린다. 사람: 시험을 보고 harness feature settle ID --verdict fix|uphold
   blocked: byStatus('blocked'),                       // 사람: 원인 해결 후 harness feature reset ID
   interrupted: [...byStatus('verified'), ...byStatus('reviewed')].map((f) => f.id),  // 판정 뒤 기록 전에 끊긴 기능
   pending: byStatus('pending').map((f) => f.id),

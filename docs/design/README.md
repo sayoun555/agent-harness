@@ -11,3 +11,4 @@
 | 에이전트별 MCP — loop run 이 MCP 서버를 그것을 쓰는 에이전트(화면 확인 · Figma)에게만 붙인다 | [agent-mcp.md](agent-mcp.md) |
 | 단독 모드 — 구현자 하나가 기능 여럿을 차례로 구현 · 기록하고, 검증은 루프 끝에 한꺼번에 | [solo-mode.md](solo-mode.md) |
 | 사람 대신 정하기 — 구현자가 되돌리기 쉬운 설계 결정을 정하고 남긴 뒤 사람에게 알린다 | [assumed-decisions.md](assumed-decisions.md) |
+| 인수 시험 이의 — 구현자는 시험을 고치지 않고 이의하며, 구현하지 않은 시험 주인이 판정한다 | [acceptance-disputes.md](acceptance-disputes.md) |

@@ -25,7 +25,7 @@ with_temp_index() {  # with_temp_index <명령...> — GIT_INDEX_FILE 을 임시
   local index real code=0
   index="$(temp_file)" || return 1   # 못 만들면 멈춘다 — 빈 GIT_INDEX_FILE 이면 git 이 진짜 인덱스를 쓴다
   real="$(git rev-parse --git-path index)"
-  if [[ -f "$real" ]]; then cp "$real" "$index"; else rm -f "$index"; fi
+  if [[ -f "$real" ]]; then cp -p "$real" "$index"; else rm -f "$index"; fi
   GIT_INDEX_FILE="$index" "$@" || code=$?
   rm -f "$index"
   return "$code"

@@ -61,6 +61,7 @@
 | 구현자가 설계 결정을 물음 | "캐싱은 Redis로 해" | `harness feature decide ID --answer 답`. 질문 뒤에 커밋이 쌓였으면 사전 점검 · 보고서가 "질문은 <커밋> 시점 — 그 뒤 커밋 N개" 를 붙인다. 전제가 바뀌었는지 보고 답한다 |
 | 설계 검사가 사람 결정을 기다림 | "저장 방식은 로컬로 해" | 설계 문서의 상태를 `사람 결정: <답>` 으로 바꾼다. 답이 비었거나 미정 · 보류 · TBD 로 시작하면 아직 답이 아니라 검사가 막는다 |
 | 위험 파일이라 승인 대기 | "결제 기능 승인해 줘" | `harness feature approve ID` |
+| 인수 시험 이의를 사람이 판정(`disputed`, 시험 주인도 못 정함 · 같은 다툼 · `loop.decisions: ask`) | "시험이 맞아, 그대로 둬" · "시험을 2 로 고쳐" | 보고서 "사람이 할 일" 의 `시험 이의:` 줄 · 상태 줄 "시험 이의 N". 그대로면 `harness feature settle ID --verdict uphold --reason …`, 시험을 고친 뒤 `--verdict fix --reason …`. 시험 주인을 기다리는 이의는 루프가 처리한다([흐름](../workflows/acceptance-disputes.md)) |
 | 같은 실패 반복·시도 한도·커밋 실패로 막힘 | 원인을 보고 "그거 다시 해 줘" | `harness feature reset ID` |
 | "기준선 갱신 실패" 로 막힘 (커밋 없는 운용) | "왜 기록이 안 됐어?" | 기록할 범위를 기준선에 담지 못했다 — 통과로 남기지 않고 변경을 보관했다. `feature list --json` 의 `lastFailureDetail` 에 담지 못한 경로가 있다. 그 경로를 확인하고 `harness feature reset ID` |
 | 예시 · 견본 파일(`.env.local.example` 등)까지 승인 대상으로 잡힘 | — | 글롭 앞에 `!` 를 붙이면 빼는 글롭이다(gitignore 처럼, 어디 있든 이긴다). nextjs 프리셋은 `!*.example` · `!*.sample` · `!*.template` 을 뺀다. 비밀값은 check 게이트가 따로 막는다 |

@@ -56,7 +56,8 @@ run_build_step() {  # run_build_step <이름|-> <build 키> <단계> → 실패�
 
 # 게이트는 이 기능의 워크스페이스(FEATURE_WORKSPACES = 선언 ∪ 건드린 곳)마다 돈다. 워크스페이스가 없으면 루트 하나다.
 #   크기 → check(바뀐 파일) → 워크플로우 문서(쓰는 기능만) → 컴파일(워크스페이스마다, 그 폴더에서) → 포맷(워크스페이스마다) → 테스트 약화(전체, 워크스페이스별 패턴)
-#   → acceptance(저장소 루트에서 한 번) → 실행 렌즈(runtime.enabled 인 워크스페이스마다). 처음 실패에서 멈춘다.
+#   → 시험 보호(인수 시험 파일의 기존 줄을 바꿨나, lib/acceptance.sh) → acceptance(저장소 루트에서 한 번) → 실행 렌즈(runtime.enabled 인 워크스페이스마다).
+#   처음 실패에서 멈춘다. 시험 보호는 acceptance 앞이다 — 바뀐 시험으로 acceptance 를 돌리기 전에 멈춘다(docs/design/acceptance-disputes.md).
 run_gates() {  # run_gates <id> → 0 이면 모두 통과
   local id="$1" acceptance guard workspace
   GATE_FEATURE="$id"; FAILED_LOG=""
@@ -81,6 +82,7 @@ run_gates() {  # run_gates <id> → 0 이면 모두 통과
   for workspace in "${FEATURE_WORKSPACES[@]}"; do run_build_step "$workspace" compileCommand "컴파일" || return; done
   for workspace in "${FEATURE_WORKSPACES[@]}"; do run_build_step "$workspace" formatCheckCommand "포맷" || return; done
   run_step "$guard" || { fail_gate "테스트 약화"; return; }
+  if acceptance_guard_blocks "$id"; then fail_gate "시험 보호"; return; fi
   run_locked_step "$acceptance" || { fail_gate "acceptance"; return; }
   for workspace in "${FEATURE_WORKSPACES[@]}"; do
     [[ "$(workspace_cfg "$workspace" '.build.testCommandWhen')" == "verify" ]] || continue

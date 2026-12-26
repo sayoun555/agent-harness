@@ -87,6 +87,11 @@ on_pre_bash() {
   command="$(jq -r '.tool_input.command // empty' <<<"$HOOK_INPUT" 2>/dev/null || true)"
   [[ -z "$command" ]] && pass_silently
   load_config   # on_pre_edit 와 같은 이유
+  if implementer_settle_command "$command" "$(jq -r '.agent_type // empty' <<<"$HOOK_INPUT" 2>/dev/null || true)"; then
+    jq -cn --arg reason "🛑 구현자는 인수 시험 이의를 판정하지 않는다(feature settle 은 구현하지 않은 시험 주인 · 사람의 몫). 시험이 틀렸다고 보면 이의만 남기고 다음으로 간다." \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+    return
+  fi
   if loop_human_only_command "$command"; then
     jq -cn --arg reason "🛑 루프 안에서는 사람의 결정 · 판정 기준을 바꾸는 명령(승인 · 결정 · acceptance 수정 · 기준 · 선택 기능)을 실행하지 않는다. 막힌 이유와 필요한 결정을 결과로 돌려주고 멈춘다 — 사람이 정한다." \
       '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'

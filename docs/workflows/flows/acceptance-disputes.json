@@ -1,0 +1,157 @@
+{
+  "title": "인수 시험 이의 — 구현자는 고치지 않고, 시험 주인이 판정한다",
+  "summary": "구현자는 인수 시험(acceptance 가 돌리는 시험 파일)을 고치지 않는다. 시험이 요구와 맞지 않거나 통과할 수 없다고 보면 이의를 남기고 그 기능만 멈춘다. 루프가 다음 바퀴 처음에 구현하지 않은 시험 주인을 띄워 시험을 지키거나 고친다. 판정이 나면 보관한 구현을 되살려 이어 간다. 정할 수 없을 때만 사람에게 간다.",
+  "lanes": [
+    {
+      "id": "implementer",
+      "label": "구현자",
+      "color": "green"
+    },
+    {
+      "id": "harness",
+      "label": "하네스 CLI · 루프",
+      "color": "blue"
+    },
+    {
+      "id": "owner",
+      "label": "시험 주인",
+      "color": "purple"
+    },
+    {
+      "id": "human",
+      "label": "사람",
+      "color": "orange",
+      "human": true
+    }
+  ],
+  "steps": [
+    {
+      "lane": "harness",
+      "title": "인수 시험 규칙 싣기",
+      "text": "구현 지시의 판단 절 끝에 두 줄: 인수 시험은 고치지 않는다(덧붙이기만 된다). 요구와 맞지 않거나 어떤 구현으로도 통과할 수 없으면 이의를 남긴다 — 단독은 feature dispute 명령, 그 밖은 결과의 dispute 칸. 구현이 어려운 것은 이의가 아니다.",
+      "why": "f06 은 통과할 수 없는 task-19 시험에 판단 요청으로 멈춰 뒤 기능까지 잃었다(research/harness-comparison/14). 판단 요청은 사람이 답해도 구현자가 시험을 고칠 수 없어 막다른 길이다(설계 D4). 실측 +295 토큰(표준 5,559 → 5,854), 단독 세션 +313. 시험: test_dispute_prompts_report_and_status_line.",
+      "code": [
+        "lib/prompts.sh:decision_rules"
+      ],
+      "out": "구현 지시"
+    },
+    {
+      "lane": "harness",
+      "title": "시험 보호 게이트",
+      "text": "모든 기능의 인수 시험 파일(acceptance 명령 안의 시험 모양 경로 · 기준 트리에 있는 것) 가운데 기존 줄을 바꾸거나 지운 것이 있으면 실패. 덧붙이기만 한 파일은 지나간다. 테스트 약화 다음, acceptance 앞.",
+      "why": "ImpossibleBench(2510.20270)에서 Claude 의 속임은 대부분(>79%) 시험 수정이었고 읽기 전용이 가장 잘 막았다(D1). 테스트 약화 게이트는 개수만 보고, generic 프리셋에는 패턴이 없어 돌지도 않는다(D7). 같은 초 수정을 놓치던 결함을 고쳤다(T28). 시험: test_acceptance_guard_blocks_edited_tests_but_allows_appending.",
+      "code": [
+        "lib/acceptance.sh:acceptance_guard_blocks",
+        "commands/feature/gate.sh:run_gates"
+      ],
+      "out": "실패 사유(이의 안내)"
+    },
+    {
+      "lane": "implementer",
+      "title": "이의 남기기",
+      "text": "구현자가 시험이 틀렸다고 보면 어느 단언이 · 왜를 남긴다. 표준 · 경량 · 병렬은 결과의 dispute 칸에 적고 루프가 feature dispute 를 부른다. 단독은 구현자가 명령을 부르고 다음 기능으로 간다.",
+      "why": "판단 요청(needsDecision → feature ask)과 같은 길이라 배울 것이 하나다. 워크트리 구현은 원장이 메인 트리에 있어 직접 부를 수 없다(D8).",
+      "code": [
+        "workflows/feature-loop.js:disputeIfNeeded"
+      ],
+      "out": "dispute"
+    },
+    {
+      "lane": "harness",
+      "title": "이의 기록 · 보관",
+      "text": "구현자가 바꾼 인수 시험 줄을 되돌리고 acceptance 를 한 번 돌린다(통과하면 종료 2). 실패 출력 끝 60줄 · 시험 파일 · 누가 판정할지(waitingFor)를 dispute 칸에 쓰고, 변경을 보관하고(parked.reason disputed), 상태를 disputed 로. 고르지 않는다.",
+      "why": "실패 출력은 시험 주인에게 주는 객관적 근거다. 원래 시험으로 실패해야 이의다. 한 번 지킨 다툼 · 판정 둘 이상 · loop.decisions ask 면 처음부터 사람(D6). 시험: test_dispute_parks_attempt_and_settle_fix_commits_only_the_test · test_dispute_refuses_when_acceptance_passes.",
+      "code": [
+        "commands/feature/dispute.sh:cmd_dispute"
+      ],
+      "out": "disputed"
+    },
+    {
+      "lane": "harness",
+      "title": "시험 주인 띄우기",
+      "text": "루프가 바퀴마다 부르는 loop tick 결과에 시험 주인을 기다리는 이의(disputes)가 실린다. 있으면 선택 전에 이의마다 시험 주인을 띄운다(검증자와 같은 모델 · 노력). 지시는 한 줄 — prompt test-owner ID 를 실행하고 따른다.",
+      "why": "이미 부르는 명령에 실어 실행기 호출을 늘리지 않는다(D9). 바퀴 처음이면 표준 · 경량 · 단독이 같은 자리에서 처리한다(D5). 시뮬레이션: workflow-sim-dispute.",
+      "code": [
+        "commands/loop.sh:cmd_tick",
+        "workflows/feature-loop.js:settleDisputes"
+      ],
+      "out": "한 줄 지시"
+    },
+    {
+      "lane": "owner",
+      "title": "판정",
+      "text": "지시에는 요구 · acceptance · 설계 문서 · 사람 결정 · 시험 파일 · 실패 출력이 있고 구현자의 이의 사유는 없다. uphold(어떤 구현으로든 통과할 수 있다 — 어떻게), fix(시험 파일만 가장 작게 고친다), human(요구끼리 부딪힌다 — 질문 하나). 시험 주인이 feature settle 로 남긴다.",
+      "why": "LLM 판정자는 설명에 끌린다(2505.16222 · 2508.12358) — 사유를 주지 않는다(D2). 구현은 보관돼 트리에 없으니 '구현이 없어 실패' 는 근거가 아니라고 적는다. 시험: test_dispute_prompts_report_and_status_line(지시에 사유 없음).",
+      "code": [
+        "lib/prompts.sh:test_owner_prompt",
+        "agents/harness-test-owner.md"
+      ],
+      "out": "settle"
+    },
+    {
+      "lane": "harness",
+      "title": "판정 반영",
+      "text": "fix: 이 기능의 인수 시험 가운데 바뀐 파일만 커밋(test(ID): 시험 주인이 인수 시험을 고침) 또는 기준선에, pending · 시도 그대로. uphold: 시험을 되돌리고 pending · 시도 +1(한도면 막힘). human: disputed 그대로, waitingFor human · 질문. 원장이 아직 disputed 면 루프가 human 으로 남긴다.",
+      "why": "시험 밖 변경은 시험 주인의 것이 아니다 — 담지 않는다. 지키면 시도를 써야 이의가 시도를 공짜로 늘리는 길이 되지 않는다. 판정을 못 남긴 이의를 다음 바퀴에 또 띄우지 않게 끝을 짓는다. 시험: test_settle_uphold_counts_attempt_and_repeat_dispute_goes_to_human.",
+      "code": [
+        "commands/feature/dispute.sh:cmd_settle",
+        "workflows/feature-loop.js:settleDisputes"
+      ],
+      "out": "pending"
+    },
+    {
+      "lane": "implementer",
+      "title": "되살려 이어 구현",
+      "text": "같은 바퀴에 그 기능을 다시 고른다. feature start 가 보관한 시도를 되살리고, 지시에 '인수 시험 이의의 판정' 블록이 실린다. 게이트 · 검증 · 기록을 그대로 가 passing 이 된다. 고친 시험은 검증 지시의 '시험 주인이 고친 인수 시험' 절로 다른 눈이 한 번 더 본다.",
+      "why": "판정은 시험 하나에 관한 것이라 구현은 그대로 유효하다 — f06 의 보관된 구현은 숨긴 시험 19 를 통과했다. 고친 시험도 판정 기준이 바뀐 것이라 검증이 본다(R8). 시뮬레이션: workflow-sim-dispute(x#2 되살림 · y#2 시험에 맞춤).",
+      "code": [
+        "lib/prompts.sh:resume_after_decision",
+        "lib/prompts.sh:feature_brief_block",
+        "commands/review.sh:print_fixed_tests"
+      ],
+      "next": false
+    },
+    {
+      "lane": "human",
+      "title": "사람이 판정",
+      "text": "사람을 기다리는 이의는 상태 줄 '시험 이의 N'(주의 신호) · 보고서 '사람이 할 일' · 루프 끝 needs-human 에 나온다. 사람이 시험을 고치거나 두고 feature settle ID --verdict fix|uphold --reason 을 친다. 그 뒤는 7단계와 같다.",
+      "why": "정할 수 없는 것만 사람에게 간다 — 사람 손을 늘리지 않는다(설계 목표). 시험 주인을 기다리는 이의는 루프가 처리하니 주의 신호를 켜지 않는다. 시험: test_dispute_prompts_report_and_status_line.",
+      "next": false
+    }
+  ],
+  "edges": [
+    {
+      "from": 4,
+      "to": 9,
+      "label": "같은 다툼 다시 · ask 모드"
+    },
+    {
+      "from": 9,
+      "to": 7,
+      "label": "settle"
+    }
+  ],
+  "exits": [
+    {
+      "from": 2,
+      "label": "덧붙이기만",
+      "title": "통과",
+      "text": "새 경우를 덧붙인 시험 파일은 지나간다 — acceptance 로"
+    },
+    {
+      "from": 4,
+      "label": "acceptance 통과",
+      "title": "종료 2",
+      "text": "이의할 것이 없다 — verify 로 이어 간다"
+    },
+    {
+      "from": [
+        6,
+        7
+      ],
+      "label": "응답 없음 · 판정 못 남김",
+      "title": "사람에게",
+      "text": "루프가 settle --verdict human 을 남긴다 — 9단계"
+    }
+  ]
+}

@@ -48,6 +48,12 @@ jobs:
       - name: 루프 복구 시뮬레이션
         if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
         run: node tests/workflow-sim-recovery.mjs
+      - name: 단독 모드 시뮬레이션
+        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        run: node tests/workflow-sim-solo.mjs
+      - name: 인수 시험 이의 시뮬레이션
+        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        run: node tests/workflow-sim-dispute.mjs
       - name: 원장 퍼즈 (무작위 명령 순서 · 모델 호출 없음)
         if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
         run: node tests/fuzz-ledger.mjs --seeds ${{ matrix.fuzz-seeds }} --steps 20 --jobs 4

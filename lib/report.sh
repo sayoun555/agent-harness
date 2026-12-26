@@ -229,6 +229,9 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
         ( [ ($f[] | select(.status == "needs-decision") | "- 판단: \(.id) — \(.question // "" | cell)\(question_age($stale)) → `harness feature decide \(.id) --answer …`"),
             ($f[] | select(.status == "awaiting-approval") | "- 승인: \(.id) → `harness feature approve \(.id)`"),
             ($f[] | select(.status == "blocked") | "- 막힘: \(.id) — \(.lastFailure // "" | cell) → 원인을 푼 뒤 `harness feature reset \(.id)`"),
+            # 인수 시험 이의 — 사람이 판정할 것만(시험 주인을 기다리는 것은 다음 루프가 처리한다, docs/design/acceptance-disputes.md R7)
+            ($f[] | select(.status == "disputed" and (.dispute.waitingFor // "") == "human")
+              | "- 시험 이의: \(.id) — \((.dispute.question // .dispute.ownerReason // .dispute.reason // "") | cell) (시험: \((.dispute.files // []) | join(", "))) → 시험을 고쳤으면 `harness feature settle \(.id) --verdict fix --reason …`, 그대로면 `--verdict uphold --reason …`"),
             (($ledger[0].humanTasks // [])[] | select(.status == "open")
               | "- 사람 작업: \(.id) — \(.task | cell)" + (if (.blocks // []) | length > 0 then " (막는 기능: \(.blocks | join(", ")))" else "" end)
                 + " → 끝나면 `harness human done \(.id)`"),
@@ -248,6 +251,15 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
                   "구현자가 찾아도 알 수 없어 사람 대신 정한 것이다. 할 일이 아니다 — 그대로 두면 그대로 간다. 바꾸고 싶은 것만 `harness feature decide ID --answer …`(기록된 기능은 다시 열려 다음 구현이 고친다).", "",
                   .[0:10][],
                   (if length > 10 then "- 외 \(length - 10)건 — 전체: `harness feature list --json --fields id,assumptions`" else empty end))
+            end ),
+        # 판정한 인수 시험 이의 — 참고(시험 주인이 시험을 고쳤거나 지켰다). 고친 시험은 독립 검증이 한 번 더 봤다(R8)
+        ( [$f[] | . as $a | (.disputes // [])[] | {at: (.at // ""), line: ("- \($a.id): \(if .verdict == "fix" then "시험을 고침" else "시험을 지킴" end) — \(.ownerReason | cell)"
+              + (if .verdict == "fix" and ((.files // []) | length) > 0 then " (\(.files | join(", ")))" else "" end))}]
+          | sort_by(.at) | reverse | map(.line)
+          | if length == 0 then empty
+            else ("", "## 시험 이의 — 참고", "",
+                  "구현자가 인수 시험이 틀렸다고 이의했고, 구현하지 않은 시험 주인이 판정했다. 할 일이 아니다 — 고친 시험이 마음에 들지 않으면 시험을 고쳐 커밋한다.", "",
+                  .[0:10][], (if length > 10 then "- 외 \(length - 10)건" else empty end))
             end )
       ] | .[]
   ' "$1"

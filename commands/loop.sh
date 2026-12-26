@@ -19,7 +19,7 @@
 #       기본: 지금 기능을 마치고 멈춘다(다음 바퀴를 시작하지 않는다). 세션에서 돌린 루프에도 걸린다.
 #       --now: headless claude 를 바로 끝낸다. 진행 중인 기능은 park 하고(반려 사유 · 시도 수는 남는다) 보고서를 남긴다.
 #   tick --json
-#       루프가 바퀴마다 부른다: 요금제 사용량 + 멈춤 요청(읽으면 지운다).
+#       루프가 바퀴마다 부른다: 요금제 사용량 + 멈춤 요청(읽으면 지운다) + 시험 주인이 판정할 이의(disputes, 있을 때만).
 #   schedule [cron식]
 #       로컬 cron 에 넣을 줄을 출력한다. 시스템 cron 은 건드리지 않는다.
 #
@@ -437,7 +437,11 @@ cmd_tick() {
     trace_add loop-stop '{"result":"accepted"}'
   fi
   [[ "$spent" =~ ^[0-9]+$ ]] && trace_usage_tick "$usage" "$spent"
-  jq -c --argjson s "$stop" '. + {stopRequested: $s}' <<<"$usage"
+  # 시험 주인이 판정할 이의(docs/design/acceptance-disputes.md D5) — 바퀴 처음에 루프가 시험 주인을 띄운다. 이미 부르는 명령에 실어
+  #   실행기 호출을 늘리지 않는다(없으면 칸을 싣지 않는다).
+  local disputes='[]'
+  [[ -f "$(features_file)" ]] && disputes="$(jq -c '[.features[] | select(.status == "disputed" and (.dispute.waitingFor // "owner") == "owner") | .id]' "$(features_file)")"
+  jq -c --argjson s "$stop" --argjson d "$disputes" '. + {stopRequested: $s} + (if ($d | length) > 0 then {disputes: $d} else {} end)' <<<"$usage"
 }
 
 # 이번 실행이 멈춤 요청을 받은 시각 — 마지막 loop-run(앞 실행의 끝) 뒤의 loop-stop accepted (없으면 빈 출력)

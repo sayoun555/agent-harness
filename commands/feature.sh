@@ -60,7 +60,8 @@ source "$HARNESS_HOME/lib/usage.sh"
 source "$HARNESS_HOME/lib/detect.sh"
 source "$HARNESS_HOME/lib/sandbox.sh"
 source "$HARNESS_HOME/lib/options.sh"
-for part in query prepare manage gate record human; do
+source "$HARNESS_HOME/lib/acceptance.sh"
+for part in query prepare manage gate record human dispute; do
   source "$HARNESS_HOME/commands/feature/$part.sh"
 done
 require_commands git jq "$SHA1_COMMAND"
@@ -72,10 +73,10 @@ main() {
   local sub="${1:-}"; shift || true
   case "$sub" in
     list|next|status|show) require_features_file; "cmd_$sub" "$@" ;;
-    brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|assume|decide|reset|park|reopen) "cmd_$sub" "$@" ;;
+    brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|assume|decide|reset|park|reopen|dispute|settle) "cmd_$sub" "$@" ;;
     review-batch)     cmd_review_batch "$@" ;;
     commit)           cmd_record "$@" ;;
-    *) die "$EXIT_USAGE" "사용: harness feature <list|next|status|show|brief|start|edit|remove|move|add|claim|preflight|verify|review|review-batch|reject|audit|drift|record|approve|adopt|ask|assume|decide|reset|park|reopen>" ;;
+    *) die "$EXIT_USAGE" "사용: harness feature <list|next|status|show|brief|start|edit|remove|move|add|claim|preflight|verify|review|review-batch|reject|audit|drift|record|approve|adopt|ask|assume|decide|reset|park|reopen|dispute|settle>" ;;
   esac
 }
 

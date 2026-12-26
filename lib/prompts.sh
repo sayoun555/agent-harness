@@ -61,12 +61,17 @@ feature_brief_block() {  # feature_brief_block <id>
        then "\n\n[앞 시도에서 사람 대신 정한 것 — 사람이 아직 보지 않았다. 바꿀 까닭이 없으면 그대로 따른다(바꾸면 feature assume 으로 다시 남긴다)]\n"
             + ([.assumptions[] | "- \(.question) → \(.choice)" + (if (.why // "") != "" then " (이유: \(.why))" else "" end)] | join("\n"))
        else "" end)
+    + (if (.disputes // []) | length > 0
+       then "\n\n[인수 시험 이의의 판정 — 시험은 이 판정대로다. 시험 파일은 고치지 않는다]\n"
+            + ([.disputes[] | "- " + (if .verdict == "fix" then "시험 주인이 시험을 고쳤다" else "시험 주인이 시험을 지켰다 — 구현을 시험에 맞춘다" end)
+                + ": \(.ownerReason)" + (if (.files // []) | length > 0 then " (\(.files | join(", ")))" else "" end)] | join("\n"))
+       else "" end)
     + (if (.followUps // []) | length > 0
        then "\n\n[다른 기능의 검증자가 이 기능에 넘긴 후속 과제 — 이 기능의 범위에서 다룬다]\n" + ([.followUps[] | "- \(.note) (\(.from) 검증에서)"] | join("\n"))
        else "" end)
     + (if (.parked.ref // "") != "" and .status == "pending" then
-         (if $parked_for == "needs-decision" or $parked_for == "interrupted"
-          then "\n\n[\(if $parked_for == "interrupted" then "실행이 끊겨" else "판단 대기 때" end) 보관한 변경이 있다 — \(.parked.ref)] 구현을 시작할 때(feature start) 지금 트리에 되살린다. 되살리지 못했으면(맨 위 알림) 필요한 부분을 보관본에서 가져와 다시 만든다."
+         (if $parked_for == "needs-decision" or $parked_for == "interrupted" or $parked_for == "disputed"
+          then "\n\n[\(if $parked_for == "interrupted" then "실행이 끊겨" elif $parked_for == "disputed" then "시험 이의 때" else "판단 대기 때" end) 보관한 변경이 있다 — \(.parked.ref)] 구현을 시작할 때(feature start) 지금 트리에 되살린다. 되살리지 못했으면(맨 위 알림) 필요한 부분을 보관본에서 가져와 다시 만든다."
           else "\n\n[앞 시도의 변경은 보관돼 있다 — \(.parked.ref)] 실패 · 반려 사유를 고친 구조로 다시 만든다. 보관본은 참고만 한다(그대로 되살리지 않는다)." end)
        else "" end)
     + (if (.attempts // 0) > 0 and (.lastFailure // "") != ""
@@ -107,11 +112,13 @@ RULES
 #   질문에 답할 사람이 없어 기능이 끝까지 판단 대기로 남았다(비교 실험 r048, T25). 되돌릴 수 없는 것만 묻는다(docs/design/assumed-decisions.md).
 #   ask: 예전처럼 늘 묻는다. 단독 모드는 기능마다 루프로 돌아가지 않으니 묻는 길이 feature ask 다.
 decision_rules() {  # decision_rules <기능 id 또는 자리 표시> <mode>
-  local ask
+  local ask dispute
   if [[ "$2" == solo ]]; then
     ask="\`.harness/bin/harness feature ask $1 --question \"질문과 선택지\"\` 로 남기고(변경은 하네스가 보관한다) 다음 기능으로 간다"
+    dispute="\`.harness/bin/harness feature dispute $1 --reason \"어느 단언이 · 왜\"\` 로 남기고(변경은 하네스가 보관한다) 다음 기능으로 간다"
   else
     ask="아무 파일도 바꾸지 말고 needsDecision=true 와 질문 하나(선택지 포함)를 돌려준다"
+    dispute="dispute 에 어느 단언이 · 왜를 적어 돌려준다(하네스가 이의로 남기고 변경을 보관한다)"
   fi
   printf '\n'
   # 먼저 찾기 — 찾으면 알 수 있는 사실은 판단이 아니다(docs/research/autonomous-decisions.md 1절).
@@ -133,6 +140,10 @@ decision_rules() {  # decision_rules <기능 id 또는 자리 표시> <mode>
     printf -- '- 다음은 정하지 않고 묻는다: 데이터를 지우거나 되돌릴 수 없게 바꾸는 것 · 비용이 드는 것(유료 서비스 · 결제) · 비밀값 · 계정 · 외부에 공개하는 것 · 요구끼리 부딪혀 둘 다 만족할 수 없는 것. 묻는 법: %s.\n' "$ask"
   fi
   printf -- '- 요구 안의 두 곳이 서로 다르면(타입 정의와 예시의 이름이 다르다 등) 한쪽만 고르지 않는다. 둘을 함께 만족하게 만들고, 그럴 수 없을 때만 판단을 요청한다. acceptance 가 둘 다 통과시켜도 같다.\n'
+  # 인수 시험 — 구현자는 고치지 않고, 틀렸으면 이의한다(docs/design/acceptance-disputes.md). 게이트 "시험 보호" 가 바꾼 줄을 막는다.
+  #   f06 은 통과할 수 없는 task-19 시험에 판단 대기로 남아 뒤 기능까지 잃었다 — 판단 요청은 사람이 답해도 구현자가 시험을 고칠 수 없다.
+  printf -- '- 인수 시험(acceptance 가 돌리는 시험 파일)은 고치지 않는다. 새 경우를 덧붙이는 것만 된다. 시험이 요구와 맞지 않거나 요구를 만족하는 어떤 구현으로도 통과할 수 없으면(모순 · 불가능한 판정 · 시험 코드 결함) 요구를 어겨 맞추지 않고 이의를 남긴다: %s. 구현하지 않은 시험 주인이 판정한다.\n' "$dispute"
+  printf -- '- 이의는 시험이 틀렸을 때만이다. 구현이 어려운 것은 이의가 아니다 — 시험 주인이 시험을 지키면 시도 하나를 쓴다.\n'
 }
 
 implement_mode_rules() {  # implement_mode_rules <id> <mode>
@@ -325,13 +336,14 @@ criteria_change_notice() {  # criteria_change_notice <id>
 }
 
 # 판단 대기로 떠날 때 보관한 변경은 결정을 받은 뒤 이어서 쓴다 — 결정은 보통 그 일부에 관한 것이고 나머지 작업은 그대로 유효하다.
+#   시험 이의(disputed)도 같다 — 판정은 시험 하나에 관한 것이고, 구현은 시험이 고쳐지면 그대로 통과할 수 있다(f06 task-19).
 #   구현을 시작할 때 지금 트리에 되살린다(feature start). 결정 직후(decide)가 아니라 이때 하는 것은, 사람이 결정하는 동안
 #   루프가 다른 기능을 이 트리에서 구현하고 있을 수 있어서다. 막힘 · 사람 park 의 보관본은 되살리지 않는다(참고로만 알린다).
 #   격리(워크트리) 구현에서는 보관본이 그 워크트리에 없어 되살리지 않는다. → 프롬프트 맨 위에 붙일 한 줄 (할 일이 없으면 빈 출력)
 resume_after_decision() {  # resume_after_decision <id> <mode>
   local why
   why="$(parked_reason "$1")"
-  [[ "$(feature_field "$1" status)" == "$STATUS_PENDING" && ( "$why" == needs-decision || "$why" == interrupted ) && "$2" != isolated ]] || return 0
+  [[ "$(feature_field "$1" status)" == "$STATUS_PENDING" && ( "$why" == needs-decision || "$why" == interrupted || "$why" == disputed ) && "$2" != isolated ]] || return 0
   [[ -n "$(parked_ref "$1")" ]] || return 0
   local ref
   ref="$(parked_ref "$1")"
@@ -341,6 +353,8 @@ resume_after_decision() {  # resume_after_decision <id> <mode>
     trace_add resume "$(jq -cn --arg id "$1" --arg ref "$ref" '{feature: $id, result: "resumed", ref: $ref}')"
     if [[ "$why" == interrupted ]]; then
       printf '[실행이 끊겨 보관한 이 기능의 앞 시도(%s)를 지금 트리에 되살렸다 — 판정을 받지 않은 작업이다. 이어서 마무리하고, 처음부터 다시 만들지 않는다]\n' "$ref"
+    elif [[ "$why" == disputed ]]; then
+      printf '[시험 이의 때 보관한 이 기능의 앞 시도(%s)를 지금 트리에 되살렸다 — 아래 "인수 시험 이의의 판정" 에 맞춰 이어서 고친다. 처음부터 다시 만들지 않는다]\n' "$ref"
     else
       printf '[판단 대기 때 보관한 변경(%s)을 지금 트리에 되살렸다 — 결정에 맞춰 이어서 고친다. 결정과 맞지 않는 부분은 고치거나 빼고, 처음부터 다시 만들지 않는다]\n' "$ref"
     fi
@@ -430,6 +444,46 @@ remember_review_start() {  # remember_review_start <id>
   tree="$(current_tree 2>/dev/null)" || return 0
   [[ -n "$tree" ]] || return 0
   mkdir -p "$(dirname "$(review_start_file "$1")")" && printf '%s\n' "$tree" > "$(review_start_file "$1")"
+}
+
+# 시험 주인 지시(docs/design/acceptance-disputes.md R4 · D2). 구현자가 인수 시험이 틀렸다고 이의한 기능을, 구현하지 않은 에이전트가
+#   요구 · 시험 · 실패 출력만 보고 판정한다. 구현자의 이의 사유는 싣지 않는다 — LLM 판정자는 설명에 끌린다(2505.16222 · 2508.12358).
+#   실패 출력은 객관적이라 싣는다. 구현은 보관돼 트리에 없으니 "구현이 없어서 실패" 는 판정의 근거가 아니라고 적는다.
+test_owner_prompt() {  # test_owner_prompt <id>
+  local id="$1" files failure decisions
+  files="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | (.dispute.files // []) | join(", ")' "$(features_file)")"
+  failure="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | .dispute.failure // ""' "$(features_file)")"
+  decisions="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | (.decisions // [])[] | "- \(.question) → \(.answer)"' "$(features_file)")"
+  printf '[기능 %s · 인수 시험 판정 · 시험 주인] 이 지시 하나만 처리하고 끝낸다.\n\n' "$id"
+  printf '너는 이 기능을 구현하지 않은 시험 주인이다. 구현자가 이 기능의 인수 시험이 틀렸다고 이의를 남겼다. 이의 사유는 주지 않는다 — 요구 · 시험 · 실패 출력만 보고 따로 판단한다.\n\n'
+  jq -r --arg id "$id" '.features[] | select(.id == $id) |
+    "기능 id: \(.id)\n요구(설명): \(.description)\n완료 기준(acceptance): `\(.acceptance)`"
+    + (if .designDoc == null then "" else "\n설계 문서: \(.designDoc)" end)' "$(features_file)"
+  [[ -n "$decisions" ]] && printf '\n사람이 내린 결정\n%s\n' "$decisions"
+  printf '\n인수 시험 파일: %s — 직접 읽는다.\n' "${files:-(acceptance 명령에서 찾지 못했다 — 명령을 보고 찾는다)}"
+  printf '\n실패 출력(이의할 때 acceptance 를 돌린 끝 부분, 구현이 트리에 있을 때)\n```\n%s\n```\n' "$failure"
+  cat <<RULES
+
+판정 — 셋 가운데 하나
+- uphold: 시험이 요구 문장을 시험하고, 요구를 만족하는 어떤 구현으로든 통과할 수 있다. 이유에 어떻게 하면 통과하는지 쓴다.
+- fix: 시험이 요구에 없는 것을 단언하거나, 요구를 만족하는 어떤 구현으로도 통과할 수 없다(서로 모순 · 불가능한 판정 · 시험 코드 결함). 시험 파일만 가장 작게 고친다. 요구 문장의 단언은 지우지 않고 맞게 고친다. 고친 시험이 문법 · 수집 단계에서 도는지 확인한다.
+- human: 요구끼리 부딪혀 어떤 시험도 맞을 수 없다. 사람에게 물을 질문 하나를 남긴다.
+
+규칙
+- 요구 문장 · 설계 문서 · 사람이 내린 결정 · 저장소에 이미 있는 같은 것의 표현으로 판단한다. 찾으면 알 수 있는 것은 찾고 나서 판정한다.
+- 이 기능의 구현은 보관돼 지금 트리에 없다. 구현이 없어 실패하는 것은 판정의 근거가 아니다 — 시험이 요구와 맞는지만 본다.
+- 인수 시험 파일 밖은 고치지 않는다. git commit 하지 않는다(하네스가 고친 시험만 담는다).
+
+끝내기 — 판정을 남기고 verdict · reason 을 돌려준다
+\`.harness/bin/harness feature settle $id --verdict fix|uphold|human --reason "이유" [--question "사람에게 물을 것"]\`
+RULES
+}
+
+emit_test_owner_prompt() {  # emit_test_owner_prompt <id> [--json]
+  local id="$1" prompt; shift
+  [[ "$(feature_field "$id" status)" == "$STATUS_DISPUTED" ]] || die "$EXIT_USAGE" "$id 는 이의 중(disputed)이 아니다 — 시험 주인이 판정할 것이 없다"
+  prompt="$(test_owner_prompt "$id")"
+  emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg p "$prompt" '{id: $id, prompt: $p}')" "$prompt"
 }
 
 emit_review_prompt() {  # emit_review_prompt <id> [--mode standalone|loop] [--json]

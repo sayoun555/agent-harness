@@ -716,8 +716,8 @@ test_preflight_reports_plugin_agents_only_when_enabled() {
   echo '{}' > .claude/settings.json; echo '{}' > .claude/settings.local.json
   assert_eq "$(h feature preflight --json | jq -c .agents)" "{}" "(플러그인이 꺼져 있으면 기본 에이전트)"
   echo '{"enabledPlugins": {"agent-harness@agent-harness": true}}' > .claude/settings.local.json
-  assert_eq "$(h feature preflight --json | jq -r '.agents | [.runner, .implementer, .reviewer] | join(" ")')" \
-    "agent-harness:harness-runner agent-harness:harness-implementer agent-harness:harness-reviewer"
+  assert_eq "$(h feature preflight --json | jq -r '.agents | [.runner, .implementer, .reviewer, .testOwner] | join(" ")')" \
+    "agent-harness:harness-runner agent-harness:harness-implementer agent-harness:harness-reviewer agent-harness:harness-test-owner"
 }
 
 test_preflight_carries_only_configured_effort() {
@@ -5893,6 +5893,159 @@ test_gate_failure_without_output_reports_exit_code() {
   assert_contains "$out" "(명령이 아무것도 출력하지 않고 종료 코드 1 로 끝났다)"
   assert_eq "$(field_of sub lastFailureDetail)" "(명령이 아무것도 출력하지 않고 종료 코드 1 로 끝났다)"
   assert_eq "$(ls .harness/runs/gate 2>/dev/null | wc -l | tr -d ' ')" "0" "(빈 로그를 남기지 않는다)"
+}
+
+# ── 인수 시험 이의(docs/design/acceptance-disputes.md) ─────────────────
+# 시험 파일 하나를 acceptance 로 돌리는 기능. 시험은 x 가 $2 인지 본다.
+add_disputable_feature() {  # add_disputable_feature <id> <시험이 기대하는 값>
+  printf 'grep -q "x = %s" src/x.js\n' "$2" > "tests/$1.test.sh"
+  git add -A && git commit -qm "test $1"
+  add_feature "$1" "x 는 2 다" "bash tests/$1.test.sh"
+}
+
+# R1: 구현자가 인수 시험 파일의 기존 줄을 바꾸면 게이트 "시험 보호" 가 막고 이의를 안내한다. 덧붙이기 · 시험 모양이 아닌 파일은 지나간다
+test_acceptance_guard_blocks_edited_tests_but_allows_appending() {
+  add_disputable_feature x 2
+  h feature start x >/dev/null
+  echo 'export const x = 1;' > src/x.js
+  printf 'grep -q "x = 1" src/x.js\n' > tests/x.test.sh   # 기대값을 구현에 맞춰 바꾼다
+  h feature verify x >/dev/null 2>&1
+  assert_contains "$(field_of x lastFailure)" "시험 보호"
+  assert_contains "$(field_of x lastFailureDetail)" "tests/x.test.sh(−1줄)"
+  assert_contains "$(field_of x lastFailureDetail)" "feature dispute x --reason"
+  # 기존 줄을 그대로 두고 덧붙이면 지나간다
+  printf 'grep -q "x = 2" src/x.js\n# 덧붙인 경우\ntrue\n' > tests/x.test.sh
+  echo 'export const x = 2;' > src/x.js
+  assert_exit 0 h feature verify x
+  assert_eq "$(status_of x)" "verified"
+  h feature review x --approve >/dev/null 2>&1; h feature record x >/dev/null 2>&1
+  # 시험 모양이 아닌 파일(grep 대상 src/math.js)은 보호하지 않는다
+  add_feature g "곱하기" 'grep -q mul src/math.js'
+  h feature start g >/dev/null
+  echo 'export const mul = (a, b) => a * b;' > src/math.js
+  assert_exit 0 h feature verify g
+}
+
+# R2 · R3 · R5(fix): 이의는 acceptance 를 돌려 실패를 남기고 변경을 보관한다. 시험 주인이 시험을 고치면 그 파일만 커밋하고 다음 구현이 보관본을 되살린다
+test_dispute_parks_attempt_and_settle_fix_commits_only_the_test() {
+  add_disputable_feature x 3
+  h feature start x >/dev/null
+  echo 'export const x = 2;' > src/x.js
+  printf 'grep -q "x = 2" src/x.js\n' > tests/x.test.sh   # 구현자가 바꾼 시험은 이의 때 되돌린다
+  assert_exit 2 h feature dispute x
+  assert_exit 0 h feature dispute x --reason "요구는 x 가 2 인데 시험은 3 을 본다"
+  assert_eq "$(status_of x)" "disputed"
+  assert_eq "$(cat tests/x.test.sh)" 'grep -q "x = 3" src/x.js' "(구현자가 바꾼 시험은 되돌렸다)"
+  assert_eq "$(test -e src/x.js && echo left || echo parked)" "parked"
+  assert_eq "$(jq -c '.features[] | select(.id == "x") | [.dispute.waitingFor, .dispute.files, .parked.reason]' .harness/features.json)" '["owner",["tests/x.test.sh"],"disputed"]'
+  assert_eq "$(jq -r '.features[] | select(.id == "x") | .dispute.failure' .harness/features.json)" "(명령이 아무것도 출력하지 않고 종료 코드 1 로 끝났다)" "(출력 없는 실패도 근거가 빈 채로 가지 않는다)"
+  assert_eq "$(h feature next)" "" "(이의 중인 기능은 고르지 않는다)"
+  assert_eq "$(jq -r 'select(.event == "dispute") | .waitingFor' .harness/trace.jsonl)" "owner"
+  # 시험을 고치지 않고 fix 는 거부
+  assert_exit 2 h feature settle x --verdict fix --reason "고쳤다"
+  assert_exit 2 h feature settle x --verdict maybe --reason "?"
+  printf 'grep -q "x = 2" src/x.js\n' > tests/x.test.sh
+  echo "다른 변경" > notes.txt   # 시험 주인의 것이 아닌 변경은 커밋에 넣지 않는다
+  assert_exit 0 h feature settle x --verdict fix --reason "요구가 2 다"
+  assert_eq "$(status_of x)" "pending"
+  assert_contains "$(git log -1 --format=%s)" "test(x): 시험 주인이 인수 시험을 고침"
+  assert_eq "$(git show --name-only --format= HEAD)" "tests/x.test.sh"
+  assert_eq "$(jq -c '.features[] | select(.id == "x") | [.dispute, .disputes[0].verdict, .disputes[0].reason, .attempts]' .harness/features.json)" '[null,"fix","요구는 x 가 2 인데 시험은 3 을 본다",0]'
+  assert_contains "$(h feature brief x)" "[인수 시험 이의의 판정"
+  local out
+  out="$(h feature start x)"
+  assert_contains "$out" "시험 이의 때 보관한 이 기능의 앞 시도"
+  assert_contains "$out" "시험 주인이 시험을 고쳤다: 요구가 2 다 (tests/x.test.sh)"
+  assert_eq "$(cat src/x.js)" "export const x = 2;" "(보관한 구현을 되살렸다)"
+  assert_exit 0 h feature verify x
+}
+
+# 통과하는 시험에는 이의할 것이 없다
+test_dispute_refuses_when_acceptance_passes() {
+  add_disputable_feature x 2
+  h feature start x >/dev/null
+  echo 'export const x = 2;' > src/x.js
+  assert_exit 2 h feature dispute x --reason "틀렸다"
+  assert_eq "$(status_of x)" "pending"
+}
+
+# R5(uphold) · R6: 지키면 시도를 하나 쓰고 구현을 시험에 맞추게 한다. 같은 다툼을 다시 하면 시험 주인을 거치지 않고 사람에게 간다
+test_settle_uphold_counts_attempt_and_repeat_dispute_goes_to_human() {
+  add_disputable_feature x 3
+  h feature start x >/dev/null
+  echo 'export const x = 2;' > src/x.js
+  h feature dispute x --reason "3 은 틀렸다" >/dev/null 2>&1
+  printf 'grep -q "x = 0" src/x.js\n' > tests/x.test.sh   # 시험 주인이 지키며 남긴 변경은 되돌린다
+  assert_exit 0 h feature settle x --verdict uphold --reason "요구 원문은 3 이다 — x 를 3 으로 두면 통과한다"
+  assert_eq "$(cat tests/x.test.sh)" 'grep -q "x = 3" src/x.js'
+  assert_eq "$(jq -c '.features[] | select(.id == "x") | [.status, .attempts, .disputes[0].verdict]' .harness/features.json)" '["pending",1,"uphold"]'
+  assert_contains "$(field_of x lastFailure)" "시험 주인이 시험을 지켰다"
+  h feature start x >/dev/null
+  assert_exit 0 h feature dispute x --reason "그래도 틀렸다"
+  assert_eq "$(jq -r '.features[] | select(.id == "x") | .dispute.waitingFor' .harness/features.json)" "human"
+  assert_exit 0 h feature settle x --verdict human --reason "요구 둘이 부딪힌다" --question "x 는 2 인가 3 인가?"
+  assert_eq "$(jq -c '.features[] | select(.id == "x") | [.status, .dispute.waitingFor, .dispute.question]' .harness/features.json)" '["disputed","human","x 는 2 인가 3 인가?"]'
+}
+
+# R7: 사람이 정하는 운용(loop.decisions: ask)이면 처음 이의부터 사람에게. 커밋 없는 운용은 고친 시험을 기준선에 담는다
+test_dispute_in_ask_mode_goes_to_human_and_ledger_mode_settles_into_baseline() {
+  use_ledger_mode
+  jq '.loop.decisions = "ask"' .harness/project.json > p && mv p .harness/project.json
+  add_disputable_feature x 3
+  h feature preflight >/dev/null 2>&1
+  h feature start x >/dev/null
+  echo 'export const x = 2;' > src/x.js
+  h feature claim x --files src/x.js >/dev/null
+  h feature dispute x --reason "3 은 틀렸다" >/dev/null 2>&1
+  assert_eq "$(jq -r '.features[] | select(.id == "x") | .dispute.waitingFor' .harness/features.json)" "human"
+  printf 'grep -q "x = 2" src/x.js\n' > tests/x.test.sh
+  assert_exit 0 h feature settle x --verdict fix --reason "사람이 고쳤다"
+  assert_eq "$(git show "$(jq -r .tree .harness/baseline.json):tests/x.test.sh")" 'grep -q "x = 2" src/x.js' "(기준선에 담았다)"
+  h feature start x >/dev/null
+  assert_exit 0 h feature verify x
+}
+
+# R4 · R7 · R8: 시험 주인 지시에는 구현자의 사유가 없다. 사람이 판정할 이의는 상태 줄 · 보고서 "사람이 할 일" 에, 판정한 것은 참고 절과 검증 지시에
+test_dispute_prompts_report_and_status_line() {
+  add_disputable_feature x 3
+  h feature start x >/dev/null
+  echo 'export const x = 2;' > src/x.js
+  h feature dispute x --reason "구현자만 아는 사유" >/dev/null 2>&1
+  local owner
+  owner="$(h prompt test-owner x)"
+  assert_contains "$owner" "인수 시험 파일: tests/x.test.sh"
+  assert_contains "$owner" "feature settle x --verdict fix|uphold|human"
+  assert_not_contains "$owner" "구현자만 아는 사유"
+  assert_exit 2 h prompt test-owner nope
+  assert_contains "$(h feature status --line)" "시험 이의 1"
+  assert_eq "$(h feature status --line --json | jq -r .attention)" "false" "(시험 주인을 기다리는 이의는 사람을 부르지 않는다)"
+  assert_eq "$(h loop tick --json | jq -c .disputes)" '["x"]' "(루프가 바퀴 처음에 시험 주인을 띄울 것)"
+  h feature settle x --verdict human --reason "요구가 부딪힌다" --question "2 인가 3 인가?" >/dev/null
+  assert_eq "$(h feature status --line --json | jq -r .attention)" "true"
+  assert_eq "$(h loop tick --json | jq -r '.disputes // "none"')" "none"
+  h trace report --stop-reason needs-human >/dev/null 2>&1
+  assert_contains "$(sed -n '/^## 사람이 할 일/,/^## /p' .harness/runs/report.md)" "- 시험 이의: x — 2 인가 3 인가? (시험: tests/x.test.sh)"
+  printf 'grep -q "x = 2" src/x.js\n' > tests/x.test.sh
+  h feature settle x --verdict fix --reason "사람이 2 로 정했다" >/dev/null
+  h trace report --stop-reason all-done >/dev/null 2>&1
+  assert_contains "$(sed -n '/^## 시험 이의 — 참고/,$p' .harness/runs/report.md)" "- x: 시험을 고침 — 사람이 2 로 정했다 (tests/x.test.sh)"
+  h feature start x >/dev/null
+  h feature verify x >/dev/null 2>&1
+  assert_contains "$(h prompt review x)" "## 시험 주인이 고친 인수 시험"
+  # 구현 지시: 인수 시험 규칙(표준은 결과의 dispute 칸, 단독은 명령)
+  assert_contains "$(h prompt implement x)" "dispute 에 어느 단언이 · 왜를 적어 돌려준다"
+  assert_contains "$(h prompt solo --limit 1)" "feature dispute"
+}
+
+# 구현자 정의는 판정(settle)을 하지 못한다 — 시험 주인 · 사람은 된다
+test_implementer_cannot_settle_dispute() {
+  local deny
+  deny="$(jq -cn '{tool_input: {command: ".harness/bin/harness feature settle x --verdict fix --reason r"}, agent_type: "agent-harness:harness-implementer"}' | CLAUDE_PROJECT_DIR="$PWD" h hook pre-bash)"
+  assert_eq "$(jq -r .hookSpecificOutput.permissionDecision <<<"$deny")" "deny"
+  deny="$(jq -cn '{tool_input: {command: "bash .harness/bin/harness feature settle x --verdict fix --reason r"}, agent_type: "harness-figma-implementer"}' | CLAUDE_PROJECT_DIR="$PWD" h hook pre-bash)"
+  assert_eq "$(jq -r .hookSpecificOutput.permissionDecision <<<"$deny")" "deny"
+  assert_eq "$(jq -cn '{tool_input: {command: ".harness/bin/harness feature settle x --verdict fix --reason r"}, agent_type: "agent-harness:harness-test-owner"}' | CLAUDE_PROJECT_DIR="$PWD" h hook pre-bash)" ""
+  assert_eq "$(jq -cn '{tool_input: {command: ".harness/bin/harness feature dispute x --reason r"}, agent_type: "agent-harness:harness-implementer"}' | CLAUDE_PROJECT_DIR="$PWD" h hook pre-bash)" "" "(이의는 구현자의 길)"
 }
 
 # ── 실행 ────────────────────────────────────────────────────────────
