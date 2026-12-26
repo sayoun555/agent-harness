@@ -237,6 +237,12 @@ auto_commit_enabled() {
 #   샌드박스 안에서 실패했다(docs/troubleshooting/T03-macos-mktemp-ignores-tmpdir.md). 실패하면 1 — 부르는 쪽이 확인한다.
 temp_file() { mktemp "${TMPDIR:-/tmp}/harness.XXXXXX"; }
 
+# 터미널 제어 문자(색 · 커서 이동 같은 CSI)를 걷어 낸다. 명령 실패 출력은 원장 · 구현자와 시험 주인의 프롬프트로 간다.
+#   파이프로 받아도 COLORTERM 등을 보고 색을 내는 도구가 있다(Playwright — 탐침과 현장 f09 의 trace 에서 봄). 글자만 늘고 읽기 어렵다.
+#   LC_ALL=C: 바이트로 다뤄 한글 등 다른 글자는 그대로 지나가게 한다(UTF-8 로케일의 BSD sed 는 깨진 바이트에서 멈출 수 있다).
+#   구분자는 # — 괄호 식 안의 / 를 GNU sed 와 BSD sed 가 다르게 읽지 않게 한다.
+strip_terminal_codes() { LC_ALL=C sed $'s#\x1b\\[[0-9;?]*[ -/]*[@-~]##g'; }
+
 json_update() {
   local file="$1" filter="$2"; shift 2
   local tmp

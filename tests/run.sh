@@ -5969,6 +5969,19 @@ test_dispute_refuses_when_acceptance_passes() {
   assert_eq "$(status_of x)" "pending"
 }
 
+# 실패 출력의 터미널 제어 문자(색 · 커서 이동)는 원장에 남기지 않는다 — 구현자 · 시험 주인 프롬프트로 가는 글이다(Playwright 는 파이프에도 색을 낸다)
+test_step_output_drops_terminal_codes() {
+  printf 'printf "\\033[31mFAIL\\033[0m 한글\\n\\033[1A\\033[2Kdone\\n"; exit 1\n' > tests/x.test.sh
+  git add -A && git commit -qm "test x"
+  add_feature x "x 는 2 다" "bash tests/x.test.sh"
+  h feature start x >/dev/null
+  h feature dispute x --reason "틀렸다" >/dev/null 2>&1
+  local failure
+  failure="$(jq -r '.features[] | select(.id == "x") | .dispute.failure' .harness/features.json)"
+  assert_contains "$failure" "FAIL 한글"
+  assert_eq "$(printf '%s' "$failure" | grep -c $'\x1b')" "0" "(ESC 가 남지 않는다)"
+}
+
 # R5(uphold) · R6: 지키면 시도를 하나 쓰고 구현을 시험에 맞추게 한다. 같은 다툼을 다시 하면 시험 주인을 거치지 않고 사람에게 간다
 test_settle_uphold_counts_attempt_and_repeat_dispute_goes_to_human() {
   add_disputable_feature x 3

@@ -47,7 +47,7 @@ run_step() {
   STEP_LOG="$(temp_file)" || { STEP_LOG=""; STEP_OUTPUT="명령 출력을 받을 임시 파일을 만들지 못했다(TMPDIR=${TMPDIR:-}) — 실행하지 않았다"; return 1; }
   bash -c "$command" > "$STEP_LOG" 2>&1 || code=$?
   STEP_CODE="$code"
-  STEP_OUTPUT="$(tail -n "$(cfg '.loop.failureTailLines')" "$STEP_LOG")"
+  STEP_OUTPUT="$(tail -n "$(cfg '.loop.failureTailLines')" "$STEP_LOG" | strip_terminal_codes)"   # 원본 로그는 그대로 둔다
   [[ "$code" -eq 0 ]] && drop_step_log
   return "$code"
 }
