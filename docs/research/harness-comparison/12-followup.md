@@ -53,6 +53,7 @@
 | f03 | grid | 표준 | 12 | 15 · 14 | [13](13-followup-rules.md) |
 | f04 | jotai | 표준 + fe | 16 | 15 · 15 | [13](13-followup-rules.md) |
 | f05 | mobx | 표준 + fe | 14 | 16 · 17 | [13](13-followup-rules.md) |
-| f06 ~ f09 | 위 넷 | 단독 | 도는 중 | | [14](14-followup-solo.md) |
+| f06 | expression-editor | 단독 | 16 | 16 · 19 | [14](14-followup-solo.md) |
+| f07 ~ f09 | grid · jotai · mobx | 단독 | 도는 중 | | [14](14-followup-solo.md) |
 
 - 결과가 길어 주제별로 나눴다(2026-12-26): 0.3.26 규칙 확인은 [13](13-followup-rules.md), 단독 모드는 [14](14-followup-solo.md).
