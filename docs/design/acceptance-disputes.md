@@ -65,6 +65,7 @@ harness prompt test-owner ID
 
 - 구현자 결과 스키마에 `dispute`(문자열, 선택)를 더한다. 비지 않으면 루프가 `feature dispute ID --reason …` 을 부른다 — 판단 요청(`needsDecision` → `feature ask`)과 같은 길이다. 단독 모드 구현자는 명령을 직접 부른다.
 - `loop tick --json` 결과에 `disputes: [ID…]`(시험 주인을 기다리는 이의, 있을 때만)를 싣는다.
+- `loop run` 의 시작 점검(모델을 부르기 전)도 시험 주인을 기다리는 이의를 할 일로 센다. 그것만 남은 원장에서 "할 일이 없다" 로 끝나면 시험 주인이 영영 뜨지 않는다(T30, 반대 경우 탐침에서 찾음). 사람을 기다리는 이의는 세지 않는다.
 - 시험 주인 결과 스키마: `{verdict: fix|uphold|human, reason, question}`. 판정은 시험 주인이 `feature settle` 로 스스로 남긴다.
 - 루프 결과 `disputed: [ID…]` — 끝날 때 이의 중인 기능. 단계 기록에 `node: test-owner` 가 남는다(`settled-fix` · `settled-uphold` · `needs-human`).
 

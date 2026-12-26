@@ -1823,6 +1823,22 @@ test_loop_run_skips_model_when_nothing_pending() {
   assert_eq "$(test -e "$bin/.called" && echo called || echo skipped)" "skipped" "(할 일이 없으면 토큰 0)"
 }
 
+# T30: 시험 주인을 기다리는 이의만 남았어도 할 일이다 — 루프가 바퀴 처음에 시험 주인을 띄운다. 사람을 기다리는 이의는 할 일이 아니다
+test_loop_run_counts_dispute_waiting_for_owner_as_work() {
+  add_disputable_feature x 2
+  h feature start x >/dev/null
+  h feature dispute x --reason "틀렸다" >/dev/null 2>&1
+  assert_eq "$(status_of x)" "disputed"
+  local bin
+  bin="$(fake_loop_claude done)"
+  env PATH="$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
+  assert_eq "$(test -e "$bin/.called" && echo called || echo skipped)" "called" "(시험 주인을 기다리는 이의)"
+  jq '(.features[] | select(.id == "x") | .dispute.waitingFor) = "human"' .harness/features.json > f && mv f .harness/features.json
+  bin="$(fake_loop_claude done)"
+  assert_exit 0 env PATH="$bin:$PATH" bash "$HARNESS" loop run
+  assert_eq "$(test -e "$bin/.called" && echo called || echo skipped)" "skipped" "(사람을 기다리는 이의만 남으면 모델을 부르지 않는다)"
+}
+
 test_loop_run_skips_model_when_preflight_fails() {
   add_feature a "첫째" 'true'
   echo stray > stray.txt

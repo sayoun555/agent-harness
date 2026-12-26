@@ -70,6 +70,10 @@ def waiting_for($all):
   [(.dependsOn // [])[] as $d | $all[] | select(.id == $d and .status != "passing") | "\(.id)(\(.status))"]
   + [(.waitsFor // [])[] | "\(.)(사람 작업)"];'
 
+# 시험 주인을 기다리는 인수 시험 이의(docs/design/acceptance-disputes.md) — 루프가 바퀴 처음에 시험 주인을 띄운다.
+#   고를 기능은 아니지만 루프가 할 일이다. loop tick 이 넘기고(disputes), loop run 의 시작 점검도 할 일로 센다(T30).
+readonly JQ_OWNER_DISPUTE='def owner_dispute: .status == "disputed" and ((.dispute.waitingFor // "owner") == "owner");'
+
 # 고를 차례: 진행 중인 기능(반려돼 변경이 아직 트리에 있다)을 먼저, 그다음 원장 순서.
 #   진행 중인 기능을 두고 다른 기능을 고르면 그 위에 구현을 쌓아 소유권 검사에서 둘 다 막힌다(현장 보고 J17).
 readonly JQ_PICK_ORDER="$JQ_IN_FLIGHT"' def pick_order: map(select(in_flight)) + map(select(in_flight | not));'

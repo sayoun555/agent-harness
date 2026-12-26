@@ -65,8 +65,9 @@ acquire_lock() {
 }
 
 # ── 모델을 부르기 전 점검 (토큰 0) ──────────────────────────────────
-# 고를 수 있는 기능만 센다 — 앞 기능을 기다리는 기능만 남았으면 모델을 불러도 할 일이 없다
-pending_count() { jq "$JQ_READY"' .features as $all | [.features[] | select(ready($all))] | length' "$(features_file)"; }
+# 고를 수 있는 기능만 센다 — 앞 기능을 기다리는 기능만 남았으면 모델을 불러도 할 일이 없다.
+#   시험 주인을 기다리는 이의도 센다 — 그것만 남은 원장에서 "할 일이 없다" 로 끝나면 시험 주인이 영영 뜨지 않는다(T30).
+pending_count() { jq "$JQ_READY$JQ_OWNER_DISPUTE"' .features as $all | [.features[] | select(ready($all) or owner_dispute)] | length' "$(features_file)"; }
 
 readonly USAGE_WAIT=10   # ready_or_exit: 요금제 사용량만 막았고 --wait-for-reset 이다 — 기다렸다가 다시 본다
 readonly USAGE_READ_TRIES=5       # 기다리는 동안 사용량을 이만큼 잇달아 못 읽으면 끝낸다
@@ -88,7 +89,7 @@ ready_or_exit() {  # ready_or_exit [wait-reset 0|1] → 0 준비됨 · USAGE_WAI
     die "$EXIT_GATE_FAILED" "사전 점검 실패 — 모델을 부르지 않았다"
   fi
   if [[ "$(pending_count)" -eq 0 ]]; then
-    info "✅ loop: 할 일이 없다 (고를 수 있는 pending 0 — 앞 기능을 기다리는 기능은 세지 않는다) — 모델을 부르지 않았다"
+    info "✅ loop: 할 일이 없다 (고를 수 있는 pending · 시험 주인을 기다리는 이의 0 — 앞 기능 · 사람을 기다리는 기능은 세지 않는다) — 모델을 부르지 않았다"
     exit 0
   fi
 }
@@ -440,7 +441,7 @@ cmd_tick() {
   # 시험 주인이 판정할 이의(docs/design/acceptance-disputes.md D5) — 바퀴 처음에 루프가 시험 주인을 띄운다. 이미 부르는 명령에 실어
   #   실행기 호출을 늘리지 않는다(없으면 칸을 싣지 않는다).
   local disputes='[]'
-  [[ -f "$(features_file)" ]] && disputes="$(jq -c '[.features[] | select(.status == "disputed" and (.dispute.waitingFor // "owner") == "owner") | .id]' "$(features_file)")"
+  [[ -f "$(features_file)" ]] && disputes="$(jq -c "$JQ_OWNER_DISPUTE"' [.features[] | select(owner_dispute) | .id]' "$(features_file)")"
   jq -c --argjson s "$stop" --argjson d "$disputes" '. + {stopRequested: $s} + (if ($d | length) > 0 then {disputes: $d} else {} end)' <<<"$usage"
 }
 

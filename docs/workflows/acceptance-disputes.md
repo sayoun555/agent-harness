@@ -102,6 +102,8 @@
 | 지킨 뒤 또 이의 · ask 모드 | `disputes[]` 의 uphold · `loop.decisions` | 처음부터 사람(`waitingFor: human`) |
 | 지켰는데 시도 한도 | `record_failure` | 막힘(blocked) |
 | 구현자가 settle 을 부름 | pre-bash 훅(`agent_type`) | 거부 |
+| 시험 주인을 기다리는 이의만 남은 채 루프 시작 | `loop run` 시작 점검(`owner_dispute`) | 모델을 부르고 첫 바퀴에 시험 주인(T30) |
+| 사람을 기다리는 이의만 남음 | 시작 점검이 0 | "할 일이 없다" — 모델을 부르지 않는다 |
 
 ## 실제 예시
 
