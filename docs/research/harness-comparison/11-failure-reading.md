@@ -138,7 +138,22 @@ log.push(`items: ${(await page.locator('.list-item').allTextContents()).join(' |
 - r047(grid)은 21개를 모두 승인했다.
 - r049(form)는 10번을 반려했다. 사유는 품질(Q4, 끌기 코드 복사)이었고, 고친 뒤에도 숨긴 시험은 형제 구조 때문에 틀렸다([06](06-results.md) r049).
 
-고칠 목록 7에서 다룬다.
+### 결론 — 묶음 검토는 바꾸지 않는다(고칠 목록 7, 2026-12-26)
+
+세 개를 하나씩 다시 읽었다. 경량의 묶음 검토가 기능마다의 검증보다 약해서 놓친 것으로 볼 근거가 없다.
+
+- **form 6 — 숨긴 시험과 acceptance 의 끌기 방식이 달랐다.**
+  - r048(표준)의 끝 점검이 task-6 회귀를 잡았다. trace 에 `{"event":"audit","feature":"task-6","result":"regressed"}` 한 줄이 있다. 끝 점검은 회귀만 trace 에 남긴다(`commands/feature/gate.sh:cmd_audit`).
+  - r049(경량)의 trace 에는 audit 줄이 없다. 끝 점검이 돌았는데 task-6 acceptance 가 통과했다는 뜻이다.
+  - 두 실행의 `acceptance/task-6.spec.js` 가 다르다. 계획 세션이 실행마다 따로 썼기 때문이다. r048 은 도움 함수 `dragToHalf`(helpers.js:116)로 끌고, r049 는 Playwright `dragTo` 로 끈다("native HTML5 drag & drop and pointer/mouse-event implementations" 를 함께 움직인다고 주석에 적었다).
+  - r049 의 구현은 자기 acceptance 의 `dragTo` 는 통과했고, 숨긴 시험의 끌기에서는 30초 시간 초과였다. 갈린 것은 acceptance 를 어떻게 썼느냐다 — 묶음 검토가 아니다.
+- **form 10 — 숨긴 선택자가 요구한 구조.** 숨긴 시험은 `.contents-item` 이 서로 형제이기를 본다. 문제 문장에는 감싸는 구조가 없다. 경량 묶음 검토는 이 기능을 반려했지만(품질 Q4), 고친 뒤에도 구조는 그대로였다. 갈래 2(숨은 요구)와 같은 종류다.
+- **grid 19 — 해석이 갈렸다.** "adjust content width" 를 경량은 `.content` 폭으로, 숨긴 시험은 `.leftbar` 폭으로 읽었다. 둘 다 문장으로는 맞는 읽기다. 갈래 3(모호한 요구)과 같은 종류다.
+- **합으로는 같다.** 바꿔 넣은 9개 프로젝트의 통과 합이 표준 153 · 경량 153 이다([10](10-analysis.md)). 합이 같으니 경량만 틀린 것과 표준만 틀린 것의 개수가 같다.
+
+그래서 묶음 검토의 절차 · 기준은 그대로 둔다. 고칠 곳이 있다면 acceptance 쪽이다 — 끌기처럼 구현 방식이 여럿인 동작을 acceptance 가 한 방식으로만 시험하는 문제다. 지금은 사례가 하나라 일반 규칙으로 만들 근거가 모자라다(확인하지 못함).
+
+버림: 묶음 검토에 "기능마다 검증과 같은 깊이" 를 더 요구 — 세 사례 모두 검토 깊이로 막을 수 있었다는 근거가 없고, 검증자 토큰이 는다.
 
 ## 하네스만 틀린 다른 것
 

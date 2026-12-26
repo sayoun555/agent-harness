@@ -15,7 +15,8 @@ set -uo pipefail
 #   01:34~03:35 에 26 → 82%, 56%p/121분 → 150분이면 69). 추정 55 는 너무 낮았다(07-operations.md "ralph 한도 몫").
 #   harness-light(탐색 조건)은 잰 적이 없어 표준 harness 와 같게 둔다 — 구현자 하나가 게이트까지 돌리고 검증자는 끝에 한 번이라 더 가벼울 것으로 본다(재면 고친다).
 #   민감도 조건(harness-t23 · harness-light-t23)은 같은 하네스에 기록 고침 하나만 다르다 — 같은 몫으로 둔다.
-need_pct() { case "$1" in plain) echo 5 ;; harness|harness-light|harness-t23|harness-light-t23) echo 35 ;; ralph) echo 70 ;; *) echo 85 ;; esac; }
+#   후속 조건(harness-solo · harness-fe · harness-solo-fe)도 잰 적이 없어 같은 몫으로 둔다.
+need_pct() { case "$1" in plain) echo 5 ;; harness|harness-light|harness-t23|harness-light-t23|harness-solo|harness-fe|harness-solo-fe) echo 35 ;; ralph) echo 70 ;; *) echo 85 ;; esac; }
 
 # 주간 보호선: 평소 85%(사용자 작업 몫을 남긴다). GUARD_WEEK_FULL_UNTIL(epoch 초) 전에는 100 — 곧 초기화될 남은 몫을 쓴다.
 #   2026-12-22 사용자 결정("오늘 주간 13% 다 써"): 주간 초기화(21:00) 전 남은 몫은 버려지므로 그때까지만 푼다(07-operations.md "주간 보호선").

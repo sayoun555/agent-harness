@@ -247,4 +247,10 @@ cd /Users/Shared/bench-study/main && BENCH_CLAUDE_BIN=~/bench-study/claude-2.1.3
   - 12-22 에는 r003 이 먼저 다시 돌고 r004 가 이어졌다. 사전 등록의 "그 블록 끝에" 와 순서가 다르지만, 같은 블록 안이라 영향이 작다고 봤다.
 - 세지 않기로 한 실행(r003 두 번째 시도의 첫 92분, r007 의 첫 2분)은 결과 줄이 없어 처음부터 다시 돈다.
 
+**고정판 작업 폴더를 지움(2026-12-26).** 본 실험 · 민감도 실행이 끝난 뒤, 위 점검 3 과 명령이 가리키는 작업 폴더 셋(`harness-frozen` · `harness-frozen-t23` · `tools-main`)과 태그 `bench-prereg-1` · `bench-prereg-1-t23`, 브랜치 `bench/prereg-1-t23` 를 로컬에서 지웠다.
+- 왜: 셋 다 공개 전환(2026-12-24) 전의 옛 히스토리라 개인 메일이 든 커밋에 매달려 있다. 원격에 올리면 안 되는 참조가 로컬에 남아 있으면 실수로 푸시할 수 있다.
+- 지우기 전에 네 참조(`tools-main` 의 커밋 `326eff9` 는 임시 브랜치로)를 git bundle 하나로 묶어 저장소 밖 백업 폴더에 두고, 새로 clone 해 세 커밋이 모두 있는지 확인했다.
+- 다시 돌릴 때: 그 bundle 을 `git fetch <bundle> 'refs/tags/*:refs/tags/*' 'refs/heads/bench/*:refs/heads/bench/*'` 로 들인 뒤 `git worktree add --detach ~/bench-study/harness-frozen bench-prereg-1` 처럼 다시 만든다. 그 뒤 위 점검 · 명령이 그대로 맞다.
+- 후속 실행(지금 판 · 단독 조건)은 고정판이 아니라 그때 커밋의 작업 폴더를 쓴다 — 이 폴더들이 필요 없다(`bench/run-one.sh` 는 `-t23` 조건에만 `HARNESS_T23` 을 요구한다).
+
 **주의.** 긴 실행이 도는 동안 사용자의 Claude 작업도 같은 5시간 창을 쓴다. 인프라 실패로 두 번째 도는 실행은 또 막히면 0점이다.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # bench/run-one.sh <조건> <Web-Bench 프로젝트 폴더> <실행 폴더> <모델 ID> <분 상한> [채점 포트]
-#   조건: plain | ralph | anthropic-ref | harness | harness-light(탐색) | harness-t23 · harness-light-t23(민감도). 한 실행을 처음부터 끝까지: 작업 폴더 → 조건 실행(상한까지) → 채점 · 토큰 · 감사.
+#   조건: plain | ralph | anthropic-ref | harness | harness-light(탐색) | harness-t23 · harness-light-t23(민감도) |
+#         harness-solo · harness-fe · harness-solo-fe(후속 — 지금 판의 단독 모드 · 프론트엔드 기준, research/harness-comparison/12). 한 실행을 처음부터 끝까지: 작업 폴더 → 조건 실행(상한까지) → 채점 · 토큰 · 감사.
 #   설계(사전 등록): docs/research/harness-comparison/04-preregistration.md
 #   네 조건에 같게 두는 것: 같은 SPEC.md 원문 · 같은 시작 폴더(의존성 설치됨, 커밋 하나) · 같은 모델(하위 에이전트까지 강제) ·
 #     사용자 범위 설정 제외 · 웹 검색/가져오기 금지 · 숨긴 자료 읽기 금지 · 같은 시간 상한.
@@ -76,18 +77,23 @@ case "$cond" in
     run_until "$HOME/bench-study/ref-venv/bin/python" "$run/ref/autonomous_agent_demo.py" --project-dir "$work" --model "$model" \
       > "$run/logs/ref.log" 2>&1 ;;
 
-  harness|harness-light|harness-t23|harness-light-t23)   # 이 저장소의 하네스: 계획 세션(원장 + 기능마다 acceptance) → loop run 을 상한까지
+  harness|harness-light|harness-t23|harness-light-t23|harness-solo|harness-fe|harness-solo-fe)   # 이 저장소의 하네스: 계획 세션(원장 + 기능마다 acceptance) → loop run 을 상한까지
     #   harness-light = 같은 고정판의 경량 모드(loop.mode "light") — 본 실험 중 더한 탐색 조건(07-operations.md "탐색 조건 harness-light").
     #   표준이 plain 과 점수는 같고 비용만 12~14배여서, 이미 있는 경량 모드가 비용을 얼마나 줄이고 점수는 어떤지 잰다.
-    loop_mode=""; [[ "$cond" == harness-light* ]] && loop_mode="light"
+    #   harness-solo = 단독 모드(loop.mode "solo", 0.3.27) — 구현자 하나가 기능 여럿. 경량의 루프 비용 절반이 기능마다의 구현자였다(12).
+    #   -fe = 검증 기준에 frontend.md 를 더한다(nextjs 프리셋이 싣는 것). generic 프리셋은 싣지 않아, 0.3.26 에서 고친
+    #     F2(늦게 온 첫 응답 — jotai · mobx 18, 11 "갈래 4")가 고정판과 같은 설정으로는 실리지 않는다. 고친 것을 시험하려고 따로 둔다.
+    loop_mode=""; [[ "$cond" == harness-light* ]] && loop_mode="light"; [[ "$cond" == harness-solo* ]] && loop_mode="solo"
+    criteria='[]'; [[ "$cond" == *-fe ]] && criteria='["frontend.md"]'
     bash "$harness_home/bin/harness" init --preset generic --no-git-hooks --no-plugin > "$run/logs/harness-init.log" 2>&1
     pw="$(jq -c '.mcp.recommended[0]' "$harness_home/presets/nextjs.json")"
     # claudeArgs 는 기본값(--permission-mode acceptEdits --allowedTools …,Workflow,Agent)에 덧붙인다 — 덮어썼더니 Workflow 허용이 빠져
     #   -p 에서 "Review dynamic workflow before running" 으로 거부됐다(스모크 시험). 본 세션도 같은 모델로(--model, 안 주면 기본 모델).
     defaults="$(jq -c '.loop.headless.claudeArgs // []' "$harness_home/presets/_defaults.json")"
-    jq --arg m "$model" --arg s "$run/settings.json" --argjson pw "$pw" --argjson d "$defaults" --arg mode "$loop_mode" '
+    jq --arg m "$model" --arg s "$run/settings.json" --argjson pw "$pw" --argjson d "$defaults" --arg mode "$loop_mode" --argjson cr "$criteria" '
       .loop.models = {runner: $m, implementer: $m, reviewer: $m} | .loop.headless.isolate = true
       | (if $mode == "" then . else .loop.mode = $mode end)
+      | (if ($cr | length) == 0 then . else .review.criteria = $cr end)
       | .loop.headless.claudeArgs = ($d + ["--model", $m, "--disallowedTools", "WebFetch,WebSearch", "--settings", $s])
       | .app.startCommand = "npm start" | .mcp.recommended = [$pw]' .harness/project.json > p.json && mv p.json .harness/project.json
     git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "harness init"
