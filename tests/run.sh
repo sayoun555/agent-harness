@@ -5994,6 +5994,7 @@ test_prompt_plan_follows_decision_mode() {
   assert_contains "$out" "먼저 찾는다"
   assert_contains "$out" '"by":"plan"'
   assert_contains "$out" "사람에게 묻지 않는다"
+  assert_contains "$out" "\"있다\" 가 아니라 \"보인다\" 로 확인한다"
   jq '.loop.decisions = "ask"' .harness/project.json > p && mv p .harness/project.json
   assert_contains "$(h prompt plan)" "모두 합쳐 3개까지"
   assert_eq "$(h prompt plan --json | jq -r '.prompt | startswith("[계획")')" "true"
