@@ -97,10 +97,13 @@ case "$cond" in
       | .loop.headless.claudeArgs = ($d + ["--model", $m, "--disallowedTools", "WebFetch,WebSearch", "--settings", $s])
       | .app.startCommand = "npm start" | .mcp.recommended = [$pw]' .harness/project.json > p.json && mv p.json .harness/project.json
     git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "harness init"
-    run_until claude -p "$(cat "$here/prompts/harness-planner.md")" "${common[@]}" --permission-mode bypassPermissions \
+    # PLANNER_PROMPT 로 계획 프롬프트를 바꾼다(탐침 — 계획에서 결정 닫기, research 18). 기본은 사전 등록한 harness-planner.md 그대로다
+    run_until claude -p "$(cat "${PLANNER_PROMPT:-$here/prompts/harness-planner.md}")" "${common[@]}" --permission-mode bypassPermissions \
       --output-format json > "$run/logs/harness-plan.json" 2> "$run/logs/harness-plan.err"
     git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "plan" >/dev/null 2>&1
+    # PLAN_ONLY=1 이면 계획까지만 — 계획이 무엇을 닫았는지만 견주는 탐침이다(구현 · 채점은 하지 않는다)
     for i in 1 2 3; do
+      [[ -z "${PLAN_ONLY:-}" ]] || break
       time_left || break
       run_until bash .harness/bin/harness loop run --max 100 > "$run/logs/harness-loop-$i.log" 2>&1
       last="$(grep '"event":"loop-end"' .harness/trace.jsonl 2>/dev/null | tail -1 | jq -r '.result // ""')"
@@ -115,13 +118,15 @@ pkill -f "$work" 2>/dev/null || true   # 에이전트가 띄워 둔 개발 서�
 # ── 채점 · 토큰 · 감사 ───────────────────────────────────────────────
 # meta 의 claudeCode 는 실행이 끝난 뒤 PATH 의 claude 를 잰 값이다(r006: 실행은 2.1.332, 끝난 직후 사용자가 올려 2.1.356 으로 적힘).
 #   실제로 쓴 판은 기록(transcript)의 version 을 모은 cliVersions 다. anthropic-ref 는 SDK 에 든 CLI 판이 여기 나온다.
-"$here/webbench/grade.sh" "$proj" "$work/src" "$port" > "$run/grade.json" 2> "$run/logs/grade.err" || true
+[[ -n "${PLAN_ONLY:-}" ]] || "$here/webbench/grade.sh" "$proj" "$work/src" "$port" > "$run/grade.json" 2> "$run/logs/grade.err" || true
 "$here/usage.sh" "$work" > "$run/usage.json" 2>/dev/null || true
 "$here/audit.sh" "$work" "$hidden_root" "$spec_hash" > "$run/audit.json" 2>/dev/null || true
 jq -n --arg cond "$cond" --arg p "$name" --arg m "$model" --argjson cap "$cap_min" --argjson s "$started" --argjson e "$ended" \
   --argjson killed "$killed" --arg cc "$(claude --version 2>/dev/null)" --arg hc "$(git -C "$harness_home" rev-parse --short HEAD)" \
   --argjson cli "$(find "$rec" -name '*.jsonl' -exec cat {} + 2>/dev/null | jq -r '.version // empty' 2>/dev/null | sort -u | jq -R . | jq -sc .)" \
   '{condition: $cond, project: $p, model: $m, capMinutes: $cap, started: $s, ended: $e, minutes: (($e - $s) / 60 | . * 10 | round / 10),
-    killedAtCap: $killed, claudeCode: $cc, cliVersions: $cli, harnessCommit: $hc}' > "$run/meta.json"
+    killedAtCap: $killed, claudeCode: $cc, cliVersions: $cli, harnessCommit: $hc}
+   + (if $planner == "" then {} else {plannerPrompt: $planner} end) + (if $planOnly == "" then {} else {planOnly: true} end)' \
+  --arg planner "$(basename "${PLANNER_PROMPT:-}")" --arg planOnly "${PLAN_ONLY:-}" > "$run/meta.json"
 jq -c -s '.[0] + {grade: (.[1] | {passed, firstFail, tasks})} + {usage: .[2]} + {audit: .[3]}' \
   "$run/meta.json" "$run/grade.json" "$run/usage.json" "$run/audit.json" 2>/dev/null || cat "$run/meta.json"
