@@ -29,9 +29,9 @@ reopen_for_new_definition() {  # reopen_for_new_definition <id> <무엇이 바�
 
 cmd_edit() {
   local id="${1:-}" patch='{}' changed=() value deps problem claude_design; shift || true
-  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature edit ID [--desc 설명] [--acceptance 명령] [--design 문서] [--figma 링크] [--claude-design 링크 [--screens 사본 폴더]] [--depends-on a,b] [--workspaces a,b]  (빈 값이면 지운다: --depends-on '')"
+  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature edit ID [--desc 설명] [--acceptance 명령] [--decisions-json JSON] [--design 문서] [--figma 링크] [--claude-design 링크 [--screens 사본 폴더]] [--depends-on a,b] [--workspaces a,b]  (빈 값이면 지운다: --depends-on '')"
   require_features_file; require_feature "$id"
-  if has_flag --desc "$@" || has_flag --acceptance "$@"; then
+  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --decisions-json "$@"; then
     [[ "$(feature_field "$id" status)" != "$STATUS_PASSING" ]] \
       || die "$EXIT_USAGE" "통과한 기능($id)의 설명 · 완료 기준은 바꾸지 않는다 — 기록과 어긋난다. 바뀐 요구는 새 기능으로 추가하거나, 결정이 바뀌어 이 기능의 요구가 달라졌으면 feature reopen $id --reason 이유 로 다시 연 뒤 고친다"
   fi
@@ -42,6 +42,11 @@ cmd_edit() {
   if has_flag --acceptance "$@"; then
     value="$(flag_value --acceptance "$@")"; [[ -n "$value" ]] || die "$EXIT_USAGE" "--acceptance 는 비울 수 없다"
     patch="$(jq -c --arg v "$value" '. + {acceptance: $v}' <<<"$patch")"; changed+=("완료 기준")
+  fi
+  # 결정 목록 전체를 바꾼다('[]' 는 지운다) — 계획이 정한 것(by: plan)을 계획 · 사람이 고칠 때(docs/design/plan-decisions.md R3)
+  if has_flag --decisions-json "$@"; then
+    value="$(decisions_json_or_die "$(flag_value --decisions-json "$@")")" || exit "$EXIT_USAGE"
+    patch="$(jq -c --argjson v "$value" '. + {decisions: (if ($v | length) == 0 then null else $v end)}' <<<"$patch")"; changed+=(결정)
   fi
   if has_flag --design "$@"; then
     patch="$(jq -c --arg v "$(flag_value --design "$@")" '. + {designDoc: (if $v == "" then null else $v end)}' <<<"$patch")"; changed+=("설계 문서")
@@ -85,7 +90,7 @@ cmd_edit() {
     require_known_workspaces "$value"
     patch="$(jq -c --argjson v "$(workspaces_json "$value")" '. + {workspaces: (if ($v | length) == 0 then null else $v end)}' <<<"$patch")"; changed+=(워크스페이스)
   fi
-  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --design · --figma · --claude-design · --security · --depends-on · --workspaces)"
+  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --decisions-json · --design · --figma · --claude-design · --security · --depends-on · --workspaces)"
   # null 은 그 칸을 지운다(설계 문서 · Figma · 앞 기능 · 워크스페이스 해제)
   json_update "$(features_file)" \
     '(.features[] | select(.id == $id)) |= ((. + $patch) | delpaths([$patch | to_entries[] | select(.value == null) | [.key]]))' \
@@ -94,7 +99,7 @@ cmd_edit() {
   #   Claude Design 사본은 구현 · 검증의 계약이라 바뀌면 판정의 근거가 사라진다(설계 결정 D4). Figma 는 링크가 가리키는 노드가
   #   살아서 바뀌어 왔으니 지금처럼 다시 열지 않는다.
   #   보안 표시가 바뀌면 대조표 항목(보안 기준)이 바뀐다 — 같은 까닭으로 다시 연다
-  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --design "$@" || has_flag --workspaces "$@" || has_flag --claude-design "$@" || has_flag --security "$@"; then
+  if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --decisions-json "$@" || has_flag --design "$@" || has_flag --workspaces "$@" || has_flag --claude-design "$@" || has_flag --security "$@"; then
     reopen_for_new_definition "$id" "$(IFS=,; echo "${changed[*]}") 이(가)"
   fi
   trace_add edit "$(jq -cn --arg id "$id" --arg what "$(IFS=,; echo "${changed[*]}")" '{feature: $id, changed: $what}')"

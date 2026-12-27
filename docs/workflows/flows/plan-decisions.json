@@ -1,0 +1,99 @@
+{
+  "title": "계획에서 결정 닫기 — 명세 전체를 보는 계획이 열린 겉 동작을 정한다",
+  "summary": "기능 목록을 원장에 넣기 전에, 명세 전체를 보는 계획이 기능마다 열린 겉 동작(밖에서 보이는데 설명이 정하지 않은 것)을 찾는다. 명세 · 저장소에서 먼저 찾고, 없으면 기본값으로 정해 기능의 결정(by: plan)과 인수 시험에 적는다. 구현자는 정하지 않고 따른다. 사람은 보고서에서 참고로 본다.",
+  "lanes": [
+    {"id": "planner", "label": "계획(스킬 · 무인 계획)", "color": "purple"},
+    {"id": "harness", "label": "하네스 CLI", "color": "blue"},
+    {"id": "human", "label": "사람", "color": "orange", "human": true},
+    {"id": "implementer", "label": "구현자", "color": "green"}
+  ],
+  "steps": [
+    {
+      "lane": "planner",
+      "title": "명세 읽기 · 기능 나누기",
+      "text": "명세를 끝까지 읽고 기능을 작게 나눈다(id · desc · acceptance · 앞 기능). 아직 원장에 넣지 않는다.",
+      "why": "구현자는 자기 기능 설명 한 덩이만 받는다. 명세 전체와 뒤 기능의 설명을 보는 것은 계획뿐이다 — 후속 실험에서 공통 밖으로 잃은 22개 중 17개가 구현자의 겉 동작 선택이었다(research 15).",
+      "code": "skills/harness/SKILL.md",
+      "out": "기능 목록 초안"
+    },
+    {
+      "lane": "harness",
+      "title": "계획 규칙 내기",
+      "text": "prompt plan 이 결정 닫기 규칙을 낸다: 열린 겉 동작 갈래 · 먼저 찾기 · 기본값 · 기록 명령. 원장이 없어도 된다. 마지막 절은 loop.decisions(assume · ask)를 따른다.",
+      "why": "스킬 · 무인 계획 · 벤치 탐침이 같은 글 하나를 읽어야 판과 함께 바뀐다(설계 D1). 시험: test_prompt_plan_follows_decision_mode.",
+      "code": ["lib/prompts.sh:plan_rules", "lib/prompts.sh:emit_plan_prompt", "commands/prompt.sh"],
+      "out": "규칙 글"
+    },
+    {
+      "lane": "planner",
+      "title": "열린 겉 동작 찾기",
+      "text": "기능마다 밖에서 보이는데 설명이 정하지 않은 것을 꼽는다: 처음 · 빈 상태, 표현(순서쌍 · 형식 · 문구), 동작 뒤, 순서 · 범위, 실패 때. 밖에서 안 보이는 것은 정하지 않는다.",
+      "why": "탐침 ① 뒤에도 남은 실패는 빈 이동 기록을 숨김 · 리플레이 시작 수처럼 저장소에 답이 없는 겉 동작이었다(research 16). 내부까지 정하면 구현자의 몫을 뺏고 시험이 구현에 묶인다.",
+      "code": "lib/prompts.sh:plan_rules",
+      "out": "기능마다 열린 겉 동작"
+    },
+    {
+      "lane": "planner",
+      "title": "먼저 찾기",
+      "text": "같은 기능의 다른 문장, 다른 기능의 설명(뒤 기능 포함), 저장소의 같은 것의 표현에서 답을 찾는다. 같은 대상을 두 곳에서 나타내면 같은 순서 · 형식이다.",
+      "why": "찾으면 알 수 있는 사실은 결정이 아니다. 환경을 탐색하면 막힘을 61% 찾고 명세만 보면 11% 였다(HiL-Bench, research 1절).",
+      "code": "lib/prompts.sh:plan_rules",
+      "out": "찾은 것 · 못 찾은 것"
+    },
+    {
+      "lane": "planner",
+      "title": "기본값으로 정하기",
+      "text": "못 찾은 것만 정한다. 요구에 없는 조건 · 동작을 더하지 않는다. 명세가 이름을 준 요소는 비어 있어도 둔다. 관례를 따르고 벗어나면 까닭을 적는다.",
+      "why": "구현자 규칙(되돌리기 쉽고 범위가 가장 작은)과 같은 방향이다(설계 D3). 숨기기 · 조건부 표시는 더한 동작이다 — 탐침 ① 의 여섯 번 모두 빈 기록을 숨겨 같은 단언에서 멈췄다(research 16). '흔한 관례' 는 견준 연구가 없어 버렸다.",
+      "code": "lib/prompts.sh:plan_rules",
+      "out": "결정(질문 → 답 · 근거)"
+    },
+    {
+      "lane": "planner",
+      "title": "인수 시험에 적기",
+      "text": "인수 시험이 정한 것을 확인하게 쓴다. 정한 것과 다르게 만들어도 통과하면 닫은 것이 아니다. 정하지 않은 것은 단언하지 않는다.",
+      "why": "시험이 안 보면 구현자가 달리 해도 통과한다 — 결정이 아니다(설계 D4). 기능마다 몇 개만 — 다 적으려 하면 시험이 구현 세부에 묶인다.",
+      "code": "lib/prompts.sh:plan_rules",
+      "out": "acceptance 파일"
+    },
+    {
+      "lane": "human",
+      "title": "표 확인",
+      "text": "스킬 1B 가 기능 표를 보여 주고 확인을 받는다. 정한 것은 '정한 것' 열에 함께 보인다. ask 모드면 되돌리기 어려운 것만 모두 합쳐 3개까지 묻는다.",
+      "why": "사람 손을 늘리지 않는다. 묻는 것은 ask 모드의 되돌리기 어려운 것뿐이다(spec-kit 최대 3개 · 설계 D5). 모델은 언제 물을지 잘 모른다(Ask-F1 37.4%).",
+      "out": "확인 · 답"
+    },
+    {
+      "lane": "harness",
+      "title": "원장에 넣기",
+      "text": "feature add --decisions-json 이 결정을 by: plan 으로 남긴다. 질문 · 답이 비거나 by 가 plan · human 밖이면 거부한다. 고칠 때는 feature edit --decisions-json(통과한 기능은 거부).",
+      "why": "기존 decisions[] 에 by 를 더했다 — 구현 지시 · 시험 주인 · 보고서가 이미 읽는다(설계 D2). by 가 없으면 사람이라 이전 원장 · design import 가 그대로다. 시험: test_add_validates_plan_decisions · test_edit_replaces_decisions_and_refuses_passing.",
+      "code": ["lib/features.sh:decisions_json_or_die", "commands/feature/prepare.sh:cmd_add", "commands/feature/manage.sh:cmd_edit"],
+      "out": "원장 decisions[] (by: plan)"
+    },
+    {
+      "lane": "implementer",
+      "title": "따라 구현",
+      "text": "구현 지시에 '[계획에서 정한 것 — 그대로 따른다. 인수 시험이 이것을 확인한다]' 블록이 사람 결정과 따로 들어간다. 시험 주인 지시에도 따로 보인다.",
+      "why": "구현자는 정하지 않고 따른다. 시험 주인이 계획의 결정을 확인하는 단언을 '요구에 없는 단언' 으로 지우지 않게 따로 보인다. 시험: test_plan_decisions_render_apart_from_human_ones.",
+      "code": ["lib/prompts.sh:feature_brief_block", "lib/prompts.sh:test_owner_prompt"],
+      "out": "구현"
+    },
+    {
+      "lane": "harness",
+      "title": "보고서 참고 절",
+      "text": "보고서에 '## 계획에서 정한 것 — 참고' 가 원장 순서로 열 줄, 나머지는 개수와 전체를 보는 명령으로 나온다. 할 일이 아니다.",
+      "why": "할 일에 두면 진짜 할 일(판단 · 승인 · 막힘)이 묻힌다 — 대신 정한 것을 참고로 옮긴 까닭과 같다(0.3.28, research 3절). 숨기지는 않는다.",
+      "code": "lib/report.sh:build_report",
+      "out": "report.md"
+    }
+  ],
+  "edges": [
+    {"from": 4, "to": 6, "label": "찾음 — 근거와 함께"},
+    {"from": 6, "to": 8, "label": "무인 · 확인 없음"}
+  ],
+  "exits": [
+    {"from": 8, "label": "JSON 틀림 · 통과한 기능", "title": "종료 2", "text": "형식 안내 · 통과한 기능은 feature reopen 뒤에"},
+    {"from": 9, "label": "결정이 요구와 어긋남", "title": "이의 · 판단 요청", "text": "인수 시험이면 이의(시험 주인), 아니면 판단 요청"}
+  ]
+}

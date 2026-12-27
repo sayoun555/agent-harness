@@ -5985,6 +5985,66 @@ test_dispute_refuses_when_acceptance_passes() {
   assert_eq "$(status_of x)" "pending"
 }
 
+# 계획 — 결정 닫기(docs/design/plan-decisions.md). R1 · R6: 규칙은 prompt plan 한곳이고, 묻는지는 loop.decisions 를 따른다. 원장이 없어도 낸다
+test_prompt_plan_follows_decision_mode() {
+  rm -f .harness/features.json
+  local out
+  out="$(h prompt plan)"
+  assert_contains "$out" "[계획 — 결정 닫기]"
+  assert_contains "$out" "먼저 찾는다"
+  assert_contains "$out" '"by":"plan"'
+  assert_contains "$out" "사람에게 묻지 않는다"
+  jq '.loop.decisions = "ask"' .harness/project.json > p && mv p .harness/project.json
+  assert_contains "$(h prompt plan)" "모두 합쳐 3개까지"
+  assert_eq "$(h prompt plan --json | jq -r '.prompt | startswith("[계획")')" "true"
+}
+
+# R2: 계획이 정한 것은 by: plan 으로 남는다. by 가 plan · human 밖이거나 질문 · 답이 비면 거부한다. by 가 없으면 사람의 결정이다
+test_add_validates_plan_decisions() {
+  h feature add --id a --desc "a" --acceptance true --decisions-json '[{"question":"빈 목록","answer":"보인다","by":"plan"}]' >/dev/null
+  assert_eq "$(jq -r '.features[] | select(.id == "a") | .decisions[0].by' .harness/features.json)" "plan"
+  h feature add --id b --desc "b" --acceptance true --decisions-json '[{"question":"q","answer":"a"}]' >/dev/null
+  assert_eq "$(jq -r '.features[] | select(.id == "b") | .decisions[0].by // "없음"' .harness/features.json)" "없음"
+  assert_exit 2 h feature add --id c --desc "c" --acceptance true --decisions-json '[{"question":"q","answer":"a","by":"ai"}]'
+  assert_exit 2 h feature add --id c --desc "c" --acceptance true --decisions-json '[{"question":"q","answer":""}]'
+  assert_exit 2 h feature add --id c --desc "c" --acceptance true --decisions-json '{}'
+  assert_eq "$(jq -r '[.features[] | select(.id == "c")] | length' .harness/features.json)" "0"
+}
+
+# R3: edit --decisions-json 은 목록 전체를 바꾸고('[]' 는 지운다), 통과한 기능은 거부한다(기록과 어긋난다 — reopen 뒤에)
+test_edit_replaces_decisions_and_refuses_passing() {
+  add_feature x "x" true
+  h feature edit x --decisions-json '[{"question":"처음 값","answer":"0","by":"plan"}]' >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "x") | [.decisions[].answer]' .harness/features.json)" '["0"]'
+  h feature edit x --decisions-json '[]' >/dev/null
+  assert_eq "$(jq -r '.features[] | select(.id == "x") | has("decisions")' .harness/features.json)" "false"
+  jq '(.features[] | select(.id == "x") | .status) = "passing"' .harness/features.json > f && mv f .harness/features.json
+  assert_exit 2 h feature edit x --decisions-json '[{"question":"처음 값","answer":"1","by":"plan"}]'
+}
+
+# R4 · R5: 구현 · 시험 주인 지시는 계획의 결정과 사람의 결정을 가려 보이고, 보고서는 계획의 결정을 참고로 싣는다
+test_plan_decisions_render_apart_from_human_ones() {
+  h feature add --id x --desc "x" --acceptance true \
+    --decisions-json '[{"question":"저장소","answer":"Redis"},{"question":"빈 목록","answer":"보인다","reason":"명세가 이름을 줬다","by":"plan"}]' >/dev/null
+  git add -A && git commit -qm "add x"
+  local out
+  out="$(h prompt implement x)"
+  assert_contains "$out" "[사람이 내린 결정 — 그대로 따른다]
+- 저장소 → Redis"
+  assert_contains "$out" "[계획에서 정한 것 — 명세 전체를 보고 정한 겉 동작이다. 그대로 따른다. 인수 시험이 이것을 확인한다]
+- 빈 목록 → 보인다 (근거: 명세가 이름을 줬다)"
+  jq '(.features[] | select(.id == "x")) |= (.status = "disputed" | .dispute = {reason: "r", files: [], failure: "f", waitingFor: "owner"})' .harness/features.json > f && mv f .harness/features.json
+  out="$(h prompt test-owner x)"
+  assert_contains "$out" "사람이 내린 결정
+- 저장소 → Redis"
+  assert_contains "$out" "계획에서 정한 것(명세 전체를 보고 정한 겉 동작"
+  h trace report >/dev/null 2>&1
+  out="$(cat .harness/runs/report.md)"
+  assert_contains "$out" "## 계획에서 정한 것 — 참고"
+  assert_contains "$out" "- x: 빈 목록 → 보인다"
+  assert_not_contains "$out" "- x: 저장소 → Redis"
+}
+
 # 실패 출력의 터미널 제어 문자(색 · 커서 이동)는 원장에 남기지 않는다 — 구현자 · 시험 주인 프롬프트로 가는 글이다(Playwright 는 파이프에도 색을 낸다)
 test_step_output_drops_terminal_codes() {
   printf 'printf "\\033[31mFAIL\\033[0m 한글\\n\\033[1A\\033[2Kdone\\n"; exit 1\n' > tests/x.test.sh

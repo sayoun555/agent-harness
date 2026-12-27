@@ -39,6 +39,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    - 테스트 환경이 없으면 "테스트 환경 구성" 을 첫 기능으로 둔다.
    - 기능 분해의 acceptance 는 그 기능 파일 검증 계획의 인수 확인 명령에서 가져온다. 칸 안의 파이프는 `\|` 로 쓴다.
    - 설계 결정의 "이유" 칸에 왜 그 선택인가와 버린 선택지를 짧게 적는다(길면 결정 기록 문서 경로). 사람 결정은 이유와 함께 구현 지시문에 들어간다.
+   - 기능 파일을 쓸 때 `.harness/bin/harness prompt plan` 의 열린 겉 동작 갈래(처음 · 빈 상태 · 표현 · 동작 뒤 · 순서 · 실패 때)로 빈 곳이 없는지 본다. 명세 전체 · 저장소에서 먼저 찾고, 없으면 정해 연산 명세 · 화면 상태에 적는다. 인수 확인이 그것을 본다.
    - 기능 분해의 "앞 기능" 칸은 1B 2의 `--depends-on` 과 같은 기준으로만 채운다(없으면 `-`). 앞 기능은 표에서 위에 둔다.
    - 사람이 줘야 하는 산출물(시험용 고정본 · 데이터 검수 · 템플릿 · 정답 라벨) · 사람이 하는 실측에 기대는 기능이 있으면 "사람 작업" 표에 적는다(id · 내용 · 막는 기능). 그 기능을 범위 밖으로 빼지 않는다.
    - 기본 동작 점검: `design criteria` 끝의 "기본 동작 점검 항목" 마다 표에 판단을 남긴다. 항목은 질문이지 의무가 아니다.
@@ -109,10 +110,11 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    - `acceptance`: 이 기능이 되면 통과하고 안 되면 실패하는 **실행 가능한 명령**. 가능하면 이 저장소의 기존 테스트 명령을 쓴다. 테스트가 없으면 그 기능을 확인하는 가장 작은 명령(특정 테스트 파일 실행, grep, 스크립트)을 쓴다.
      요구가 두 갈래로 읽히면 "둘 중 아무거나 통과" 로 쓰지 않는다. 둘을 함께 만족할 수 있으면 둘 다 요구하고, 아니면 한 갈래를 골라 desc 에 적는다 — 느슨한 acceptance 는 구현이 약한 쪽을 고르게 둔다.
    - 앞 기능(`--depends-on`)은 **앞 기능이 고친 파일을 다시 고치거나, 앞 기능의 결과(코드 · 테스트)를 써야 할 때만** 붙인다. 붙이면 앞 기능이 통과할 때까지 루프가 고르지 않는다. 습관처럼 붙이면 모든 기능이 한 줄로 선다.
-3. 표로 한 번 보여 주고 확인을 받는다. 확인 전에는 원장에 넣지 않는다.
+   - **결정 닫기.** 나눈 뒤, 원장에 넣기 전에 `.harness/bin/harness prompt plan` 을 읽고 그대로 한다. 기능마다 열린 겉 동작(처음 · 빈 상태 · 표현 · 동작 뒤 · 순서 · 실패 때)을 명세 전체 · 저장소에서 먼저 찾고, 없으면 정해서 `--decisions-json`(`by: "plan"`)과 acceptance 에 적는다. 구현자는 자기 기능 설명만 받아 이것을 혼자 정하게 된다(docs/design/plan-decisions.md).
+3. 표로 한 번 보여 주고 확인을 받는다. 확인 전에는 원장에 넣지 않는다. 계획에서 정한 것은 "정한 것" 열에 함께 보인다(ask 모드면 `prompt plan` 7 에 따라 되돌리기 어려운 것만 3개까지 묻는다).
 4. 확인되면 기능마다 추가한다.
    ```bash
-   .harness/bin/harness feature add --id ID --desc '설명' --acceptance '명령'
+   .harness/bin/harness feature add --id ID --desc '설명' --acceptance '명령' [--decisions-json '[{"question":"…","answer":"…","reason":"…","by":"plan"}]']
    ```
    워크스페이스 프로젝트면 기능이 바꿀 워크스페이스를 `--workspaces server,web` 으로 붙인다(1A 5의 워크스페이스 열과 같다).
 5. 원장 파일만 커밋한다. 다른 파일은 스테이징하지 않는다. 루프는 깨끗한 작업 트리에서만 시작하기 때문이다.
@@ -121,7 +123,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    ```
    다른 변경이 이미 작업 트리에 있으면 커밋하지 말고, 루프 전에 그 변경을 커밋하거나 stash 해야 한다고 알린다.
 6. `.harness/features.json` 은 Edit·Write 로 직접 고치지 않는다. 훅이 거부한다. 등록한 기능은 명령으로 고친다:
-   `feature edit ID [--desc …] [--acceptance …] [--depends-on a,b] [--workspaces a,b]` · `feature remove ID` · `feature move ID --before 다른ID`.
+   `feature edit ID [--desc …] [--acceptance …] [--decisions-json …] [--depends-on a,b] [--workspaces a,b]` · `feature remove ID` · `feature move ID --before 다른ID`.
 
 ## 2A. 루프 실행 ("루프 돌려 줘")
 

@@ -42,7 +42,7 @@ cmd_add() {
   fi
   require_known_workspaces "$(flag_value --workspaces "$@")"
   workspaces="$(workspaces_json "$(flag_value --workspaces "$@")")"
-  jq -e 'type == "array"' <<<"${decisions:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--decisions-json 은 [{question, answer, reason?}] 배열"
+  decisions="$(decisions_json_or_die "${decisions:-[]}")" || exit "$EXIT_USAGE"   # 계획이 정한 것은 by: plan(docs/design/plan-decisions.md)
   jq -e 'type == "array"' <<<"${baseline:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--baseline-json 은 [{id, title, how}] 배열"
   file="$(features_file)"
   [[ -f "$file" ]] || { mkdir -p "$(dirname "$file")"; echo '{"features":[]}' > "$file"; }

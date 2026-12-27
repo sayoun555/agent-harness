@@ -53,10 +53,16 @@ feature_brief_block() {  # feature_brief_block <id>
     + (if (.baseline // []) | length > 0
        then "\n\n[이 기능이 맡은 기본 동작 — 설계에서 반영하기로 했다]\n" + ([.baseline[] | "- \(.id) \(.title): \(.how)"] | join("\n"))
        else "" end)
-    + (if (.decisions // []) | length > 0
-       then "\n\n[사람이 내린 결정 — 그대로 따른다]\n"
-            + ([.decisions[] | "- \(.question) → \(.answer)" + (if (.reason // "") != "" then " (이유: \(.reason))" else "" end)] | join("\n"))
-       else "" end)
+    + ([(.decisions // [])[] | select((.by // "human") != "plan")] as $human
+       | if ($human | length) > 0
+         then "\n\n[사람이 내린 결정 — 그대로 따른다]\n"
+              + ([$human[] | "- \(.question) → \(.answer)" + (if (.reason // "") != "" then " (이유: \(.reason))" else "" end)] | join("\n"))
+         else "" end)
+    + ([(.decisions // [])[] | select(.by == "plan")] as $plan
+       | if ($plan | length) > 0
+         then "\n\n[계획에서 정한 것 — 명세 전체를 보고 정한 겉 동작이다. 그대로 따른다. 인수 시험이 이것을 확인한다]\n"
+              + ([$plan[] | "- \(.question) → \(.answer)" + (if (.reason // "") != "" then " (근거: \(.reason))" else "" end)] | join("\n"))
+         else "" end)
     + (if (.assumptions // []) | length > 0
        then "\n\n[앞 시도에서 사람 대신 정한 것 — 사람이 아직 보지 않았다. 바꿀 까닭이 없으면 그대로 따른다(바꾸면 feature assume 으로 다시 남긴다)]\n"
             + ([.assumptions[] | "- \(.question) → \(.choice)" + (if (.why // "") != "" then " (이유: \(.why))" else "" end)] | join("\n"))
@@ -449,17 +455,60 @@ remember_review_start() {  # remember_review_start <id>
 # 시험 주인 지시(docs/design/acceptance-disputes.md R4 · D2). 구현자가 인수 시험이 틀렸다고 이의한 기능을, 구현하지 않은 에이전트가
 #   요구 · 시험 · 실패 출력만 보고 판정한다. 구현자의 이의 사유는 싣지 않는다 — LLM 판정자는 설명에 끌린다(2505.16222 · 2508.12358).
 #   실패 출력은 객관적이라 싣는다. 구현은 보관돼 트리에 없으니 "구현이 없어서 실패" 는 판정의 근거가 아니라고 적는다.
+# 계획 — 결정 닫기(docs/design/plan-decisions.md). 구현자는 자기 기능 설명 한 덩이만 받아, 명세에 없는 겉 동작을 혼자 정했다 —
+#   후속 실험에서 공통 밖으로 잃은 22개 중 17개(research 15). 명세 전체를 보는 계획이 닫는다(research autonomous-decisions 1절).
+#   스킬(1A · 1B) · 무인 계획 · 벤치 탐침이 이 글 하나를 읽는다(D1). 계획은 원장을 만들기 전이라 원장이 없어도 낸다.
+plan_rules() {
+  cat <<'RULES'
+[계획 — 결정 닫기] 기능을 원장에 넣기 전에 한다. 구현자는 자기 기능의 설명 한 덩이만 받는다. 명세 전체와 다른 기능의 설명을 보는 것은 지금뿐이다 — 구현자가 혼자 정하게 될 겉 동작을 여기서 닫는다.
+
+1. 명세 전체를 끝까지 읽은 뒤, 기능마다 열린 겉 동작을 찾는다. 밖에서 보이는데(화면 · 출력 · 응답) 설명이 정하지 않은 것이다.
+   - 처음 · 빈 상태: 항목이 없을 때 목록 · 영역이 보이는가, 처음 값(0 · 첫 항목 · 마지막)
+   - 표현: 좌표 · 순서쌍의 순서, 숫자 · 날짜 · 단위 형식, 문구
+   - 동작 뒤: 제출 · 로그인 · 삭제 뒤 어디로 가는가, 모달 · 입력이 닫히거나 비는가
+   - 순서 · 범위: 정렬, 경계값 포함, 끝에서 처음으로 도는가
+   - 실패 때: 오류를 어디에 어떤 글로 보이는가
+   밖에서 안 보이는 것(자료 구조 · 파일 나누기 · 이름)은 정하지 않는다 — 구현자 몫이다.
+2. 먼저 찾는다 — 찾으면 알 수 있는 사실은 결정이 아니다.
+   - 같은 기능의 다른 문장, 다른 기능의 설명(뒤 기능 포함). 뒤 기능이 앞 기능의 겉 동작을 전제하는 경우가 많다(예: 뒤 기능이 앞 기능의 화면에서 무엇을 누르거나 읽는다고 쓰면, 그 요소는 그때 그 모양으로 있어야 한다).
+   - 저장소에 이미 있는 같은 것의 표현(이름 속 순서, 기존 형식 · 문구). 같은 대상을 두 곳에서 나타내면 같은 순서 · 형식이다.
+   찾았으면 그 근거와 함께 남긴다(4).
+3. 찾지 못하면 정한다. 기본값:
+   - 요구에 없는 조건 · 동작을 더하지 않는다. 명세가 이름(클래스 · id · 문구)을 준 요소는 비어 있어도 화면에 둔다 — 숨기면 그 요소가 있는지 확인할 수 없다.
+   - 요구를 모두 만족하는 읽기 가운데 가장 좁은 것. 저장소 · 명세의 관례를 따르고, 벗어나면 까닭을 적는다.
+4. 2 · 3 에서 닫은 것을 그 기능에 남긴다:
+   `.harness/bin/harness feature add … --decisions-json '[{"question":"열린 겉 동작","answer":"정한 것","reason":"찾은 곳 또는 기본값","by":"plan"}]'`
+   이미 넣은 기능이면 `.harness/bin/harness feature edit ID --decisions-json '[…]'`(목록 전체를 바꾼다). 구현 지시에 "계획에서 정한 것" 으로 들어간다.
+5. 인수 시험이 정한 것을 확인하게 쓴다. 정한 것과 다르게 만들어도 통과하는 시험이면 닫은 것이 아니다. 정하지 않은 것(1 의 밖에서 안 보이는 것)은 단언하지 않는다.
+6. 기능마다 몇 개만 — 시험이나 사람이 볼 겉 동작만 닫는다. 모든 세부를 적으려 하지 않는다.
+RULES
+  if [[ "$(cfg '.loop.decisions')" == ask ]]; then
+    printf '7. 되돌리기 어렵거나 사용자에게 크게 보이는 것(데이터를 지움 · 밖으로 공개 · 돈)만, 모두 합쳐 3개까지 사용자에게 묻는다. 선택지 2 ~ 4개와 추천 하나를 준다. 답이 없으면 추천으로 정해 남긴다. 나머지는 묻지 않고 정한다.\n'
+  else
+    printf '7. 사람에게 묻지 않는다 — 답할 사람이 없을 수 있다. 정하고 남긴다. 사람은 보고서의 "계획에서 정한 것" 을 보고 바꿀 수 있다.\n'
+  fi
+}
+
+emit_plan_prompt() {  # emit_plan_prompt [--json]
+  local prompt
+  prompt="$(plan_rules)"
+  emit "$(json_mode_of "$@")" "$(jq -cn --arg p "$prompt" '{prompt: $p}')" "$prompt"
+}
+
 test_owner_prompt() {  # test_owner_prompt <id>
-  local id="$1" files failure decisions
+  local id="$1" files failure decisions planned
   files="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | (.dispute.files // []) | join(", ")' "$(features_file)")"
   failure="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | .dispute.failure // ""' "$(features_file)")"
-  decisions="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | (.decisions // [])[] | "- \(.question) → \(.answer)"' "$(features_file)")"
+  decisions="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | (.decisions // [])[] | select((.by // "human") != "plan") | "- \(.question) → \(.answer)"' "$(features_file)")"
+  planned="$(jq -r --arg id "$id" '.features[] | select(.id == $id) | (.decisions // [])[] | select(.by == "plan") | "- \(.question) → \(.answer)"' "$(features_file)")"
   printf '[기능 %s · 인수 시험 판정 · 시험 주인] 이 지시 하나만 처리하고 끝낸다.\n\n' "$id"
   printf '너는 이 기능을 구현하지 않은 시험 주인이다. 구현자가 이 기능의 인수 시험이 틀렸다고 이의를 남겼다. 이의 사유는 주지 않는다 — 요구 · 시험 · 실패 출력만 보고 따로 판단한다.\n\n'
   jq -r --arg id "$id" '.features[] | select(.id == $id) |
     "기능 id: \(.id)\n요구(설명): \(.description)\n완료 기준(acceptance): `\(.acceptance)`"
     + (if .designDoc == null then "" else "\n설계 문서: \(.designDoc)" end)' "$(features_file)"
   [[ -n "$decisions" ]] && printf '\n사람이 내린 결정\n%s\n' "$decisions"
+  # 계획이 정한 겉 동작을 시험이 확인하는 것은 결함이 아니다 — 시험 주인이 그것을 "요구에 없는 단언" 으로 지우지 않게(docs/design/plan-decisions.md R4)
+  [[ -n "$planned" ]] && printf '\n계획에서 정한 것(명세 전체를 보고 정한 겉 동작 — 요구와 어긋나지 않으면 시험이 이것을 확인하는 것은 결함이 아니다)\n%s\n' "$planned"
   printf '\n인수 시험 파일: %s — 직접 읽는다.\n' "${files:-(acceptance 명령에서 찾지 못했다 — 명령을 보고 찾는다)}"
   printf '\n실패 출력(이의할 때 acceptance 를 돌린 끝 부분, 구현이 트리에 있을 때)\n```\n%s\n```\n' "$failure"
   cat <<RULES

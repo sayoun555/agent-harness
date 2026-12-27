@@ -252,6 +252,15 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
                   .[0:10][],
                   (if length > 10 then "- 외 \(length - 10)건 — 전체: `harness feature list --json --fields id,assumptions`" else empty end))
             end ),
+        # 계획에서 정한 것 — 참고(docs/design/plan-decisions.md R5). 명세에 없어 계획이 명세 전체를 보고 닫은 겉 동작이다.
+        #   할 일이 아니다(대신 정한 것과 같은 까닭). 원장 순서대로 열 줄, 나머지는 개수와 전체를 보는 명령.
+        ( [$f[] | . as $a | (.decisions // [])[] | select(.by == "plan") | "- \($a.id): \(.question | cell) → \(.answer | cell)"]
+          | if length == 0 then empty
+            else ("", "## 계획에서 정한 것 — 참고", "",
+                  "명세에 없어 계획이 명세 전체를 보고 정한 겉 동작이다. 할 일이 아니다 — 인수 시험이 이것을 확인한다. 바꾸고 싶은 것만 `harness feature edit ID --decisions-json …` 과 인수 시험을 함께 고친다(기록된 기능은 먼저 `harness feature reopen ID --reason …`).", "",
+                  .[0:10][],
+                  (if length > 10 then "- 외 \(length - 10)건 — 전체: `harness feature list --json --fields id,decisions`" else empty end))
+            end ),
         # 판정한 인수 시험 이의 — 참고(시험 주인이 시험을 고쳤거나 지켰다). 고친 시험은 독립 검증이 한 번 더 봤다(R8)
         ( [$f[] | . as $a | (.disputes // [])[] | {at: (.at // ""), line: ("- \($a.id): \(if .verdict == "fix" then "시험을 고침" else "시험을 지킴" end) — \(.ownerReason | cell)"
               + (if .verdict == "fix" and ((.files // []) | length) > 0 then " (\(.files | join(", ")))" else "" end))}]
