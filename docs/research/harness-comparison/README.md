@@ -22,5 +22,6 @@
 | [15-followup-findings.md](15-followup-findings.md) | 후속 종합 — 공통 밖에서 잃은 22 개의 갈래(구현자의 겉 동작 선택 17 · 인수 시험 결함 4), 되풀이된 모양, 고칠 거리 추천 순서 |
 | [16-probe-search-first.md](16-probe-search-first.md) | 탐침 ① "먼저 찾기" 규칙 A/B(12회) — 통과 수 · 비용은 같음, 겨냥한 좌표 순서는 새 2/3 · 옛 1/3(확인하지 못함), 남은 실패는 저장소에 답이 없는 겉 동작 |
 | [17-probe-acceptance-disputes.md](17-probe-acceptance-disputes.md) | 탐침 ③ 인수 시험 이의 — f06 재현 2회 모두 이의 → 시험 주인 fix → 잃었던 19 · 20 통과, 반대 경우 2회 모두 uphold(첫 시도가 T30 을 찾음), 고친 시험 하나는 단언이 약해짐 |
+| [18-probe-plan-decisions.md](18-probe-plan-decisions.md) | 탐침 ④ 계획에서 결정 닫기 — 새 계획이 좌표 순서 · 리플레이 시작 수를 5 대 0 으로 닫음(빈 기록 "보인다" 는 문구를 고친 뒤), 그 정의로 구현한 task-16 이 0/14 → 3/3. 독립 검증 아님 |
 
 실행 도구: 저장소의 `bench/`(작업 폴더 · 조건 실행 · 채점 · 토큰 · 감사 · 분석).

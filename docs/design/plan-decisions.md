@@ -144,7 +144,7 @@
 | R4 | `test_plan_decisions_render_apart_from_human_ones` |
 | R5 | 같은 시험의 보고서 단언 |
 | R7 | 스킬 글 확인(사람) |
-| 효과 | 계획만 돌리는 A/B(jotai, 옛 · 새 계획 프롬프트 두 번씩) — 빈 이동 기록 · 좌표 순서 · 리플레이 시작 수를 계획이 닫았는지. 결과는 research 18 |
+| 효과 | 계획만 돌리는 A/B(jotai, 옛 · 새 계획 프롬프트 두 번씩) — 빈 이동 기록 · 좌표 순서 · 리플레이 시작 수를 계획이 닫았는지. 결과는 [research 18](../research/harness-comparison/18-probe-plan-decisions.md) |
 
 ## 구현 순서
 
