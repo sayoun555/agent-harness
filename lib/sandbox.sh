@@ -108,7 +108,9 @@ sandbox_platform_problem() {
   local missing=()
   case "$(uname -s)" in
     Darwin)
-      [[ -x /usr/bin/sandbox-exec ]] || echo "macOS 에 sandbox-exec 가 없다 — 샌드박스를 켤 수 없다" ;;
+      # HARNESS_SANDBOX_EXEC: 시험용 틈 — macOS 인 척하는 시험(fake_platform Darwin)이 Linux CI 에서도 설정 전달을 보게 한다.
+      #   Claude Code 는 /usr/bin/sandbox-exec 를 부른다. 실제 macOS 에서는 늘 거기 있어 기본값을 바꾸지 않는다.
+      [[ -x "${HARNESS_SANDBOX_EXEC:-/usr/bin/sandbox-exec}" ]] || echo "macOS 에 sandbox-exec 가 없다 — 샌드박스를 켤 수 없다" ;;
     Linux)
       # WSL1 은 uname -s 가 Linux 라 패키지만 보면 지나간다. 커널 이름(uname -r)이 "Microsoft" 면 WSL1 — WSL2 는 "microsoft-standard-WSL2".
       #   bubblewrap 이 돌지 않아 claude 의 failIfUnavailable 에서야 멈췄다(워크플로우 문서를 쓰며 찾음). 모델을 부르기 전에 알린다.

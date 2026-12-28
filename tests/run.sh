@@ -5226,6 +5226,8 @@ fake_platform() {  # fake_platform <uname -s> [with-tools] [uname -r]
   dir="$(mktemp -d)"
   printf '#!/bin/sh\n[ "$1" = -r ] && { echo %s; exit 0; }\necho %s\n' "${3:-6.1.0}" "$1" > "$dir/uname"
   if [[ "${2:-}" == with-tools ]]; then printf '#!/bin/sh\nexit 0\n' > "$dir/bwrap"; cp "$dir/bwrap" "$dir/socat"; fi
+  # macOS 인 척할 때는 sandbox-exec 도 둔다 — 하네스는 절대 경로를 보므로 HARNESS_SANDBOX_EXEC 로 가리킨다(Linux CI 에는 없다)
+  [[ "$1" == Darwin ]] && printf '#!/bin/sh\nexit 0\n' > "$dir/sandbox-exec"
   chmod +x "$dir"/*
   printf '%s\n' "$dir"
 }
@@ -5287,6 +5289,7 @@ test_sandbox_passes_toolchain_allowances() {
     .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
   local platform bin settings out
   platform="$(fake_platform Darwin)"
+  local -x HARNESS_SANDBOX_EXEC="$platform/sandbox-exec"   # 이 시험 안에서만(같은 셸의 뒤 시험으로 새지 않게)
   bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
   env PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
   settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
