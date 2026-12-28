@@ -18,12 +18,6 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.os == 'all' && '["ubuntu-latest","macos-latest","windows-latest"]' || format('["{0}"]', inputs.os)) }}
-        # 퍼즈가 보는 원장 규칙은 OS 와 무관하다. Windows 는 프로세스 하나가 열 배쯤 비싸서(40개 순서에 2시간)
-        # 그곳에서는 OS 차이가 퍼즈 경로에서도 깨지지 않는지만 본다.
-        include:
-          - fuzz-seeds: 40
-          - os: windows-latest
-            fuzz-seeds: 6
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -56,4 +50,7 @@ jobs:
         run: node tests/workflow-sim-dispute.mjs
       - name: 원장 퍼즈 (무작위 명령 순서 · 모델 호출 없음)
         if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
-        run: node tests/fuzz-ledger.mjs --seeds ${{ matrix.fuzz-seeds }} --steps 20 --jobs 4
+        # 퍼즈가 보는 원장 규칙은 OS 와 무관하다. Windows 는 프로세스 하나가 열 배쯤 비싸서(40개 순서에 2시간)
+        #   그곳에서는 OS 차이가 퍼즈 경로에서도 깨지지 않는지만 본다(씨앗 6).
+        #   전에는 matrix include 에 os: windows-latest 를 두어, Linux 만 골라 돌려도 Windows 작업이 하나 더 붙었다(2026-12-28).
+        run: node tests/fuzz-ledger.mjs --seeds ${{ matrix.os == 'windows-latest' && 6 || 40 }} --steps 20 --jobs 4
