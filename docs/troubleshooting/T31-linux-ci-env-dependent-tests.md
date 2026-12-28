@@ -84,7 +84,8 @@ local -x HARNESS_SANDBOX_EXEC="$platform/sandbox-exec"
 
 - 이 Mac: 관련 시험 34개(`no_workspaces|sandbox|preflight|agent_mcp|mcp`) 통과 · 실패 0.
 - golden 을 다시 만들어 견줬다. 차이는 npx 안내 한 줄뿐이었다.
-- Linux · Windows CI 다시 돌리기는 이 커밋을 푸시한 뒤 한다.
+- Linux CI(ubuntu-latest, 1f3b6b3, 2026-12-28): 통과 391 · 실패 0, 워크플로우 모의 실행 모두 통과, 퍼즈 40 씨앗 위반 없음(23분). Linux 작업 하나만 떴다 — 같은 날 고친 matrix include 확인.
+- Windows 는 확인하지 못했다. 앞선 실행(ff59214)이 `tests/run.sh` 2시간 45분 뒤 "hosted runner lost communication" 으로 끝났다 — 이 항목과 다른 문제라 따로 본다.
 
 ## 배운 점
 
