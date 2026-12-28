@@ -19,7 +19,7 @@ security_json() {  # security_json <[항목들 — ]이유> [설계|사람]
 }
 
 cmd_add() {
-  local id desc acceptance design decisions figma baseline deps problem file workspaces claude_design='null' security='null'
+  local id desc acceptance design decisions figma baseline deps problem file workspaces claude_design='null' security='null' plan_checked='[]'
   id="$(flag_value --id "$@")"
   desc="$(flag_value --desc "$@")"
   acceptance="$(flag_value --acceptance "$@")"
@@ -28,7 +28,7 @@ cmd_add() {
   figma="$(flag_value --figma "$@")"
   baseline="$(flag_value --baseline-json "$@")"
   deps="$(depends_on_json "$(flag_value --depends-on "$@")")"
-  [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--figma 링크 | --claude-design 링크 [--screens 사본 폴더]] [--baseline-json JSON] [--depends-on a,b] [--workspaces a,b]"
+  [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--plan-checked 갈래,…] [--figma 링크 | --claude-design 링크 [--screens 사본 폴더]] [--baseline-json JSON] [--depends-on a,b] [--workspaces a,b]"
   # Claude Design 화면 — 링크와 저장소 안 사본 폴더(lib/screens.sh). 화면 기준은 하나다(Figma 와 함께 두면 무엇을 따를지 모른다)
   if has_flag --claude-design "$@"; then
     [[ -z "$figma" ]] || die "$EXIT_USAGE" "화면 기준은 하나다 (Figma 또는 Claude Design)"
@@ -43,6 +43,8 @@ cmd_add() {
   require_known_workspaces "$(flag_value --workspaces "$@")"
   workspaces="$(workspaces_json "$(flag_value --workspaces "$@")")"
   decisions="$(decisions_json_or_die "${decisions:-[]}")" || exit "$EXIT_USAGE"   # 계획이 정한 것은 by: plan(docs/design/plan-decisions.md)
+  # 따졌지만 정할 것이 없는 갈래 — plan check 가 빠진 갈래로 세지 않는다(docs/design/plan-check.md)
+  if has_flag --plan-checked "$@"; then plan_checked="$(plan_checked_json_or_die "$(flag_value --plan-checked "$@")")" || exit "$EXIT_USAGE"; fi
   jq -e 'type == "array"' <<<"${baseline:-[]}" >/dev/null 2>&1 || die "$EXIT_USAGE" "--baseline-json 은 [{id, title, how}] 배열"
   file="$(features_file)"
   [[ -f "$file" ]] || { mkdir -p "$(dirname "$file")"; echo '{"features":[]}' > "$file"; }
@@ -53,6 +55,7 @@ cmd_add() {
                                        status: "pending", attempts: 0, repeats: 0}
                                       + (if $design == "" then {} else {designDoc: $design} end)
                                       + (if ($decisions | length) == 0 then {} else {decisions: $decisions} end)
+                                      + (if ($checked | length) == 0 then {} else {planChecked: $checked} end)
                                       + (if $figma == "" then {} else {figma: $figma} end)
                                       + (if $claude == null then {} else {claudeDesign: $claude} end)
                                       + (if $security == null then {} else {security: $security} end)
@@ -60,7 +63,7 @@ cmd_add() {
                                       + (if ($deps | length) == 0 then {} else {dependsOn: $deps} end)
                                       + (if ($workspaces | length) == 0 then {} else {workspaces: $workspaces} end)]' \
     --arg id "$id" --arg desc "$desc" --arg acc "$acceptance" --arg design "$design" --arg figma "$figma" \
-    --argjson decisions "${decisions:-[]}" --argjson baseline "${baseline:-[]}" --argjson deps "$deps" --argjson workspaces "$workspaces" \
+    --argjson decisions "${decisions:-[]}" --argjson checked "$plan_checked" --argjson baseline "${baseline:-[]}" --argjson deps "$deps" --argjson workspaces "$workspaces" \
     --argjson claude "$claude_design" --argjson security "$security"
   echo "➕ 기능 추가: $id"
 }

@@ -2,10 +2,27 @@
   "title": "계획에서 결정 닫기 — 명세 전체를 보는 계획이 열린 겉 동작을 정한다",
   "summary": "기능 목록을 원장에 넣기 전에, 명세 전체를 보는 계획이 기능마다 열린 겉 동작(밖에서 보이는데 설명이 정하지 않은 것)을 찾는다. 명세 · 저장소에서 먼저 찾고, 없으면 기본값으로 정해 기능의 결정(by: plan)과 인수 시험에 적는다. 구현자는 정하지 않고 따른다. 사람은 보고서에서 참고로 본다.",
   "lanes": [
-    {"id": "planner", "label": "계획(스킬 · 무인 계획)", "color": "purple"},
-    {"id": "harness", "label": "하네스 CLI", "color": "blue"},
-    {"id": "human", "label": "사람", "color": "orange", "human": true},
-    {"id": "implementer", "label": "구현자", "color": "green"}
+    {
+      "id": "planner",
+      "label": "계획(스킬 · 무인 계획)",
+      "color": "purple"
+    },
+    {
+      "id": "harness",
+      "label": "하네스 CLI",
+      "color": "blue"
+    },
+    {
+      "id": "human",
+      "label": "사람",
+      "color": "orange",
+      "human": true
+    },
+    {
+      "id": "implementer",
+      "label": "구현자",
+      "color": "green"
+    }
   ],
   "steps": [
     {
@@ -21,14 +38,18 @@
       "title": "계획 규칙 내기",
       "text": "prompt plan 이 결정 닫기 규칙을 낸다: 열린 겉 동작 갈래 · 먼저 찾기 · 기본값 · 기록 명령. 원장이 없어도 된다. 마지막 절은 loop.decisions(assume · ask)를 따른다.",
       "why": "스킬 · 무인 계획 · 벤치 탐침이 같은 글 하나를 읽어야 판과 함께 바뀐다(설계 D1). 시험: test_prompt_plan_follows_decision_mode.",
-      "code": ["lib/prompts.sh:plan_rules", "lib/prompts.sh:emit_plan_prompt", "commands/prompt.sh"],
+      "code": [
+        "lib/prompts.sh:plan_rules",
+        "lib/prompts.sh:emit_plan_prompt",
+        "commands/prompt.sh"
+      ],
       "out": "규칙 글"
     },
     {
       "lane": "planner",
       "title": "열린 겉 동작 찾기",
-      "text": "기능마다 밖에서 보이는데 설명이 정하지 않은 것을 꼽는다: 처음 · 빈 상태, 표현(순서쌍 · 형식 · 문구), 동작 뒤, 순서 · 범위, 실패 때. 밖에서 안 보이는 것은 정하지 않는다.",
-      "why": "탐침 ① 뒤에도 남은 실패는 빈 이동 기록을 숨김 · 리플레이 시작 수처럼 저장소에 답이 없는 겉 동작이었다(research 16). 내부까지 정하면 구현자의 몫을 뺏고 시험이 구현에 묶인다.",
+      "text": "기능마다 밖에서 보이는데 설명이 정하지 않은 것을 꼽는다: 처음 · 빈 상태(empty), 표현(format), 동작 뒤(after), 순서 · 범위(order), 실패 때(failure), 배치(placement — 앞 기능의 화면 · 목록 어디에 넣나). 밖에서 안 보이는 것은 정하지 않는다.",
+      "why": "탐침 ① 뒤에도 남은 실패는 빈 이동 기록을 숨김 · 리플레이 시작 수처럼 저장소에 답이 없는 겉 동작이었다(research 16). 내부까지 정하면 구현자의 몫을 뺏고 시험이 구현에 묶인다. 배치 갈래는 grid 에서 더했다: 손잡이를 기존 카드 앞에 끼워 앞 기능 셋이 깨졌다(research 20, 뒤로 옮기면 12 → 15).",
       "code": "lib/prompts.sh:plan_rules",
       "out": "기능마다 열린 겉 동작"
     },
@@ -66,9 +87,14 @@
     {
       "lane": "harness",
       "title": "원장에 넣기",
-      "text": "feature add --decisions-json 이 결정을 by: plan 으로 남긴다. 질문 · 답이 비거나 by 가 plan · human 밖이면 거부한다. 고칠 때는 feature edit --decisions-json(통과한 기능은 거부).",
-      "why": "기존 decisions[] 에 by 를 더했다 — 구현 지시 · 시험 주인 · 보고서가 이미 읽는다(설계 D2). by 가 없으면 사람이라 이전 원장 · design import 가 그대로다. 시험: test_add_validates_plan_decisions · test_edit_replaces_decisions_and_refuses_passing.",
-      "code": ["lib/features.sh:decisions_json_or_die", "commands/feature/prepare.sh:cmd_add", "commands/feature/manage.sh:cmd_edit"],
+      "text": "feature add --decisions-json 이 결정을 by: plan · kind(갈래)로 남긴다. 따졌지만 정할 것 없는 갈래는 --plan-checked. 다 넣은 뒤 plan check 가 기능마다 따지지 않은 갈래를 세어 보이고(토큰 0, 막지 않음), 계획이 한 번 더 본다.",
+      "why": "기존 decisions[] 에 by 를 더했다 — 구현 지시 · 시험 주인 · 보고서가 이미 읽는다(설계 D2). by 가 없으면 사람이라 이전 원장 · design import 가 그대로다. 시험: test_add_validates_plan_decisions · test_edit_replaces_decisions_and_refuses_passing. plan check: 같은 규칙으로도 계획이 갈래를 빠뜨렸다 — jotai task-16 의 빈 기록을 네 번 중 한 번(research 19, plan-check 설계). 시험: test_plan_check_lists_missing_kinds_and_never_blocks.",
+      "code": [
+        "lib/features.sh:decisions_json_or_die",
+        "commands/feature/prepare.sh:cmd_add",
+        "commands/feature/manage.sh:cmd_edit",
+        "commands/plan.sh:cmd_check"
+      ],
       "out": "원장 decisions[] (by: plan)"
     },
     {
@@ -76,7 +102,10 @@
       "title": "따라 구현",
       "text": "구현 지시에 '[계획에서 정한 것 — 그대로 따른다. 인수 시험이 이것을 확인한다]' 블록이 사람 결정과 따로 들어간다. 시험 주인 지시에도 따로 보인다.",
       "why": "구현자는 정하지 않고 따른다. 시험 주인이 계획의 결정을 확인하는 단언을 '요구에 없는 단언' 으로 지우지 않게 따로 보인다. 시험: test_plan_decisions_render_apart_from_human_ones.",
-      "code": ["lib/prompts.sh:feature_brief_block", "lib/prompts.sh:test_owner_prompt"],
+      "code": [
+        "lib/prompts.sh:feature_brief_block",
+        "lib/prompts.sh:test_owner_prompt"
+      ],
       "out": "구현"
     },
     {
@@ -89,11 +118,29 @@
     }
   ],
   "edges": [
-    {"from": 4, "to": 6, "label": "찾음 — 근거와 함께"},
-    {"from": 6, "to": 8, "label": "무인 · 확인 없음"}
+    {
+      "from": 4,
+      "to": 6,
+      "label": "찾음 — 근거와 함께"
+    },
+    {
+      "from": 6,
+      "to": 8,
+      "label": "무인 · 확인 없음"
+    }
   ],
   "exits": [
-    {"from": 8, "label": "JSON 틀림 · 통과한 기능", "title": "종료 2", "text": "형식 안내 · 통과한 기능은 feature reopen 뒤에"},
-    {"from": 9, "label": "결정이 요구와 어긋남", "title": "이의 · 판단 요청", "text": "인수 시험이면 이의(시험 주인), 아니면 판단 요청"}
+    {
+      "from": 8,
+      "label": "JSON 틀림 · 통과한 기능",
+      "title": "종료 2",
+      "text": "형식 안내 · 통과한 기능은 feature reopen 뒤에"
+    },
+    {
+      "from": 9,
+      "label": "결정이 요구와 어긋남",
+      "title": "이의 · 판단 요청",
+      "text": "인수 시험이면 이의(시험 주인), 아니면 판단 요청"
+    }
   ]
 }

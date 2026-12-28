@@ -6,8 +6,8 @@
 #            status --line [--json]                                 한 줄 요약(통과/전체 · 사람이 볼 것 · 켜진 선택 기능) — 입력창 위 band 가 쓴다
 #            show ID [--fields a,b]                                 기능 하나 (JSON 한 줄)
 #            brief ID [--mode M] [--json]                           harness prompt implement 와 같다 (읽기만)
-#   준비     add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--depends-on a,b] [--workspaces a,b]
-#            edit ID [--desc] [--acceptance] [--decisions-json] [--design] [--figma] [--depends-on a,b] [--workspaces a,b]   등록한 기능 고치기 (원장은 직접 편집 금지)
+#   준비     add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--plan-checked 갈래,…] [--depends-on a,b] [--workspaces a,b]
+#            edit ID [--desc] [--acceptance] [--decisions-json] [--plan-checked] [--design] [--figma] [--depends-on a,b] [--workspaces a,b]   등록한 기능 고치기 (원장은 직접 편집 금지)
 #            remove ID · move ID (--before ID | --after ID | --first | --last)
 #            start ID [--mode M] [--json]                          구현 시작: 구현 프롬프트 + 진행 중 표시 (구현자가 실행)
 #            claim ID --files 경로,경로                            같은 트리에서 기능이 맡은 파일 (범위에 더한다)

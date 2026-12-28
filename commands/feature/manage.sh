@@ -29,7 +29,7 @@ reopen_for_new_definition() {  # reopen_for_new_definition <id> <무엇이 바�
 
 cmd_edit() {
   local id="${1:-}" patch='{}' changed=() value deps problem claude_design; shift || true
-  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature edit ID [--desc 설명] [--acceptance 명령] [--decisions-json JSON] [--design 문서] [--figma 링크] [--claude-design 링크 [--screens 사본 폴더]] [--depends-on a,b] [--workspaces a,b]  (빈 값이면 지운다: --depends-on '')"
+  [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature edit ID [--desc 설명] [--acceptance 명령] [--decisions-json JSON] [--plan-checked 갈래,…] [--design 문서] [--figma 링크] [--claude-design 링크 [--screens 사본 폴더]] [--depends-on a,b] [--workspaces a,b]  (빈 값이면 지운다: --depends-on '')"
   require_features_file; require_feature "$id"
   if has_flag --desc "$@" || has_flag --acceptance "$@" || has_flag --decisions-json "$@"; then
     [[ "$(feature_field "$id" status)" != "$STATUS_PASSING" ]] \
@@ -42,6 +42,14 @@ cmd_edit() {
   if has_flag --acceptance "$@"; then
     value="$(flag_value --acceptance "$@")"; [[ -n "$value" ]] || die "$EXIT_USAGE" "--acceptance 는 비울 수 없다"
     patch="$(jq -c --arg v "$value" '. + {acceptance: $v}' <<<"$patch")"; changed+=("완료 기준")
+  fi
+  # 따졌지만 정할 것이 없는 갈래 — 있던 목록에 더한다(빈 값을 주면 지운다). 바꾸기로 두면 계획이 갈래 하나만 적어 앞서 따진 것을
+  #   지우기 쉽다. 구현 · 판정에 쓰이지 않아 통과한 기능도 고치고 다시 열지 않는다(plan-check D7)
+  if has_flag --plan-checked "$@"; then
+    value="$(plan_checked_json_or_die "$(flag_value --plan-checked "$@")")" || exit "$EXIT_USAGE"
+    value="$(jq -c --argjson v "$value" --arg id "$id" '(.features[] | select(.id == $id) | .planChecked // []) as $had
+              | if ($v | length) == 0 then [] else ($had + $v | unique) end' "$(features_file)")"
+    patch="$(jq -c --argjson v "$value" '. + {planChecked: (if ($v | length) == 0 then null else $v end)}' <<<"$patch")"; changed+=("따진 갈래")
   fi
   # 결정 목록 전체를 바꾼다('[]' 는 지운다) — 계획이 정한 것(by: plan)을 계획 · 사람이 고칠 때(docs/design/plan-decisions.md R3)
   if has_flag --decisions-json "$@"; then
@@ -90,7 +98,7 @@ cmd_edit() {
     require_known_workspaces "$value"
     patch="$(jq -c --argjson v "$(workspaces_json "$value")" '. + {workspaces: (if ($v | length) == 0 then null else $v end)}' <<<"$patch")"; changed+=(워크스페이스)
   fi
-  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --decisions-json · --design · --figma · --claude-design · --security · --depends-on · --workspaces)"
+  [[ ${#changed[@]} -gt 0 ]] || die "$EXIT_USAGE" "바꿀 것이 없다 (--desc · --acceptance · --decisions-json · --plan-checked · --design · --figma · --claude-design · --security · --depends-on · --workspaces)"
   # null 은 그 칸을 지운다(설계 문서 · Figma · 앞 기능 · 워크스페이스 해제)
   json_update "$(features_file)" \
     '(.features[] | select(.id == $id)) |= ((. + $patch) | delpaths([$patch | to_entries[] | select(.value == null) | [.key]]))' \

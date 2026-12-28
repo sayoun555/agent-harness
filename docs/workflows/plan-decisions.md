@@ -18,12 +18,12 @@
 
 1. **계획 → 명세를 끝까지 읽고 기능을 나눈다** → 기능 목록 초안(아직 원장 밖). `skills/harness/SKILL.md` 1B
 2. **하네스 → 결정 닫기 규칙을 낸다**(`prompt plan`) → 규칙 글. `lib/prompts.sh:plan_rules`
-3. **계획 → 기능마다 열린 겉 동작을 꼽는다**(처음 · 빈 상태 · 표현 · 동작 뒤 · 순서 · 실패 때) → 목록. `lib/prompts.sh:plan_rules`
+3. **계획 → 기능마다 열린 겉 동작을 꼽는다**(처음 · 빈 상태 · 표현 · 동작 뒤 · 순서 · 실패 때 · 배치) → 목록. `lib/prompts.sh:plan_rules`
 4. **계획 → 먼저 찾는다**(같은 기능 · 다른 기능 · 저장소) → 찾은 것은 근거와 함께 6으로. `lib/prompts.sh:plan_rules`
 5. **계획 → 못 찾은 것만 기본값으로 정한다** → 결정(질문 → 답 · 근거). `lib/prompts.sh:plan_rules`
 6. **계획 → 인수 시험이 결정을 확인하게 쓴다** → acceptance 파일. `lib/prompts.sh:plan_rules`
 7. **사람 → 표를 확인한다**(무인이면 건너뜀, ask 모드면 3개까지 답) → 확인 · 답. `skills/harness/SKILL.md` 1B 3
-8. **하네스 → 원장에 넣는다**(`feature add --decisions-json`, 검사) → `decisions[]`(by: plan). `lib/features.sh:decisions_json_or_die`
+8. **하네스 → 원장에 넣고 계획 점검**(`feature add --decisions-json` · `--plan-checked`, 그다음 `plan check`) → `decisions[]`(by: plan · kind) · 빠진 갈래 목록. `lib/features.sh:decisions_json_or_die` · `commands/plan.sh:cmd_check`
 9. **구현자 → "계획에서 정한 것" 블록대로 구현한다** → 구현. `lib/prompts.sh:feature_brief_block`
 10. **하네스 → 보고서에 참고 절을 남긴다** → `report.md` "## 계획에서 정한 것 — 참고". `lib/report.sh:build_report`
 
@@ -50,6 +50,14 @@
 - 왜: 구현자는 정하지 않고 따른다. 시험 주인은 계획의 결정을 확인하는 단언을 "요구에 없는 단언" 으로 지우면 안 된다.
 - 비용: 결정 두 개짜리 블록이 구현 지시 하나에 222 토큰. 결정이 있는 기능에만 붙는다.
 - 시험: `test_plan_decisions_render_apart_from_human_ones`.
+
+### `commands/plan.sh:cmd_check` (0.3.31)
+
+- 받는 것: 원장. `--json` 이면 `{total, withGaps, features: [{id, missing}]}`.
+- 하는 일: 기능마다 갈래 여섯 − (계획 결정의 kind) − `planChecked` 를 원장 순서로 보인다. 사람의 결정은 세지 않는다. 종료 0 — 막지 않는다.
+- 왜: 같은 규칙으로도 계획이 갈래를 빠뜨렸다. jotai task-16 의 "빈 기록도 보이게" 를 네 번 중 한 번 따지지 않아 숨은 시험 16 을 잃었다(research 19). 세는 일은 CLI 라 토큰이 들지 않는다.
+- 비용: 출력이 계획 세션에 한 번 — 20개 기능이 모두 다섯 갈래씩 빠진 가장 나쁜 경우 +1,076 토큰.
+- 버림: 막기(해당 없음을 기계적으로 채운다), 빈칸이 0 이 될 때까지 되풀이(비용이 열린다). 자세히는 [설계](../design/plan-check.md).
 
 ### `lib/report.sh:build_report`
 

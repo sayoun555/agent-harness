@@ -6003,6 +6003,8 @@ test_prompt_plan_follows_decision_mode() {
   assert_contains "$out" '"by":"plan"'
   assert_contains "$out" "사람에게 묻지 않는다"
   assert_contains "$out" "\"있다\" 가 아니라 \"보인다\" 로 확인한다"
+  assert_contains "$out" "배치(placement)" "(grid 의 회귀에서 더한 갈래 — research 20)"
+  assert_contains "$out" "plan check" "(다 넣은 뒤 한 번 점검 — plan-check R5)"
   jq '.loop.decisions = "ask"' .harness/project.json > p && mv p .harness/project.json
   assert_contains "$(h prompt plan)" "모두 합쳐 3개까지"
   assert_eq "$(h prompt plan --json | jq -r '.prompt | startswith("[계획")')" "true"
@@ -6029,6 +6031,40 @@ test_edit_replaces_decisions_and_refuses_passing() {
   assert_eq "$(jq -r '.features[] | select(.id == "x") | has("decisions")' .harness/features.json)" "false"
   jq '(.features[] | select(.id == "x") | .status) = "passing"' .harness/features.json > f && mv f .harness/features.json
   assert_exit 2 h feature edit x --decisions-json '[{"question":"처음 값","answer":"1","by":"plan"}]'
+}
+
+# 계획 점검(docs/design/plan-check.md) R1 · R2: 결정에 갈래(kind)를 달고, 따졌지만 정할 것 없는 갈래는 planChecked 로 남긴다.
+#   edit 의 --plan-checked 는 더한다(빈 값은 지운다) — 통과한 기능도 고치고 다시 열지 않는다(D7)
+test_decisions_accept_kind_and_plan_checked() {
+  h feature add --id a --desc a --acceptance true --plan-checked 'failure, empty,failure' \
+    --decisions-json '[{"question":"빈 목록","answer":"보인다","by":"plan","kind":"empty"}]' >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "a") | [.decisions[0].kind, .planChecked]' .harness/features.json)" '["empty",["empty","failure"]]'
+  assert_exit 2 h feature add --id b --desc b --acceptance true --decisions-json '[{"question":"q","answer":"a","kind":"layout"}]'
+  assert_exit 2 h feature add --id b --desc b --acceptance true --plan-checked empty,layout
+  h feature edit a --plan-checked placement >/dev/null
+  assert_eq "$(jq -c '.features[] | select(.id == "a") | .planChecked' .harness/features.json)" '["empty","failure","placement"]' "(더한다)"
+  jq '(.features[] | select(.id == "a") | .status) = "passing"' .harness/features.json > f && mv f .harness/features.json
+  h feature edit a --plan-checked order >/dev/null
+  assert_eq "$(status_of a)" "passing" "(구현 · 판정에 쓰이지 않아 다시 열지 않는다)"
+  h feature edit a --plan-checked '' >/dev/null
+  assert_eq "$(jq -r '.features[] | select(.id == "a") | has("planChecked")' .harness/features.json)" "false" "(빈 값은 지운다)"
+}
+
+# R3 · R4: plan check 는 기능마다 따지지 않은 갈래를 원장 순서로 세고, 막지 않는다(종료 0)
+test_plan_check_lists_missing_kinds_and_never_blocks() {
+  assert_contains "$(h plan check)" "원장에 기능이 없다"
+  mv .harness/features.json f.bak && { assert_exit 3 h plan check; mv f.bak .harness/features.json; }   # 원장 없음은 다른 명령과 같은 3
+  h feature add --id a --desc a --acceptance true --plan-checked failure,format,after,order,placement \
+    --decisions-json '[{"question":"빈","answer":"보임","by":"plan","kind":"empty"},{"question":"사람","answer":"x"}]' >/dev/null
+  h feature add --id b --desc b --acceptance true --decisions-json '[{"question":"q","answer":"a","kind":"empty"}]' >/dev/null
+  local out
+  out="$(h plan check)"
+  assert_contains "$out" "기능 2개 중 1개에 따지지 않은 갈래가 있다(막지 않는다)"
+  assert_contains "$out" "- b: 처음 · 빈 상태 · 표현 · 동작 뒤 · 순서 · 범위 · 실패 때 · 배치" "(사람의 결정은 계획이 따진 것으로 세지 않는다)"
+  assert_not_contains "$out" "- a:"
+  assert_eq "$(h plan check --json | jq -c '{total, withGaps, ids: [.features[].id]}')" '{"total":2,"withGaps":1,"ids":["b"]}'
+  h feature edit b --plan-checked empty,format,after,order,failure,placement >/dev/null
+  assert_contains "$(h plan check)" "기능 2개 모두 갈래를 다 따졌다"
 }
 
 # R4 · R5: 구현 · 시험 주인 지시는 계획의 결정과 사람의 결정을 가려 보이고, 보고서는 계획의 결정을 참고로 싣는다

@@ -74,15 +74,35 @@ def waiting_for($all):
 #   고를 기능은 아니지만 루프가 할 일이다. loop tick 이 넘기고(disputes), loop run 의 시작 점검도 할 일로 센다(T30).
 readonly JQ_OWNER_DISPUTE='def owner_dispute: .status == "disputed" and ((.dispute.waitingFor // "owner") == "owner");'
 
+# 계획이 따질 열린 겉 동작의 갈래(docs/design/plan-check.md) — 규칙 글 · 결정 검사 · plan check 가 같은 이름을 쓴다(D4).
+#   placement(배치)는 grid 에서 찾았다: 손잡이를 기존 카드 앞에 끼워 앞 기능 셋이 깨졌다(research/harness-comparison/20).
+readonly PLAN_KINDS="empty format after order failure placement"
+plan_kind_label() {  # plan_kind_label <kind> → 사람이 읽는 이름
+  case "$1" in
+    empty) echo "처음 · 빈 상태" ;; format) echo "표현" ;; after) echo "동작 뒤" ;;
+    order) echo "순서 · 범위" ;; failure) echo "실패 때" ;; placement) echo "배치" ;; *) echo "$1" ;;
+  esac
+}
+plan_kinds_json() { printf '%s\n' $PLAN_KINDS | jq -R . | jq -sc .; }
+
+# --plan-checked a,b → 갈래 배열(중복 없음). 따졌지만 정할 것이 없는 갈래다 — 구현 지시에는 싣지 않는다(plan-check D3)
+plan_checked_json_or_die() {  # plan_checked_json_or_die <csv>
+  jq -ec --argjson kinds "$(plan_kinds_json)" \
+    '[split(",")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)] | unique
+     | if all(.[]; . as $k | $kinds | index($k) != null) then . else error("kind") end' <<<"\"${1:-}\"" 2>/dev/null \
+    || die "$EXIT_USAGE" "--plan-checked 는 쉼표로 이은 갈래다: ${PLAN_KINDS// / · }"
+}
+
 # 결정 목록(--decisions-json) 검사 — 질문 · 답은 비우지 않고 by 는 plan · human 만(docs/design/plan-decisions.md).
 #   by 가 없으면 사람의 결정이다(feature decide · design import 가 남긴 이전 원장과 같다). 통과하면 한 줄 JSON 을 낸다.
 decisions_json_or_die() {  # decisions_json_or_die <json>
   jq -ec 'if type == "array" and all(.[]; type == "object"
              and ((.question // "") | type == "string" and length > 0)
              and ((.answer // "") | type == "string" and length > 0)
-             and ((.by // "human") as $by | ["plan", "human"] | index($by) != null))
-          then . else error("decisions") end' <<<"${1:-[]}" 2>/dev/null \
-    || die "$EXIT_USAGE" "--decisions-json 은 [{question, answer, reason?, by?: plan|human}] 배열이다 — 질문 · 답은 비울 수 없다"
+             and ((.by // "human") as $by | ["plan", "human"] | index($by) != null)
+             and ((.kind // "") as $k | $k == "" or ($kinds | index($k) != null)))
+          then . else error("decisions") end' --argjson kinds "$(plan_kinds_json)" <<<"${1:-[]}" 2>/dev/null \
+    || die "$EXIT_USAGE" "--decisions-json 은 [{question, answer, reason?, by?: plan|human, kind?: ${PLAN_KINDS// /|}}] 배열이다 — 질문 · 답은 비울 수 없다"
 }
 
 # 고를 차례: 진행 중인 기능(반려돼 변경이 아직 트리에 있다)을 먼저, 그다음 원장 순서.

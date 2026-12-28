@@ -110,7 +110,7 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
    - `acceptance`: 이 기능이 되면 통과하고 안 되면 실패하는 **실행 가능한 명령**. 가능하면 이 저장소의 기존 테스트 명령을 쓴다. 테스트가 없으면 그 기능을 확인하는 가장 작은 명령(특정 테스트 파일 실행, grep, 스크립트)을 쓴다.
      요구가 두 갈래로 읽히면 "둘 중 아무거나 통과" 로 쓰지 않는다. 둘을 함께 만족할 수 있으면 둘 다 요구하고, 아니면 한 갈래를 골라 desc 에 적는다 — 느슨한 acceptance 는 구현이 약한 쪽을 고르게 둔다.
    - 앞 기능(`--depends-on`)은 **앞 기능이 고친 파일을 다시 고치거나, 앞 기능의 결과(코드 · 테스트)를 써야 할 때만** 붙인다. 붙이면 앞 기능이 통과할 때까지 루프가 고르지 않는다. 습관처럼 붙이면 모든 기능이 한 줄로 선다.
-   - **결정 닫기.** 나눈 뒤, 원장에 넣기 전에 `.harness/bin/harness prompt plan` 을 읽고 그대로 한다. 기능마다 열린 겉 동작(처음 · 빈 상태 · 표현 · 동작 뒤 · 순서 · 실패 때)을 명세 전체 · 저장소에서 먼저 찾고, 없으면 정해서 `--decisions-json`(`by: "plan"`)과 acceptance 에 적는다. 구현자는 자기 기능 설명만 받아 이것을 혼자 정하게 된다(docs/design/plan-decisions.md).
+   - **결정 닫기.** 나눈 뒤, 원장에 넣기 전에 `.harness/bin/harness prompt plan` 을 읽고 그대로 한다. 기능마다 열린 겉 동작(처음 · 빈 상태 · 표현 · 동작 뒤 · 순서 · 실패 때)을 명세 전체 · 저장소에서 먼저 찾고, 없으면 정해서 `--decisions-json`(`by: "plan"`)과 acceptance 에 적는다. 구현자는 자기 기능 설명만 받아 이것을 혼자 정하게 된다(docs/design/plan-decisions.md). 다 넣은 뒤 `.harness/bin/harness plan check` 를 한 번 돌려, 따지지 않은 갈래를 결정(kind 를 붙여)이나 `--plan-checked` 로 채운다.
 3. 표로 한 번 보여 주고 확인을 받는다. 확인 전에는 원장에 넣지 않는다. 계획에서 정한 것은 "정한 것" 열에 함께 보인다(ask 모드면 `prompt plan` 7 에 따라 되돌리기 어려운 것만 3개까지 묻는다).
 4. 확인되면 기능마다 추가한다.
    ```bash
