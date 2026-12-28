@@ -97,11 +97,16 @@ run_test() {  # run_test <name>
   make_project
   local project="$PWD"
   CURRENT_TEST_FAILED=0
+  # HARNESS_TEST_TIMES=1 이면 시험마다 시작을 찍고 걸린 초를 붙인다 — CI 러너가 시험 중에 죽으면 마지막 "▶" 가 범인이다(T32)
+  local started=$SECONDS
+  [[ -n "${HARNESS_TEST_TIMES:-}" ]] && printf '  ▶ %s\n' "$name"
   "$name"
+  local took=""
+  [[ -n "${HARNESS_TEST_TIMES:-}" ]] && took=" ($((SECONDS - started))s)"
   if [[ "$CURRENT_TEST_FAILED" -eq 0 ]]; then
-    PASSED=$((PASSED + 1)); printf '  ✓ %s\n' "$name"
+    PASSED=$((PASSED + 1)); printf '  ✓ %s%s\n' "$name" "$took"
   else
-    FAILED=$((FAILED + 1)); FAILED_NAMES+=("$name"); printf '  ✗ %s\n' "$name"
+    FAILED=$((FAILED + 1)); FAILED_NAMES+=("$name"); printf '  ✗ %s%s\n' "$name" "$took"
   fi
   cleanup_project "$project"
   cd "$dir" || true
@@ -6144,7 +6149,12 @@ test_implementer_cannot_settle_dispute() {
 # ── 실행 ────────────────────────────────────────────────────────────
 echo "harness tests"
 # HARNESS_TEST_FILTER=정규식 이면 이름이 맞는 시험만 돈다(고치는 중에 한 무리만 다시 돌릴 때)
-for name in $(declare -F | awk '{print $3}' | grep '^test_' | grep -E "${HARNESS_TEST_FILTER:-.}"); do
+# HARNESS_TEST_SHARD=k/n 이면 이름 순서로 n 덩이로 나눠 k 번째(0 부터)만 돈다 — CI 에서 덩이마다 따로 돌려 느린 OS 의 시간을 나누고,
+#   러너가 죽어 로그가 사라져도 어느 덩이인지는 남게 한다(T32)
+shard_k="${HARNESS_TEST_SHARD%%/*}"; shard_n="${HARNESS_TEST_SHARD##*/}"
+[[ -n "${HARNESS_TEST_SHARD:-}" && "$shard_k" =~ ^[0-9]+$ && "$shard_n" =~ ^[1-9][0-9]*$ && "$shard_k" -lt "$shard_n" ]] \
+  || { [[ -z "${HARNESS_TEST_SHARD:-}" ]] || { echo "HARNESS_TEST_SHARD 는 k/n (0 <= k < n)" >&2; exit 2; }; shard_k=0; shard_n=1; }
+for name in $(declare -F | awk '{print $3}' | grep '^test_' | grep -E "${HARNESS_TEST_FILTER:-.}" | awk -v k="$shard_k" -v n="$shard_n" '(NR - 1) % n == k'); do
   run_test "$name"
 done
 echo

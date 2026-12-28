@@ -9,6 +9,15 @@ on:
       os:
         description: "ubuntu-latest · macos-latest · windows-latest · all"
         default: ubuntu-latest
+      # 시험을 이름 순서로 n 덩이로 나눠 덩이마다 따로 돈다(tests/run.sh 의 HARNESS_TEST_SHARD). Windows 는 391개에 3시간 가까이 걸렸고,
+      #   러너가 시험 중에 죽으면 로그가 통째로 사라져 어느 시험인지 알 수 없었다(T32). 덩이로 나누면 시간이 나뉘고 죽은 덩이가 남는다.
+      #   예: shards='[0,1,2,3,4,5,6,7]' shard_count=8. 시뮬레이션 · 퍼즈는 0 번 덩이에서만 돈다.
+      shards:
+        description: "덩이 번호 JSON 배열 — 예: [0,1,2,3]"
+        default: "[0]"
+      shard_count:
+        description: "덩이 수(shards 의 길이와 같게)"
+        default: "1"
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
@@ -18,7 +27,10 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.os == 'all' && '["ubuntu-latest","macos-latest","windows-latest"]' || format('["{0}"]', inputs.os)) }}
+        shard: ${{ fromJSON(inputs.shards) }}
     runs-on: ${{ matrix.os }}
+    # 한 작업이 너무 오래 돌면 끝낸다 — 시간 초과로 끝나면 로그가 남는다(러너가 죽으면 남지 않았다, T32). 덩이 없이 Windows 를 통째로 돌리면 3시간쯤이라 그보다 길게 둔다
+    timeout-minutes: 300
     defaults:
       run:
         shell: bash
@@ -30,26 +42,29 @@ jobs:
         run: git config --global user.email ci@example.com && git config --global user.name ci
       - name: 결정론 부품
         run: bash tests/run.sh
+        env:
+          HARNESS_TEST_SHARD: ${{ matrix.shard }}/${{ inputs.shard_count }}
+          HARNESS_TEST_TIMES: "1"
       - name: 루프 그래프 시뮬레이션
-        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
         run: node tests/workflow-sim.mjs
       - name: 병렬 분기 시뮬레이션
-        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
         run: node tests/workflow-sim-parallel.mjs
       - name: 커밋 없는 운용 시뮬레이션
-        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
         run: node tests/workflow-sim-ledger.mjs
       - name: 루프 복구 시뮬레이션
-        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
         run: node tests/workflow-sim-recovery.mjs
       - name: 단독 모드 시뮬레이션
-        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
         run: node tests/workflow-sim-solo.mjs
       - name: 인수 시험 이의 시뮬레이션
-        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
         run: node tests/workflow-sim-dispute.mjs
       - name: 원장 퍼즈 (무작위 명령 순서 · 모델 호출 없음)
-        if: ${{ !cancelled() }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다
+        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
         # 퍼즈가 보는 원장 규칙은 OS 와 무관하다. Windows 는 프로세스 하나가 열 배쯤 비싸서(40개 순서에 2시간)
         #   그곳에서는 OS 차이가 퍼즈 경로에서도 깨지지 않는지만 본다(씨앗 6).
         #   전에는 matrix include 에 os: windows-latest 를 두어, Linux 만 골라 돌려도 Windows 작업이 하나 더 붙었다(2026-12-28).
