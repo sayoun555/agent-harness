@@ -13,4 +13,5 @@
 | 사람 대신 정하기 — 구현자가 되돌리기 쉬운 설계 결정을 정하고 남긴 뒤 사람에게 알린다 | [assumed-decisions.md](assumed-decisions.md) |
 | 인수 시험 이의 — 구현자는 시험을 고치지 않고 이의하며, 구현하지 않은 시험 주인이 판정한다 | [acceptance-disputes.md](acceptance-disputes.md) |
 | 계획에서 결정 닫기 — 명세 전체를 보는 계획이 열린 겉 동작을 찾아 정하고 결정 · 인수 시험에 남긴다 | [plan-decisions.md](plan-decisions.md) |
-| 계획 점검(설계 — 구현 전) — 결정에 갈래를 달고 하네스가 기능마다 따지지 않은 갈래를 센다, "배치" 갈래 추가 | [plan-check.md](plan-check.md) |
+| 계획 점검(0.3.31, 효과 측정 전) — 결정에 갈래를 달고 하네스가 기능마다 따지지 않은 갈래를 센다, "배치" 갈래 추가 | [plan-check.md](plan-check.md) |
+| 문맥 예산(설계 — 구현 전) — 기능당 문맥을 재서 단독 묶음 · 묶음 검토 크기를 정한다(현장 기능 하나 = Web-Bench 의 8 ~ 14배) | [context-budget.md](context-budget.md) |
