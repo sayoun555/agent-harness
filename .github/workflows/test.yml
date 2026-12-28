@@ -18,6 +18,14 @@ on:
       shard_count:
         description: "덩이 수(shards 의 길이와 같게)"
         default: "1"
+      # 실패한 시험만 다시 돌릴 때 — tests/run.sh 의 HARNESS_TEST_FILTER(정규식). Windows 에서 덩이 전체(20 ~ 50분) 대신 몇 분(T32)
+      filter:
+        description: "시험 이름 정규식 — 비우면 전부"
+        default: ""
+      # 하네스 명령을 bash -x 로(HARNESS_TRACE) — 그 기계에서만 나는 문제를 추적한다. 출력이 많아 filter 와 함께 쓴다
+      trace:
+        description: "1 이면 하네스 명령을 bash -x 로"
+        default: ""
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
@@ -45,26 +53,28 @@ jobs:
         env:
           HARNESS_TEST_SHARD: ${{ matrix.shard }}/${{ inputs.shard_count }}
           HARNESS_TEST_TIMES: "1"
+          HARNESS_TEST_FILTER: ${{ inputs.filter }}
+          HARNESS_TRACE: ${{ inputs.trace }}
       - name: 루프 그래프 시뮬레이션
-        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
+        if: ${{ !cancelled() && matrix.shard == 0 && inputs.filter == '' }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만, 필터 없을 때)
         run: node tests/workflow-sim.mjs
       - name: 병렬 분기 시뮬레이션
-        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
+        if: ${{ !cancelled() && matrix.shard == 0 && inputs.filter == '' }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만, 필터 없을 때)
         run: node tests/workflow-sim-parallel.mjs
       - name: 커밋 없는 운용 시뮬레이션
-        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
+        if: ${{ !cancelled() && matrix.shard == 0 && inputs.filter == '' }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만, 필터 없을 때)
         run: node tests/workflow-sim-ledger.mjs
       - name: 루프 복구 시뮬레이션
-        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
+        if: ${{ !cancelled() && matrix.shard == 0 && inputs.filter == '' }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만, 필터 없을 때)
         run: node tests/workflow-sim-recovery.mjs
       - name: 단독 모드 시뮬레이션
-        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
+        if: ${{ !cancelled() && matrix.shard == 0 && inputs.filter == '' }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만, 필터 없을 때)
         run: node tests/workflow-sim-solo.mjs
       - name: 인수 시험 이의 시뮬레이션
-        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
+        if: ${{ !cancelled() && matrix.shard == 0 && inputs.filter == '' }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만, 필터 없을 때)
         run: node tests/workflow-sim-dispute.mjs
       - name: 원장 퍼즈 (무작위 명령 순서 · 모델 호출 없음)
-        if: ${{ !cancelled() && matrix.shard == 0 }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만)
+        if: ${{ !cancelled() && matrix.shard == 0 && inputs.filter == '' }}  # 앞 단계가 실패해도 돌려서 한 번에 다 본다(0 번 덩이에서만, 필터 없을 때)
         # 퍼즈가 보는 원장 규칙은 OS 와 무관하다. Windows 는 프로세스 하나가 열 배쯤 비싸서(40개 순서에 2시간)
         #   그곳에서는 OS 차이가 퍼즈 경로에서도 깨지지 않는지만 본다(씨앗 6).
         #   전에는 matrix include 에 os: windows-latest 를 두어, Linux 만 골라 돌려도 Windows 작업이 하나 더 붙었다(2026-12-28).

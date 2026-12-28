@@ -1975,11 +1975,12 @@ test_loop_stop_now_ends_running_loop_and_parks_in_flight() {
   bin="$(sleeping_claude)"
   env PATH="$bin:$PATH" bash "$HARNESS" loop run --detach > detach.out 2>&1
   assert_contains "$(cat detach.out)" "떼어 띄웠다"
-  wait_until 10 lock_names_claude || fail "loop run 이 claude 를 띄우지 않았다"
+  # 기다림은 넉넉히(조건이 맞으면 바로 돌아온다) — Windows CI 에서 루프가 10초 안에 claude 를 띄우지 못해 실패했다(T32)
+  wait_until 60 lock_names_claude || fail "loop run 이 claude 를 띄우지 않았다"
   assert_contains "$(h loop status)" "▶ 돌고 있다"
   assert_contains "$(h loop status)" "x pending 범위 1개"
   h loop stop --now >/dev/null 2>&1
-  wait_until 15 test ! -e .harness/loop.lock || fail "loop run 이 끝나지 않았다"
+  wait_until 60 test ! -e .harness/loop.lock || fail "loop run 이 끝나지 않았다"
   assert_eq "$(test -e src/x.js && echo left || echo parked)" "parked"
   assert_contains "$(cat .harness/parked/x.patch)" "+export const x = 1;"
   assert_contains "$(jq -r 'select(.event == "loop-end") | "\(.result) \(.reason)"' .harness/trace.jsonl | tail -n 1)" "stopped 사람이 멈췄다(loop stop --now) — 이어서 할 시도를 보관: x"
@@ -5290,7 +5291,7 @@ test_loop_merges_settings_into_one_and_excludes_global_claude_md() {
 test_sandbox_passes_toolchain_allowances() {
   add_feature a "첫째" 'true'
   jq '.loop.headless.sandbox = {enabled: true, allowLocalBinding: true, allowUnixSockets: ["/var/run/docker.sock"], allowMachLookup: ["com.apple.FSEvents"],
-        excludedCommands: ["docker compose *"], envFromCommands: {HARNESS_PROBE_HOME: "printf /fake/jdk", HARNESS_PROBE_EMPTY: "true"}}' \
+        excludedCommands: ["docker compose *"], envFromCommands: {HARNESS_PROBE_HOME: "printf fake-jdk", HARNESS_PROBE_EMPTY: "true"}}' \
     .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
   local platform bin settings out
   platform="$(fake_platform Darwin)"
@@ -5301,7 +5302,9 @@ test_sandbox_passes_toolchain_allowances() {
   assert_eq "$(jq -c '.sandbox.network | {allowLocalBinding, allowUnixSockets, allowMachLookup}' <<<"$settings")" \
     '{"allowLocalBinding":true,"allowUnixSockets":["/var/run/docker.sock"],"allowMachLookup":["com.apple.FSEvents"]}'
   assert_eq "$(jq -c '.sandbox.excludedCommands' <<<"$settings")" '["docker compose *"]'
-  assert_eq "$(jq -c '.env' <<<"$settings")" '{"HARNESS_PROBE_HOME":"/fake/jdk"}' "(빈 출력은 넘기지 않는다)"
+  # 값은 경로 모양을 피한다 — Git Bash 는 / 로 시작하는 인자를 Windows 프로그램(jq.exe)에 넘길 때 Windows 경로로 바꾼다(T32).
+  #   실제 사용에서는 그 변환이 맞다(Windows 프로그램은 /usr/… 를 모른다). 이 시험이 보려는 것은 전달이다
+  assert_eq "$(jq -c '.env' <<<"$settings")" '{"HARNESS_PROBE_HOME":"fake-jdk"}' "(빈 출력은 넘기지 않는다)"
   bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
   env HARNESS_PROBE_HOME=/mine PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
   settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"

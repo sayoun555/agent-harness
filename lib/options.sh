@@ -36,9 +36,13 @@ options_configs_json() {
 #   problem: 켜도 이 기계 · 설정에서 돌지 않는 이유(없으면 "") — 켜기 전에 알아야 한다.
 #   advice: 켜진 기능이 함께 켜기를 권하는 기능(recommends)이 꺼진 곳이 있으면 그 이유와 켜는 법.
 options_state_json() {
-  local configs states id problems='{}'
+  local configs states id problems='{}' cfg_file
   configs="$(options_configs_json)"
-  states="$(jq -c --argjson cfgs "$configs" '
+  # 해석한 설정(루트 + 워크스페이스마다)은 파일로 넘긴다 — 명령줄 인자(--argjson)로 넘기면 워크스페이스 둘에서 Windows 의
+  #   명령줄 한도(약 3만 2천 자)를 넘어 "Argument list too long" 으로 비었다(T32, Windows CI).
+  cfg_file="$(temp_file)"
+  printf '%s' "$configs" > "$cfg_file"
+  states="$(jq -c --slurpfile cfgsfile "$cfg_file" '$cfgsfile[0] as $cfgs |
     def on_value($o; $v):
       if $o.kind == "bool" then $v == true
       elif $o.kind == "equals" then $v == $o.on
@@ -66,10 +70,11 @@ options_state_json() {
         end)' "$OPTIONS_CATALOG")"
   while IFS= read -r id; do
     [[ -n "$id" ]] && problems="$(jq -c --arg id "$id" \
-      --arg p "$(option_problem "$id" "$(jq -c --arg id "$id" '.[] | select(.id == $id)' <<<"$states")" "$configs")" \
+      --arg p "$(option_problem "$id" "$(jq -c --arg id "$id" '.[] | select(.id == $id)' <<<"$states")" "$cfg_file")" \
       '. + {($id): $p}' <<<"$problems")"
   done < <(jq -r '.[] | select(.ready != null) | .id' <<<"$states")
   # 다른 기능이 켜져 있어 쓰이지 않는 기능(경량 모드 → 병렬 구현)도 problem 으로 알린다
+  rm -f "$cfg_file"
   jq -c --argjson p "$problems" '
     ([.[] | select(.enabled) | (.overrides // {}) | to_entries[]] | from_entries) as $over
     | map(. + {problem: ([
@@ -88,12 +93,12 @@ options_state_json() {
           | join(" · ") end)})' <<<"$states"
 }
 
-# option_problem <id> <그 기능의 상태 JSON> <설정 묶음 JSON> → 켜도 돌지 않는 이유 한 줄 (돌면 빈 출력)
+# option_problem <id> <그 기능의 상태 JSON> <설정 묶음 파일> → 켜도 돌지 않는 이유 한 줄 (돌면 빈 출력). 설정 묶음은 파일로 받는다(T32)
 option_problem() {
   case "$1" in
     sandbox) sandbox_platform_problem ;;
     runtime)   # 찍을 화면이 없는 경우는 needsMissing 이 알린다. 여기서는 켤 수 있는 곳마다 앱 id 를 본다
-      jq -r --argjson cfgs "$3" '
+      jq -r --slurpfile cfgsfile "$3" '$cfgsfile[0] as $cfgs |
         .workspaces as $ws
         | [.applicable[] as $n | $cfgs[$n].runtime as $r
            | select(([($r.setup // [])[], ($r.screens // [])[] | .command] + [$r.log] | map(. // "") | any(contains("{appId}")))
