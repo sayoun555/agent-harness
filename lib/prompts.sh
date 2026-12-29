@@ -86,6 +86,22 @@ feature_brief_block() {  # feature_brief_block <id>
        else "" end)' "$(features_file)"
 }
 
+# 버그 수정 기능(feature add --bug)의 규칙 — 재현 먼저. 게이트가 고친 코드를 빼고 한 번 더 돌린다는 것을 미리 알려, 시험을 고친 코드와
+#   가를 수 없게 쓰거나 새 함수만 부르는 시험을 쓰다 떨어지지 않게 한다(lib/reproduction.sh, docs/design/bug-reproduction.md)
+bug_fix_rules() {  # bug_fix_rules <id>
+  local bug
+  bug="$(feature_field "$1" bug)"
+  [[ -n "$bug" ]] || return 0
+  cat <<RULES
+
+[버그 수정] 증상: $bug
+- 고치기 전에 재현한다. 지금 코드에서 이 증상 때문에 실패하는 시험을 먼저 쓰고, 완료 기준을 돌려 실패하는 것과 그 까닭이 증상인지 본다. 그다음 원인을 고친다.
+- 시험은 고치는 코드와 다른 시험 파일에, 완료 기준이 돌리는 자리에 쓴다. 고치면서 새로 만든 함수가 아니라 증상이 드러나는 기존 입구(화면 · API · 이미 있는 함수)로 시험한다.
+- 게이트가 완료 기준을 통과시킨 뒤 고친 코드만 빼고 한 번 더 돌린다. 그때도 통과하면 버그를 잡지 못하는 시험이라 막는다.
+- 재현되지 않으면 짐작으로 고치지 않는다. 무엇을 해 봤는지와 함께 판단 요청으로 알린다.
+RULES
+}
+
 # 워크스페이스 프로젝트에서 이 기능이 맡은 폴더와 그 폴더의 빌드 명령 (워크스페이스가 없거나 루트뿐이면 빈 출력)
 workspace_brief_block() {
   local workspace compile
@@ -237,6 +253,7 @@ implement_prompt() {  # implement_prompt <id> <mode> [세션 지시의 기준 �
   one_shot_notice "$1" "구현"
   printf '너는 기능 하나를 구현하는 코더다. 이 저장소의 CLAUDE.md·AGENTS.md 규칙을 따른다.\n\n'
   feature_brief_block "$1"
+  bug_fix_rules "$1"
   parked_new_files_block "$1"
   design_reference_brief
   workspace_brief_block
@@ -259,6 +276,7 @@ solo_feature_prompt() {  # solo_feature_prompt <id> [세션 지시의 기준 버
   version="$(criteria_version)"
   printf '[기능 %s · 시도 %s · 단독 구현] 세션 지시의 순서(시작 → 구현 → 기록)대로 이 기능을 끝낸 뒤 다음 기능으로 간다.\n\n' "$1" "$(attempt_number "$1")"
   feature_brief_block "$1"
+  bug_fix_rules "$1"
   parked_new_files_block "$1"
   design_reference_brief
   workspace_brief_block

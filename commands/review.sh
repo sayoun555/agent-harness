@@ -99,6 +99,7 @@ print_feature_context() {  # print_feature_context <id>
   print_baseline_reference "$id"
   print_assumptions "$id"
   print_fixed_tests "$id"
+  print_reproduction "$id"
   print_change_section "$id"
   print_rules_changed "$id"
   print_changes_since_recorded "$id"
@@ -127,6 +128,19 @@ print_fixed_tests() {  # print_fixed_tests <id>
   [[ -n "$listed" ]] || return 0
   echo "## 시험 주인이 고친 인수 시험"
   echo "구현자가 이의를 남겨 구현하지 않은 시험 주인이 시험을 고쳤다(커밋 · 기준선에 있다). 고친 시험이 여전히 요구 문장을 모두 시험하는지 본다 — 요구의 단언을 지우거나 약하게 했으면 REQ 위반이다."
+  printf '%s\n\n' "$listed"
+}
+
+# 버그 수정의 재현 근거 — 게이트가 고친 코드를 빼고 돌린 결과(lib/reproduction.sh). 하네스는 "실패했다" 까지만 안다.
+#   실패한 까닭이 증상인지(새로 만든 이름을 못 찾음 · 환경 문제가 아닌지)는 검증자가 본다.
+print_reproduction() {  # print_reproduction <id>
+  local listed
+  listed="$(jq -r --arg id "$1" '.features[] | select(.id == $id and .bug != null) | "증상: \(.bug)\n"
+    + (if .reproduction == null then "재현 근거가 없다 — 이미 기록된 코드를 다시 보는 것이거나 사람이 게이트 밖에서 올렸다. 시험이 증상을 정말 확인하는지 직접 본다."
+       else .reproduction | "고친 코드만 빼고(\(.reverted | .[0:8] | join(", "))\(if (.reverted | length) > 8 then " 외 \((.reverted | length) - 8)개" else "" end)) 같은 완료 기준을 돌린 결과 — 종료 코드 \(.code):\n```\n\(.output)\n```" end)' "$(features_file)")"
+  [[ -n "$listed" ]] || return 0
+  echo "## 버그 재현 — 고치기 전 코드에서 시험이 왜 실패했나"
+  echo "실패한 까닭이 증상과 같은지 본다. 고치면서 새로 만든 이름을 찾지 못했거나 환경(포트 · 의존성 · 설정)이라 실패했으면 재현이 아니다 — REQ 위반이다. 증상이 난 자리만 막고 원인을 두었어도 REQ 위반이다."
   printf '%s\n\n' "$listed"
 }
 

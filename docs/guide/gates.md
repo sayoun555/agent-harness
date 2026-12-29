@@ -37,6 +37,13 @@
 
 막는가: 차단 (파일별 감소는 경고)
 
+### 재현 — 버그 수정만 (`feature add --bug`)
+
+완료 기준이 통과한 뒤, 고친 코드만 기준으로 되돌리고 같은 명령을 한 번 더 돌린다. 그때도 통과하면 버그를 잡지 못하는 시험이다. 끝나면 고친 코드를 되살린다(끊겨도 다음 명령이 되살린다).
+실패한 출력은 원장의 `reproduction` 에 남아 검증자가 "증상 때문에 실패했나" 를 본다. 재현 시험은 고치는 코드와 다른 시험 파일에 둔다. 흐름: [bug-fix.md](../workflows/bug-fix.md)
+
+막는가: 차단
+
 ### 전체 테스트
 
 `build.testCommand` 는 `build.testCommandWhen` 에 따라 돈다. `audit`(기본): 루프 끝 audit 에서 한 번 — 싸지만 어느 기능이 깨뜨렸는지는 모르니 기능을 되돌리지 않고 보고서 · 루프 결과(`auditTestsFailed`)에 남긴다. `verify`: 게이트마다 acceptance 다음 — 느리지만 깨뜨린 기능에서 바로 잡힌다. `off`: ci 에서만. acceptance 는 기능마다 자기 것만 확인하니, 어느 acceptance 도 덮지 않는 기존 테스트를 지키는 장치다. `harness options on tests-per-feature [워크스페이스,…]` 로 `verify` 를 켠다 — 워크스페이스가 있으면 워크스페이스마다 적는다(워크스페이스는 루트의 `build` 를 물려받지 않아 루트에 적으면 아무 데도 닿지 않는다). Gradle 프리셋(spring · android)의 전체 테스트 명령은 `-q` 를 붙이지 않는다 — 조용히 모드의 Gradle 은 실패한 테스트 이름을 내지 않는다(현장 보고 X2, 실측)

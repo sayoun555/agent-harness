@@ -6313,6 +6313,156 @@ add_disputable_feature() {  # add_disputable_feature <id> <시험이 기대하�
   add_feature "$1" "x 는 2 다" "bash tests/$1.test.sh"
 }
 
+# ── 버그 수정: 고친 코드를 빼면 시험이 실패해야 한다 (docs/design/bug-reproduction.md) ──
+# add_bug_feature <id> <acceptance> — 버그가 든 src/name.js(빈 이름을 받는다)를 기준에 두고 버그 수정 기능을 넣는다
+add_bug_feature() {
+  mkdir -p src tests
+  printf 'export const save = (name) => 200;\n' > src/name.js
+  git add -A && git commit -qm "버그가 든 코드"
+  h feature add --id "$1" --desc "빈 이름은 400" --bug "빈 이름으로 저장하면 200(400 이어야 한다)" --acceptance "$2" >/dev/null 2>&1
+  git add -A && git commit -qm "add $1"
+}
+fix_name_js() { printf 'export const save = (name) => (name ? 200 : 400);\n' > src/name.js; }
+
+# R1 · R2: 재현 시험이면 지나가고(근거를 남긴다) 트리는 고친 그대로다. 고치기 전에도 통과하는 시험은 "재현" 에서 막는다
+test_bug_gate_runs_acceptance_without_the_fix() {
+  add_bug_feature fix-name 'bash tests/name.test.sh'
+  h feature start fix-name >/dev/null
+  fix_name_js; echo 'export const helper = 1;' > src/helper.js
+  printf 'test -f src/name.js\n' > tests/name.test.sh   # 버그가 있어도 통과하는 시험
+  local out before
+  before="$(cat src/name.js)"
+  out="$(h feature verify fix-name 2>&1)" && fail "버그를 잡지 못하는 시험인데 게이트가 통과했다"
+  assert_contains "$out" "재현 실패"
+  assert_contains "$out" "고친 코드를 빼도 완료 기준이 통과한다"
+  assert_contains "$out" "남긴 시험: tests/name.test.sh"
+  assert_eq "$(cat src/name.js)" "$before" "(막아도 고친 코드는 그대로다)"
+  assert_eq "$(cat src/helper.js)" "export const helper = 1;" "(새로 만든 파일도 되살린다)"
+  assert_eq "$(jq -c '.features[0].reproduction' .harness/features.json)" "null"
+  # 증상을 잡는 시험
+  printf 'grep -q 400 src/name.js || { echo "at $PWD/src/name.js:1 ($HOME/x)"; exit 1; }\n' > tests/name.test.sh
+  assert_exit 0 h feature verify fix-name
+  assert_eq "$(jq -r '.features[0].reproduction.output' .harness/features.json)" "at src/name.js:1 (~/x)" "(통과 뒤에도 커밋되는 근거에 절대 경로를 남기지 않는다)"
+  printf 'grep -q 400 src/name.js || { echo "빈 이름 저장: 기대 400, 실제 200"; exit 1; }\n' > tests/name.test.sh
+  h feature edit fix-name --bug "빈 이름으로 저장하면 200(400 이어야 한다)" >/dev/null   # 다시 게이트부터
+  assert_exit 0 h feature verify fix-name
+  assert_eq "$(jq -c '.features[0].reproduction | [.code, .reverted, .tests, .output]' .harness/features.json)" \
+    '[1,["src/helper.js","src/name.js"],["tests/name.test.sh"],"빈 이름 저장: 기대 400, 실제 200"]'
+  assert_eq "$(cat src/name.js)" "$before"
+  assert_eq "$(ls .harness/runs/reproduction 2>/dev/null)" "" "(되돌린 기록을 치웠다)"
+  assert_eq "$(jq -r 'select(.event == "reproduce") | .result' .harness/trace.jsonl | paste -sd, -)" "not-reproduced,reproduced,reproduced"
+  # 검증자가 증상 · 실패한 까닭을 본다
+  out="$(h prompt review fix-name 2>/dev/null)"
+  assert_contains "$out" "## 버그 재현 — 고치기 전 코드에서 시험이 왜 실패했나"
+  assert_contains "$out" "증상: 빈 이름으로 저장하면 200(400 이어야 한다)"
+  assert_contains "$out" "빈 이름 저장: 기대 400, 실제 200"
+  # 버그가 아닌 기능은 예전 그대로다 — 같은 시험으로도 막지 않고 지시문도 늘지 않는다
+  assert_contains "$(h feature brief fix-name)" "[버그 수정] 증상: 빈 이름으로 저장하면"
+  h feature review fix-name --approve >/dev/null 2>&1; h feature record fix-name >/dev/null 2>&1
+  add_feature plain "그냥" 'test -f src/name.js'
+  assert_exit 0 h feature verify plain
+  assert_not_contains "$(h feature brief plain)" "[버그 수정]"
+}
+
+# R3: 고친 코드가 없는데 통과 · 고친 코드를 빼니 명령이 돌지 않음 — 둘 다 재현이 아니다. 지운 파일 · 이름에 [ ] 가 든 파일도 되살린다
+test_bug_gate_rejects_no_fix_and_command_that_did_not_run() {
+  add_bug_feature fix-name 'bash tests/name.test.sh'
+  h feature start fix-name >/dev/null
+  printf 'true\n' > tests/name.test.sh
+  local out
+  out="$(h feature verify fix-name 2>&1)" && fail "고친 코드가 없는데 통과했다"
+  assert_contains "$out" "시험 말고 고친 코드가 없는데 완료 기준이 통과한다"
+  h feature edit fix-name --acceptance './run-check' >/dev/null
+  fix_name_js; printf '#!/bin/sh\ngrep -q 400 src/name.js\n' > run-check; chmod +x run-check
+  out="$(h feature verify fix-name 2>&1)" && fail "명령이 돌지 않은 것을 재현으로 셌다"
+  assert_contains "$out" "완료 기준이 돌지 않았다 — 명령을 실행하지 못했다(종료 코드 127"
+  assert_eq "$(test -x run-check && echo 실행됨)" "실행됨" "(권한까지 되살린다)"
+}
+test_bug_gate_restores_deleted_and_bracketed_paths() {
+  mkdir -p 'app/[id]' app/i && echo old > 'app/[id]/page.js' && echo other > app/i/page.js && echo gone > app/gone.js
+  add_bug_feature fix-name 'bash tests/name.test.sh'
+  h feature start fix-name >/dev/null
+  fix_name_js; echo new > 'app/[id]/page.js'; rm app/gone.js
+  printf 'grep -q 400 src/name.js\n' > tests/name.test.sh
+  assert_exit 0 h feature verify fix-name
+  assert_eq "$(cat 'app/[id]/page.js'),$(cat app/i/page.js),$(test -e app/gone.js && echo 있음 || echo 없음)" "new,other,없음"
+}
+
+# R4: 확인하는 사이 강제 종료(SIGKILL)돼도 다음 명령이 고친 코드를 되살린다. TERM 은 그 자리에서 되살린다.
+#   확인 중인 프로세스가 살아 있으면 다른 명령(상태 줄의 list)이 건드리지 않는다
+test_bug_gate_restores_fix_after_kill() {
+  add_bug_feature fix-name 'bash tests/name.test.sh'
+  h feature start fix-name >/dev/null
+  fix_name_js
+  # 고친 코드가 있으면 바로 통과, 없으면 표시를 남기고 오래 돈다
+  printf 'grep -q 400 src/name.js && exit 0\ntouch "$REPRO_MARK"; sleep 30; exit 1\n' > tests/name.test.sh
+  local mark pid i signal
+  for signal in KILL TERM; do
+    mark="$(mktemp -u)"
+    REPRO_MARK="$mark" bash "$HARNESS" feature verify fix-name >/dev/null 2>&1 &
+    pid=$!
+    for i in $(seq 1 300); do [[ -e "$mark" ]] && break; sleep 0.2; done
+    assert_eq "$(cat src/name.js)" "export const save = (name) => 200;" "(확인 중에는 기준 코드다)"
+    h feature list >/dev/null
+    assert_eq "$(cat src/name.js)" "export const save = (name) => 200;" "(살아 있는 확인을 다른 명령이 건드리지 않는다)"
+    kill -"$signal" "$pid" 2>/dev/null
+    pkill -"$signal" -P "$pid" 2>/dev/null || true
+    pkill -f "$PWD.*sleep 30" 2>/dev/null || true
+    for i in $(seq 1 200); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+    [[ "$signal" == KILL ]] && h feature list >/dev/null 2>&1
+    assert_eq "$(cat src/name.js)" "export const save = (name) => (name ? 200 : 400);" "($signal 뒤 고친 코드가 살아 있다)"
+    rm -rf "$mark" .harness/build.lock
+  done
+}
+
+# R5: 증상은 비울 수 없고, 증상을 고치면 앞 근거를 지운다. 비우면 보통 기능이 된다. 한 번 기록된 기능이 다시 열리면 재현을 다시 보지 않는다
+test_bug_mark_edit_and_recorded_feature() {
+  assert_exit 2 h feature add --id e --desc d --acceptance true --bug ' '
+  add_bug_feature fix-name 'bash tests/name.test.sh'
+  assert_contains "$(h feature list)" "[버그]"
+  h feature start fix-name >/dev/null
+  fix_name_js; printf 'grep -q 400 src/name.js\n' > tests/name.test.sh
+  assert_exit 0 h feature verify fix-name
+  h feature edit fix-name --bug "다른 증상" >/dev/null
+  assert_eq "$(jq -c '.features[0] | [.status, .bug, .reproduction]' .harness/features.json)" '["pending","다른 증상",null]'
+  assert_exit 0 h feature verify fix-name
+  h feature review fix-name --approve >/dev/null 2>&1; h feature record fix-name >/dev/null 2>&1
+  assert_eq "$(status_of fix-name)" "passing"
+  h feature reopen fix-name --reason "다시 본다" >/dev/null 2>&1
+  assert_exit 0 h feature verify fix-name
+  h feature edit fix-name --bug '' >/dev/null
+  assert_eq "$(jq -c '.features[0] | has("bug")' .harness/features.json)" "false"
+}
+
+# R6: 커밋 없는 운용에서 범위를 나눈 병렬 — 이 기능의 범위만 되돌리고 다른 기능의 파일은 그대로 둔다
+test_bug_gate_reverts_only_its_scope() {
+  use_ledger_mode
+  add_bug_feature fix-name 'bash tests/name.test.sh'
+  add_feature other "다른 기능" true
+  h feature preflight >/dev/null 2>&1
+  h feature start fix-name --mode shared >/dev/null; h feature start other --mode shared >/dev/null
+  fix_name_js; echo 'export const other = 1;' > src/other.js
+  # 고친 코드가 없을 때 다른 기능의 파일이 보이는지 적어 둔다
+  printf 'grep -q 400 src/name.js && exit 0\ntest -f src/other.js && echo "other 그대로"; exit 1\n' > tests/name.test.sh
+  h feature claim other --files src/other.js >/dev/null
+  h feature claim fix-name --files src/name.js,tests/name.test.sh >/dev/null
+  assert_exit 0 h feature verify fix-name
+  assert_eq "$(jq -r '.features[0].reproduction.output' .harness/features.json)" "other 그대로"
+}
+
+# 빌드 잠금을 못 잡아 시험이 돌지 않은 것은 시험 실패가 아니다 — 이의의 근거로 쓰지 않는다
+test_dispute_needs_a_test_that_ran() {
+  add_disputable_feature x 3
+  h feature start x >/dev/null
+  jq '.loop.buildLockTimeoutSeconds = 0' .harness/project.json > p && mv p .harness/project.json
+  mkdir -p .harness/build.lock && echo "$$" > .harness/build.lock/pid
+  local out
+  out="$(h feature dispute x --reason "틀렸다" 2>&1)" && fail "돌지 않은 시험으로 이의했다"
+  assert_contains "$out" "빌드 잠금을 잡지 못했다"
+  assert_eq "$(status_of x)" "pending"
+  rm -rf .harness/build.lock
+}
+
 # R1: 구현자가 인수 시험 파일의 기존 줄을 바꾸면 게이트 "시험 보호" 가 막고 이의를 안내한다. 덧붙이기 · 시험 모양이 아닌 파일은 지나간다
 test_acceptance_guard_blocks_edited_tests_but_allows_appending() {
   add_disputable_feature x 2

@@ -125,6 +125,15 @@ test -f .harness/project.json && test -x .harness/bin/harness && echo plugged ||
 6. `.harness/features.json` 은 Edit·Write 로 직접 고치지 않는다. 훅이 거부한다. 등록한 기능은 명령으로 고친다:
    `feature edit ID [--desc …] [--acceptance …] [--decisions-json …] [--depends-on a,b] [--workspaces a,b]` · `feature remove ID` · `feature move ID --before 다른ID`.
 
+## 1C. 버그 수정 ("이거 버그야, 고쳐 줘")
+
+- 한두 파일이고 원인이 분명하면 원장에 넣지 않고 바로 고친다. 증상 때문에 실패하는 시험을 먼저 쓰고, 고친 뒤 `feature audit` 로 통과한 기능이 그대로인지 본다.
+- 그보다 크거나 루프에 맡길 것이면 기능으로 넣는다. `--acceptance` 는 재현 시험을 돌리는 명령이다(시험은 구현자가 써도 된다).
+  ```bash
+  .harness/bin/harness feature add --id fix-ID --desc '어떻게 되어야 하나' --bug '증상: 무엇을 하면 → 지금 결과(기대한 결과)' --acceptance '명령'
+  ```
+  게이트가 고친 코드를 빼고 같은 시험을 한 번 더 돌려, 고치기 전에는 실패하는지 확인한다. 요구가 바뀐 것은 버그가 아니다 — 2C 의 `feature reopen` 을 쓴다.
+
 ## 2A. 루프 실행 ("루프 돌려 줘")
 
 1. 사전 점검을 먼저 돌린다. 실패하면 문제를 그대로 보여 주고 멈춘다.

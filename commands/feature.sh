@@ -7,12 +7,13 @@
 #            show ID [--fields a,b]                                 기능 하나 (JSON 한 줄)
 #            brief ID [--mode M] [--json]                           harness prompt implement 와 같다 (읽기만)
 #   준비     add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--plan-checked 갈래,…] [--depends-on a,b] [--workspaces a,b]
-#            edit ID [--desc] [--acceptance] [--decisions-json] [--plan-checked] [--design] [--figma] [--depends-on a,b] [--workspaces a,b]   등록한 기능 고치기 (원장은 직접 편집 금지)
+#                --bug 증상                                       버그 수정 — 게이트가 고친 코드를 빼고 acceptance 를 한 번 더 돌려 실패하는지 본다
+#            edit ID [--desc] [--acceptance] [--bug] [--decisions-json] [--plan-checked] [--design] [--figma] [--depends-on a,b] [--workspaces a,b]   등록한 기능 고치기 (원장은 직접 편집 금지)
 #            remove ID · move ID (--before ID | --after ID | --first | --last)
 #            start ID [--mode M] [--json]                          구현 시작: 구현 프롬프트 + 진행 중 표시 (구현자가 실행)
 #            claim ID --files 경로,경로                            같은 트리에서 기능이 맡은 파일 (범위에 더한다)
 #            preflight [--json]                                    시작 전 점검 (커밋 없이 운용하면 기준선 저장 · 요금제 사용량이 멈출 기준이면 실패)
-#   판정     verify ID [--json]                                    크기 → check → (워크플로우 문서) → 컴파일 → 포맷 → 테스트 약화 → acceptance (→ 전체 테스트 → 실행 렌즈). 통과면 verified
+#   판정     verify ID [--json]                                    크기 → check → (워크플로우 문서) → 컴파일 → 포맷 → 테스트 약화 → acceptance (→ 재현 → 전체 테스트 → 실행 렌즈). 통과면 verified
 #                                                                  워크스페이스 프로젝트면 컴파일 · 포맷 · 실행 렌즈는 기능의 워크스페이스마다 그 폴더에서
 #            review ID --verdict-json JSON | --verdict-file 파일     독립 검증자의 대조표. 승인·반려는 하네스가 정한다
 #            review ID --approve [--reason 근거] | --reject --reason 이유   사람이 직접 판정할 때
@@ -61,6 +62,7 @@ source "$HARNESS_HOME/lib/detect.sh"
 source "$HARNESS_HOME/lib/sandbox.sh"
 source "$HARNESS_HOME/lib/options.sh"
 source "$HARNESS_HOME/lib/acceptance.sh"
+source "$HARNESS_HOME/lib/reproduction.sh"
 for part in query prepare manage gate record human dispute; do
   source "$HARNESS_HOME/commands/feature/$part.sh"
 done
@@ -71,6 +73,7 @@ load_config
 
 main() {
   local sub="${1:-}"; shift || true
+  restore_interrupted_fix
   case "$sub" in
     list|next|status|show) require_features_file; "cmd_$sub" "$@" ;;
     brief|start|edit|remove|move|add|claim|preflight|verify|review|reject|audit|drift|record|approve|adopt|ask|assume|decide|reset|park|reopen|dispute|settle) "cmd_$sub" "$@" ;;

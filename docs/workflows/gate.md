@@ -33,7 +33,7 @@
 5. **하네스 → 크기 · check** → block-growth 정책이면 한도를 넘긴 파일, 그리고 바뀐 파일의 stub · 비밀값 · 금지 패턴을 막는다. 워크플로우 문서를 쓰는 기능이면 이어서 `flow check ID`([흐름](flow-docs.md)). `commands/feature/gate.sh:size_blocks_gate` · `commands/check.sh`
 6. **빌드 도구 → 컴파일 · 포맷** → 워크스페이스마다 그 폴더에서, 빌드 잠금 안에서. `commands/feature/gate.sh:run_build_step` · `run_locked_step`
 7. **하네스 → 시험 약화 감시** → 케이스 · assertion 합계가 줄거나 skip 이 늘면 막는다. `commands/test-guard.sh`
-8. **빌드 도구 → acceptance** → 그 기능의 완료 기준 명령을 저장소 루트에서 한 번. `commands/feature/gate.sh:run_gates`
+8. **빌드 도구 → acceptance** → 그 기능의 완료 기준 명령을 저장소 루트에서 한 번. 버그 수정이면 고친 코드를 빼고 한 번 더([bug-fix.md](bug-fix.md)). `commands/feature/gate.sh:run_gates`
 9. **빌드 도구 → 전체 테스트 · 실행 확인** → `testCommandWhen` 이 `verify` 인 워크스페이스만 전체 테스트, `runtime.enabled` 인 곳은 앱을 띄워 화면 · 로그를 모은다. `run_gates` · `commands/run.sh`
 10. **원장 → verified** → 변경 지문을 남기고, 앞 시도의 대조표를 지우고, 보안 파일을 바꿨으면 보안 대상으로 표시한다. `commands/feature/gate.sh:cmd_verify` · `mark_security_by_risk`
 
@@ -74,7 +74,7 @@
 
 ### `commands/feature/gate.sh:run_gates`
 
-- **하는 일:** 크기 → check → 컴파일(워크스페이스마다) → 포맷(워크스페이스마다) → 시험 약화 → acceptance → 전체 테스트(설정한 곳) → 실행 확인(설정한 곳). 처음 실패에서 `fail_gate` 로 멈춘다.
+- **하는 일:** 크기 → check → 컴파일(워크스페이스마다) → 포맷(워크스페이스마다) → 시험 약화 → acceptance → 재현(버그 수정만) → 전체 테스트(설정한 곳) → 실행 확인(설정한 곳). 처음 실패에서 `fail_gate` 로 멈춘다.
 - **왜 이 순서:** 몇 초짜리(크기 · check)를 몇 분짜리(빌드 · 시험) 앞에 둔다. 컴파일이 깨진 코드에 시험을 돌려도 출력만 길어진다. acceptance(이 기능의 완료 기준)가 전체 테스트(남의 기능을 깨뜨렸는가)보다 앞이다 — 자기 일을 못 한 기능에 회귀를 묻는 것은 순서가 거꾸로다.
 - **왜 처음 실패에서 멈추나:** 사유가 하나여야 다음 시도가 그것만 고친다. 뒤 단계 출력이 섞이면 무엇이 원인인지 흐려진다.
 

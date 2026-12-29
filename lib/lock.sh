@@ -34,7 +34,7 @@ release_build_lock() { rm -rf "$(build_lock_dir)"; }
 # with_build_lock <명령 문자열> — 잠금을 잡고 실행한 뒤 놓는다. 명령의 종료 코드를 돌려준다.
 with_build_lock() {
   local code=0
-  acquire_build_lock || { info "⏳ 빌드 잠금을 $(cfg '.loop.buildLockTimeoutSeconds')초 안에 잡지 못했다 (pid $(lock_holder_pid))"; return 1; }
+  acquire_build_lock || { info "⏳ 빌드 잠금을 $(cfg '.loop.buildLockTimeoutSeconds')초 안에 잡지 못했다 (pid $(lock_holder_pid))"; return "$EXIT_LOCK_TIMEOUT"; }
   bash -c "$1" || code=$?
   release_build_lock
   return "$code"

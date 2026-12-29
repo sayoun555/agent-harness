@@ -56,7 +56,7 @@ run_build_step() {  # run_build_step <이름|-> <build 키> <단계> → 실패�
 
 # 게이트는 이 기능의 워크스페이스(FEATURE_WORKSPACES = 선언 ∪ 건드린 곳)마다 돈다. 워크스페이스가 없으면 루트 하나다.
 #   크기 → check(바뀐 파일) → 워크플로우 문서(쓰는 기능만) → 컴파일(워크스페이스마다, 그 폴더에서) → 포맷(워크스페이스마다) → 테스트 약화(전체, 워크스페이스별 패턴)
-#   → 시험 보호(인수 시험 파일의 기존 줄을 바꿨나, lib/acceptance.sh) → acceptance(저장소 루트에서 한 번) → 실행 렌즈(runtime.enabled 인 워크스페이스마다).
+#   → 시험 보호(인수 시험 파일의 기존 줄을 바꿨나, lib/acceptance.sh) → acceptance(저장소 루트에서 한 번) → 재현(버그 수정만) → 실행 렌즈(runtime.enabled 인 워크스페이스마다).
 #   처음 실패에서 멈춘다. 시험 보호는 acceptance 앞이다 — 바뀐 시험으로 acceptance 를 돌리기 전에 멈춘다(docs/design/acceptance-disputes.md).
 run_gates() {  # run_gates <id> → 0 이면 모두 통과
   local id="$1" acceptance guard workspace
@@ -84,6 +84,9 @@ run_gates() {  # run_gates <id> → 0 이면 모두 통과
   run_step "$guard" || { fail_gate "테스트 약화"; return; }
   if acceptance_guard_blocks "$id"; then fail_gate "시험 보호"; return; fi
   run_locked_step "$acceptance" || { fail_gate "acceptance"; return; }
+  # 버그 수정이면 고친 코드를 빼고 같은 명령을 한 번 더 — 실패해야 버그를 잡는 시험이다(lib/reproduction.sh). acceptance 뒤인 까닭:
+  #   고친 뒤에도 떨어지면 재현을 볼 것 없이 다시 고쳐야 한다. 시험을 두 번 도는 것은 통과할 때만이다.
+  if reproduction_blocks "$id"; then fail_gate "재현"; return; fi
   for workspace in "${FEATURE_WORKSPACES[@]}"; do
     [[ "$(workspace_cfg "$workspace" '.build.testCommandWhen')" == "verify" ]] || continue
     run_build_step "$workspace" testCommand "테스트" || return

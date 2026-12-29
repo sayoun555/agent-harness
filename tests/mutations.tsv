@@ -47,3 +47,10 @@ M44	commands/loop.sh	    [[ "$extra" == --settings ]] && { next_is_settings=1; c
 M45	commands/loop.sh	    parts+=("$(jq -cn --arg d "$(claude_config_dir)" '{claudeMdExcludes: [($d + "/CLAUDE.md"), ($d + "/rules/**")]}')")	    :	merges_settings_into_one	루프 격리가 전역 CLAUDE.md 를 뺀다(홈 아래 프로젝트)
 M46	lib/record.sh	 && [[ "$(feature_field "$1" "${2:-reviewedChange}")" != "$NO_CHANGE_FINGERPRINT" ]]; then	; then	already_satisfied	앞 단계도 빈 변경이면 기존 코드로 충족 — 거부하지 않는다(T23)
 M47	commands/review.sh	    print_no_change_note "$label 대비"; return	    :	already_satisfied_feature_records_without_change	변경 없는 기능의 검토 프롬프트에 "요구가 지금 코드에 있는지 직접 확인" 안내(T23)
+M48	commands/feature/gate.sh	  if reproduction_blocks "$id"; then fail_gate "재현"; return; fi	  :	bug_gate_runs	버그 수정: 고친 코드를 빼도 통과하는 시험을 막는다
+M49	lib/reproduction.sh	  if [[ ${#FIX_PATHS[@]} -eq 0 ]]; then	  if false; then	bug_gate_rejects	버그 수정: 고친 코드가 없는데 통과하면 막는다
+M50	lib/reproduction.sh	      *) why="$(step_did_not_run_reason)"	      *) why=""	bug_gate_rejects	버그 수정: 명령이 돌지 않은 실패(127 · 잠금)를 재현으로 세지 않는다
+M51	commands/feature.sh	  restore_interrupted_fix	  :	bug_gate_restores_fix_after_kill	버그 수정: 강제 종료로 되돌린 채 남은 코드를 다음 명령이 되살린다
+M52	lib/reproduction.sh	    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && continue	    :	bug_gate_restores_fix_after_kill	버그 수정: 살아 있는 재현 확인을 다른 명령이 건드리지 않는다
+M53	lib/reproduction.sh	  was_recorded "$id" && return 1	  :	bug_mark_edit	버그 수정: 한 번 기록된 기능은 재현을 다시 보지 않는다
+M54	commands/feature/dispute.sh	  [[ -z "$not_run" ]] || { drop_step_log; die "$EXIT_USAGE" "$id 의 acceptance 가 돌지 않아 이의의 근거가 없다 — $not_run"; }	  :	dispute_needs_a_test_that_ran	시험 이의: 돌지 않은 시험은 근거가 아니다

@@ -40,6 +40,9 @@ cmd_dispute() {
     drop_step_log
     die "$EXIT_USAGE" "$id 의 acceptance 가 지금 통과한다 — 이의할 것이 없다. feature verify 로 이어 간다"
   fi
+  local not_run
+  not_run="$(step_did_not_run_reason)"
+  [[ -z "$not_run" ]] || { drop_step_log; die "$EXIT_USAGE" "$id 의 acceptance 가 돌지 않아 이의의 근거가 없다 — $not_run"; }
   drop_step_log
   failure="$(tail -n 60 <<<"$STEP_OUTPUT")"
   # 출력 없이 실패하는 acceptance(grep -q)는 빈 근거가 된다 — 게이트(fail_gate)처럼 종료 코드를 남긴다(워크플로우 문서 예시를 돌리다 찾음)

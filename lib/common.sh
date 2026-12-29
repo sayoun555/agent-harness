@@ -9,6 +9,7 @@ readonly EXIT_OK=0
 readonly EXIT_GATE_FAILED=1
 readonly EXIT_USAGE=2
 readonly EXIT_CONFIG=3
+readonly EXIT_LOCK_TIMEOUT=75   # 빌드 잠금을 못 잡아 명령이 돌지 않았다 — 시험 실패와 다르다(sysexits EX_TEMPFAIL)
 
 HARNESS_HOME="${HARNESS_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 readonly HARNESS_HOME

@@ -57,6 +57,7 @@
 - **소유권 · 기준선 · drift** — 같은 트리의 여러 기능을 가르고, 커밋 없이도 기록하고, 검증 뒤 손으로 바뀐 파일을 찾아 다시 연다.
 - **사람이 하는 일** — 판단 요청 · 승인 · 사람 작업을 원장에 남겨 루프가 멈추지 않고 돈다. 되돌리기 쉬운 설계 결정은 구현자가 사람 대신 정하고 남긴 뒤 알린다([흐름](docs/workflows/assumed-decisions.md)).
 - **인수 시험 이의** — 구현자는 인수 시험을 고치지 못한다(게이트 "시험 보호"). 시험이 틀렸으면 이의하고, 구현하지 않은 시험 주인이 지키거나 고친다([흐름](docs/workflows/acceptance-disputes.md)).
+- **버그 수정 재현 확인** — `feature add --bug` 로 넣은 수정은, 고친 코드만 빼고 시험을 한 번 더 돌려 고치기 전에는 실패했는지 본다([흐름](docs/workflows/bug-fix.md)).
 - **계획에서 결정 닫기** — 명세 전체를 보는 계획이 기능마다 열린 겉 동작(빈 상태 · 표현 · 동작 뒤 등)을 찾거나 정해 결정 · 인수 시험에 남긴다. 구현자는 따른다([흐름](docs/workflows/plan-decisions.md)).
 
 ### 독립 검증 ([안내](docs/guide/review.md) · [흐름](docs/workflows/review.md) · [보안 기준 흐름](docs/workflows/security-criteria.md))

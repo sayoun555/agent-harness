@@ -19,16 +19,19 @@ security_json() {  # security_json <[항목들 — ]이유> [설계|사람]
 }
 
 cmd_add() {
-  local id desc acceptance design decisions figma baseline deps problem file workspaces claude_design='null' security='null' plan_checked='[]'
+  local id desc acceptance bug design decisions figma baseline deps problem file workspaces claude_design='null' security='null' plan_checked='[]'
   id="$(flag_value --id "$@")"
   desc="$(flag_value --desc "$@")"
   acceptance="$(flag_value --acceptance "$@")"
+  bug="$(flag_value --bug "$@")"
   design="$(flag_value --design "$@")"
   decisions="$(flag_value --decisions-json "$@")"
   figma="$(flag_value --figma "$@")"
   baseline="$(flag_value --baseline-json "$@")"
   deps="$(depends_on_json "$(flag_value --depends-on "$@")")"
-  [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--design 문서] [--decisions-json JSON] [--plan-checked 갈래,…] [--figma 링크 | --claude-design 링크 [--screens 사본 폴더]] [--baseline-json JSON] [--depends-on a,b] [--workspaces a,b]"
+  [[ -n "$id" && -n "$desc" && -n "$acceptance" ]] || die "$EXIT_USAGE" "사용: feature add --id ID --desc 설명 --acceptance 명령 [--bug 증상] [--design 문서] [--decisions-json JSON] [--plan-checked 갈래,…] [--figma 링크 | --claude-design 링크 [--screens 사본 폴더]] [--baseline-json JSON] [--depends-on a,b] [--workspaces a,b]"
+  # 버그 수정 — 증상을 적으면 게이트가 재현을 본다(lib/reproduction.sh). 증상은 검증자가 실패한 까닭과 견주는 근거라 비울 수 없다
+  has_flag --bug "$@" && [[ -z "${bug//[[:space:]]/}" ]] && die "$EXIT_USAGE" "--bug 에 증상을 적는다 (예: --bug '빈 이름으로 저장하면 500 — 400 과 안내가 나와야 한다')"
   # Claude Design 화면 — 링크와 저장소 안 사본 폴더(lib/screens.sh). 화면 기준은 하나다(Figma 와 함께 두면 무엇을 따를지 모른다)
   if has_flag --claude-design "$@"; then
     [[ -z "$figma" ]] || die "$EXIT_USAGE" "화면 기준은 하나다 (Figma 또는 Claude Design)"
@@ -53,6 +56,7 @@ cmd_add() {
   [[ -z "$problem" ]] || die "$EXIT_USAGE" "$problem"
   json_update "$file" '.features += [{id: $id, description: $desc, acceptance: $acc,
                                        status: "pending", attempts: 0, repeats: 0}
+                                      + (if $bug == "" then {} else {bug: $bug} end)
                                       + (if $design == "" then {} else {designDoc: $design} end)
                                       + (if ($decisions | length) == 0 then {} else {decisions: $decisions} end)
                                       + (if ($checked | length) == 0 then {} else {planChecked: $checked} end)
@@ -62,7 +66,7 @@ cmd_add() {
                                       + (if ($baseline | length) == 0 then {} else {baseline: $baseline} end)
                                       + (if ($deps | length) == 0 then {} else {dependsOn: $deps} end)
                                       + (if ($workspaces | length) == 0 then {} else {workspaces: $workspaces} end)]' \
-    --arg id "$id" --arg desc "$desc" --arg acc "$acceptance" --arg design "$design" --arg figma "$figma" \
+    --arg id "$id" --arg desc "$desc" --arg acc "$acceptance" --arg bug "$bug" --arg design "$design" --arg figma "$figma" \
     --argjson decisions "${decisions:-[]}" --argjson checked "$plan_checked" --argjson baseline "${baseline:-[]}" --argjson deps "$deps" --argjson workspaces "$workspaces" \
     --argjson claude "$claude_design" --argjson security "$security"
   echo "➕ 기능 추가: $id"

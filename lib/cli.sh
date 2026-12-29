@@ -59,6 +59,14 @@ run_step() {
   return "$code"
 }
 
+# 방금 돈 단계(STEP_CODE)가 시험 실패가 아니라 돌지 못한 것이면 그 까닭 — 실패를 근거로 쓰는 곳(시험 이의 · 버그 재현)이 거른다
+step_did_not_run_reason() {
+  case "$STEP_CODE" in
+    "$EXIT_LOCK_TIMEOUT") echo "빌드 잠금을 잡지 못했다(다른 빌드가 도는 중)" ;;
+    126|127) echo "명령을 실행하지 못했다(종료 코드 $STEP_CODE — 명령 · 의존성이 없다)" ;;
+  esac
+}
+
 drop_step_log() { [[ -n "$STEP_LOG" ]] && rm -f "$STEP_LOG"; STEP_LOG=""; return 0; }
 
 # keep_step_log <이름> → 마지막으로 실패한 단계의 전체 출력을 .harness/runs/gate/<이름>.log 로 옮기고 그 경로(프로젝트 기준)를 출력

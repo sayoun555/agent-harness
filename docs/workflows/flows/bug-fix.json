@@ -1,0 +1,51 @@
+{
+  "title": "버그 수정 — 재현 확인",
+  "summary": "기능을 넣을 때 --bug 로 증상을 적으면, 구현자는 재현 시험부터 쓰고, 게이트는 완료 기준이 통과한 뒤 고친 코드만 빼고 같은 시험을 한 번 더 돌린다. 그때 실패해야 지나가고, 실패한 출력이 검증자에게 간다.",
+  "lanes": [
+    {"id": "human", "label": "사람 · 대화 세션", "color": "orange", "human": true},
+    {"id": "impl", "label": "구현자", "color": "green", "human": true},
+    {"id": "gate", "label": "하네스 게이트", "color": "blue"},
+    {"id": "review", "label": "독립 검증자", "color": "purple", "human": true}
+  ],
+  "steps": [
+    {"lane": "human", "title": "버그로 넣기",
+     "text": "feature add --bug '증상' 으로 넣는다. 증상은 무엇을 하면 지금 어떻게 되고 어떻게 되어야 하는가다. 비우면 거부한다(종료 2). 나중에 feature edit --bug 로 고치거나 비운다.",
+     "why": "증상이 있어야 검증자가 \"시험이 증상 때문에 실패했나\" 를 견준다. 표시한 기능에만 확인이 붙는다 — 새 기능은 고치기 전 코드가 없어 뜻이 없고, 시험을 두 번 도는 시간이 든다.",
+     "code": ["commands/feature/prepare.sh:cmd_add", "commands/feature/manage.sh:cmd_edit"],
+     "out": "bug: 증상"},
+    {"lane": "impl", "title": "재현 시험 먼저, 그다음 수정",
+     "text": "지시에 [버그 수정] 절이 붙는다: 지금 코드에서 증상 때문에 실패하는 시험을 먼저 쓰고, 실패를 본 뒤 원인을 고친다. 시험은 고치는 코드와 다른 시험 파일에 쓴다. 재현되지 않으면 고치지 않고 판단 요청을 한다.",
+     "why": "게이트가 무엇을 볼지 미리 알려야 헛시도가 없다. 시험 파일을 따로 두어야 하네스가 고친 코드만 뺄 수 있다. 버그가 아닌 기능에는 이 절이 없다(글 793바이트).",
+     "code": ["lib/prompts.sh:bug_fix_rules"],
+     "out": "시험 + 고친 코드"},
+    {"lane": "gate", "title": "고친 코드로 완료 기준",
+     "text": "보통 게이트 그대로다: 크기 · check · 컴파일 · 포맷 · 시험 약화 · 시험 보호 · acceptance. 여기서 떨어지면 재현은 보지 않는다.",
+     "why": "고친 뒤에도 떨어지면 다시 고쳐야 한다. 재현 확인을 뒤에 두면 시험을 두 번 도는 것은 통과할 때만이다.",
+     "code": ["commands/feature/gate.sh:run_gates"],
+     "out": "통과"},
+    {"lane": "gate", "title": "고친 코드와 시험 가르기",
+     "text": "이 기능이 바꾼 경로(범위가 있으면 그 안)를 시험 모양 경로와 나머지로 가른다. 시험 모양은 인수 시험 보호와 같은 이름 관례이거나 그 스택의 source.testPathPattern 이다. 한 번 기록된 기능이 다시 열린 것은 여기서 지나간다.",
+     "why": "SWE-bench 가 고친 패치와 시험 패치를 따로 두고 '고치기 전 실패 → 고친 뒤 통과' 인 시험(FAIL_TO_PASS)을 보는 것과 같은 생각이다. 다시 열린 기능은 고친 코드가 이미 기준에 있어 뺄 수 없다(시험 test_bug_mark_edit_and_recorded_feature).",
+     "code": ["lib/reproduction.sh:split_fix_from_tests", "lib/reproduction.sh:reproduction_blocks"],
+     "out": "고친 경로"},
+    {"lane": "gate", "title": "고친 코드만 빼고 한 번 더",
+     "text": "지금 트리와 되돌릴 경로를 .harness/runs/reproduction/<id> 에 적고, 고친 코드만 기준으로 되돌린 뒤 같은 명령을 빌드 잠금 안에서 돌린다. 끝나면 적어 둔 트리대로 되살리고 같은지 확인한다.",
+     "why": "하네스가 직접 돌려 구현자의 말에 기대지 않는다. 의존성(node_modules · 가상 환경)이 그 자리에 있어야 시험이 돌아, 다른 폴더가 아니라 제자리에서 한다. Ctrl-C · TERM 은 trap 이, 강제 종료는 다음 feature 명령이 되살린다(시험 test_bug_gate_restores_fix_after_kill).",
+     "code": ["lib/reproduction.sh:run_without_fix", "lib/reproduction.sh:put_fix_back", "lib/reproduction.sh:restore_interrupted_fix"],
+     "out": "종료 코드 · 출력"},
+    {"lane": "gate", "title": "실패했나 판정 · 근거 남기기",
+     "text": "실패했으면 원장의 reproduction 에 종료 코드 · 뺀 경로 · 시험 · 출력(끝 3,000자, 절대 경로는 줄여서)을 남기고 지나간다. 통과했거나 명령이 돌지 않았으면(잠금 · 126 · 127) 게이트 \"재현\" 실패다.",
+     "why": "돌지 못한 것도 0 이 아닌 종료 코드라, 가르지 않으면 잠금 시간 초과가 재현으로 남는다. 같은 구멍이 시험 이의에도 있어 함께 막았다(step_did_not_run_reason).",
+     "code": ["lib/reproduction.sh:reproduction_blocks", "lib/cli.sh:step_did_not_run_reason"],
+     "out": "reproduction"},
+    {"lane": "review", "title": "실패한 까닭이 증상인가",
+     "text": "검증 문맥에 증상과 고치기 전 실패 출력이 나란히 실린다. 새로 만든 이름을 못 찾았거나 환경 탓에 실패했으면 재현이 아니다 — REQ 위반으로 반려한다. 원인을 두고 자리만 막은 것도 같다.",
+     "why": "하네스는 \"실패했다\" 까지만 안다. 까닭이 맞는지는 뜻을 읽어야 해서 검증자가 본다. SWE-Factory(2506.10954)는 고치기 전에는 시험이 아예 돌지 못한 경우를 error2pass 로 따로 가른다 — 종료 코드만으로는 가려지지 않는다.",
+     "code": ["commands/review.sh:print_reproduction"]}
+  ],
+  "exits": [
+    {"from": 6, "label": "재현 아님", "title": "게이트 \"재현\" 실패", "text": "사유와 함께 pending 으로 — 다음 시도가 시험을 고친다. 되풀이되면 막힘"},
+    {"from": 2, "label": "재현 안 됨", "title": "판단 요청", "text": "무엇을 해 봤는지 사람에게 알린다"},
+    {"from": 5, "label": "되살리지 못함", "title": "멈춤(종료 3)", "text": "원래 내용이 든 git 트리와 되살리는 명령을 보인다. 기록을 남겨 다음 명령이 다시 해 본다"}
+  ]
+}
