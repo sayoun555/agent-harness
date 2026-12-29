@@ -63,8 +63,11 @@ main() {
   [[ -f "$script" ]] || { printf 'harness: 알 수 없는 명령: %s\n\n' "$command" >&2; usage; exit 2; }
   # harness <명령> --help · harness <명령> <하위명령> --help — 하위명령이 --help 를 인자(문서 경로 등)로 읽지 않게 여기서 받는다
   if is_help_flag "${1:-}" || is_help_flag "${2:-}"; then command_help "$script"; exit 0; fi
-  # HARNESS_TRACE=1 이면 명령을 bash -x 로 돌린다 — 다른 기계(Windows CI)에서만 나는 문제를 추적한다(T32). 추적은 stderr 로 간다
-  exec bash ${HARNESS_TRACE:+-x} "$script" "$@"
+  # HARNESS_TRACE=1 이면 모든 명령을, =명령이름(예: check)이면 그 명령만 bash -x 로 돌린다 — 다른 기계(Windows CI)에서만 나는
+  #   문제를 추적한다(T32). 추적은 stderr 로 간다. 이름을 고르는 까닭: 모두 추적하면 골든 같은 비교가 전부 달라져 보려는 곳이 묻힌다
+  local trace=()
+  [[ "${HARNESS_TRACE:-}" == 1 || ( -n "${HARNESS_TRACE:-}" && "${HARNESS_TRACE}" == "$command" ) ]] && trace=(-x)
+  exec bash ${trace[@]+"${trace[@]}"} "$script" "$@"
 }
 
 main "$@"

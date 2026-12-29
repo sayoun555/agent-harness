@@ -188,6 +188,8 @@
       ],
       "_maxWaitMinutesAbout": "headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 턴 뒤 오래 남은 백그라운드 작업을 끊는다(Claude Code 기본 10분). 루프는 기능 하나에도 10분을 넘긴다. 0 이면 루프가 끝날 때까지 기다린다. 끝나지 못하고 끊기면 loop run 은 실패(1)로 끝나고 보고서에 남긴다.",
       "maxWaitMinutes": 0,
+      "_autoCompactWindowAbout": "headless claude 의 자동 압축 창(--autocompact). 서브 에이전트(구현자 · 검토자)는 세션의 창을 물려받는다. Claude Code 2.1.334 부터 1M 모델의 기본은 400K(약 367K 에서 압축)라, 현장 구현자의 큰 기능 하나(최대 445K)도 압축될 수 있다 — 압축은 세부를 잃는다. 격리(isolate)면 사용자 설정도 읽지 않는다. 그래서 루프가 직접 넘긴다. 빈 값이면 넘기지 않고 사용자 · 프로젝트 설정을 따른다. \"auto\" 는 Claude Code 기본. docs/design/context-budget.md R8",
+      "autoCompactWindow": 1000000,
       "_isolateAbout": "true 면 headless claude 를 사용자 범위 설정과 떼어 돌린다(--setting-sources project,local) — 전역 CLAUDE.md · 사용자 MCP · 훅 · 권한 · 모델이 빠진다. 켜면 loop.models 의 implementer · reviewer 를 적는다. harness options on loop-isolation.",
       "isolate": false,
       "sandbox": {

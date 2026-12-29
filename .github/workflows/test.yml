@@ -24,7 +24,7 @@ on:
         default: ""
       # 하네스 명령을 bash -x 로(HARNESS_TRACE) — 그 기계에서만 나는 문제를 추적한다. 출력이 많아 filter 와 함께 쓴다
       trace:
-        description: "1 이면 하네스 명령을 bash -x 로"
+        description: "1 이면 모든 하네스 명령을, 명령 이름(예: check)이면 그 명령만 bash -x 로"
         default: ""
 concurrency:
   group: test-${{ github.ref }}

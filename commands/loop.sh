@@ -135,6 +135,13 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
     CLAUDE_ARGS+=("$extra")
   done < <(cfg_lines '.loop.headless.claudeArgs')
   [[ -n "$1" ]] && CLAUDE_ARGS+=(--plugin-dir "$1")
+  # 자동 압축 창(loop.headless.autoCompactWindow) — 서브 에이전트는 세션의 창을 물려받는다(docs: sub-agents). 기본 1M:
+  #   2.1.334+ 의 기본 400K 에서는 현장 구현자의 큰 기능 하나(최대 445K)도 압축될 수 있다. 사용자가 claudeArgs 에 직접 주면 그것을 쓴다
+  local window
+  window="$(cfg '.loop.headless.autoCompactWindow // ""')"
+  if [[ -n "$window" && "$window" != null ]] && ! printf '%s\n' "${CLAUDE_ARGS[@]}" | grep -qx -- '--autocompact'; then
+    CLAUDE_ARGS+=(--autocompact "$window")
+  fi
   # 격리(loop.headless.isolate): 사용자 범위 설정(~/.claude — 전역 CLAUDE.md · MCP · 훅 · 플러그인 · 권한 · 모델)을 싣지 않는다.
   #   이 기계 실측(홈 밖 폴더): 루프 세션 첫 요청 47,856 → 20,000 토큰, 검증자 정의 하위 에이전트 첫 요청 7,674 → 3,848.
   #   요청마다 다시 실리는 값이다(docs/research/worker-session-cost.md — 앞 조사의 3,997 은 도구 없는 세션 값, T18).

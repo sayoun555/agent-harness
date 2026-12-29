@@ -1867,6 +1867,27 @@ test_loop_run_invokes_headless_claude_with_workflow() {
   assert_eq "$(test -e .harness/loop.lock && echo left || echo released)" "released"
 }
 
+# 문맥 예산 R8(docs/design/context-budget.md): 루프가 headless claude 의 자동 압축 창을 직접 넘긴다 — 서브 에이전트는 세션의 창을
+#   물려받는다. 기본 1M, 빈 값이면 넘기지 않고(사용자 · 프로젝트 설정을 따른다), claudeArgs 에 직접 준 값이 있으면 그것만
+test_loop_run_sets_auto_compact_window() {
+  add_feature a "첫째" 'true'
+  local bin args
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  env PATH="$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
+  assert_contains "$(paste -sd ' ' "$bin/args")" "--autocompact 1000000"
+  jq '.loop.headless.autoCompactWindow = ""' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "창 비움"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  env PATH="$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
+  assert_not_contains "$(paste -sd ' ' "$bin/args")" "--autocompact" "(빈 값이면 넘기지 않는다)"
+  jq '.loop.headless.autoCompactWindow = 1000000 | .loop.headless.claudeArgs = ["--permission-mode", "acceptEdits", "--autocompact", "500k"]' \
+    .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "직접 준 창"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  env PATH="$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
+  args="$(paste -sd ' ' "$bin/args")"
+  assert_contains "$args" "--autocompact 500k"
+  assert_not_contains "$args" "1000000" "(직접 준 값을 덮지 않는다)"
+}
+
 # headless claude 는 워크플로우를 백그라운드로 돌리고 오래 남은 작업을 끊는다(현장 보고 J). 끝까지 기다리게 하고,
 # 그래도 끝나지 못하면(loop-end 가 생기지 않으면) 종료 코드 0 이어도 실패로 남긴다.
 test_loop_run_waits_for_workflow_and_fails_when_cut() {
@@ -4415,7 +4436,8 @@ test_no_workspaces_outputs_are_unchanged() {
   local out difference
   out="$(mktemp -d)"
   bash "$ROOT/tests/golden/no-workspaces.sh" "$HARNESS" "$out" >/dev/null 2>&1
-  difference="$(diff -r "$ROOT/tests/golden/no-workspaces" "$out" | head -40)"
+  # 추적 중(HARNESS_TRACE)에는 차이를 자르지 않는다 — Windows CI 에서 bash -x 줄이 40줄에서 잘려 원인을 못 봤다(T32)
+  difference="$(diff -r "$ROOT/tests/golden/no-workspaces" "$out" | head -"$([[ -n "${HARNESS_TRACE:-}" ]] && echo 3000 || echo 40)")"
   assert_eq "$difference" "" "(골든과 다르다)"
   rm -rf "$out"
 }
