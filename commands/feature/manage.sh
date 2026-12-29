@@ -10,7 +10,21 @@ cmd_start() {
   local id="${1:-}"; shift || true
   [[ -n "$id" ]] || die "$EXIT_USAGE" "사용: feature start ID [--mode sequential|isolated|shared] [--json]"
   require_features_file; require_feature "$id"
+  [[ "$(flag_value --mode "$@")" == solo ]] && refuse_solo_start_over_unrecorded "$id"
   emit_implement_prompt "$id" --start "$@"
+}
+
+# 단독 모드: 앞 기능을 기록하지 않은 채 다른 기능을 시작하지 않는다. 세션 지시는 "기록이 실패하면 원인부터 고쳐 다시 기록" 인데,
+#   jotai 실행(research 21)에서 단독 구현자가 "feature record task-5; loop tick; feature next …; feature start …" 를 ; 로 이어 쳐
+#   기록이 실패했는데도 task-6 을 시작했다. 지시를 글이 아니라 구조로 지키게 한다.
+#   막다른 길은 없다: 고르는 순서가 진행 중인 기능을 맨 앞에 두고(JQ_PICK_ORDER) 같은 기능은 다시 시작할 수 있다. 고칠 수 없는 실패는
+#   같은 실패가 되풀이되면 하네스가 막힘(blocked)으로 바꿔 진행 중이 아니게 된다. 사람에게 넘기면(feature ask) 판단 대기다.
+#   단독으로 시작한 기능만 본다 — 다른 모드의 진행 중 기능은 루프가 시작 · 끝에서 보관한다(park --resume).
+refuse_solo_start_over_unrecorded() {  # refuse_solo_start_over_unrecorded <시작하려는 id>
+  local other
+  other="$(jq -r --arg id "$1" "$JQ_IN_FLIGHT"' [.features[] | select(.id != $id and in_flight and (.implementedUnder.mode // "") == "solo") | .id] | join(", ")' "$(features_file)")"
+  [[ -z "$other" ]] && return 0
+  die "$EXIT_USAGE" "단독 모드: $other 를 기록하지 않은 채 $1 을 시작하지 않는다 — 먼저 feature record $other 로 기록한다. 게이트가 떨어지면 사유를 원인부터 고쳐 다시 기록한다(같은 실패가 되풀이되면 하네스가 막힘으로 바꾸고, 그러면 다음 기능으로 간다). 요구 · 환경 문제라 정할 수 없으면 feature ask $other 로 사람에게 넘긴다"
 }
 
 # 판정을 받았거나 받는 중인 기능은 완료 기준이 바뀌면 그 판정이 무효다 — 게이트부터 다시

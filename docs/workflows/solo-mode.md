@@ -59,6 +59,16 @@
 - 시험: `tests/workflow-sim-solo.mjs` 실행 1 · 2 · 3. 실행 3 은 변이 확인을 했다 — 진전 없음 처리를 빼면 바퀴 한도(max-iterations)까지 돌아 시험이 떨어진다.
 - 버린 방법: 구현자가 기능마다 결과 JSON 을 돌려주게 하기 — 보고와 원장이 어긋나면 어느 쪽을 믿을지 또 정해야 한다.
 
+### `commands/feature/manage.sh:cmd_start` · `refuse_solo_start_over_unrecorded`
+
+- 받는 것: 기능 id, `--mode solo`.
+- 하는 일: 단독으로 시작했는데 기록 · 막힘 · 판단 대기로 끝나지 않은 다른 기능이 있으면 종료 2 로 거부한다. 같은 기능은 다시 시작할 수 있다. 다른 모드의 start 는 보지 않는다.
+- 왜(0.3.34): jotai 실행(research 21)에서 단독 구현자가 `feature record task-5; loop tick; feature next …; feature start …` 를 `;` 로 이어 쳐, 기록이 실패했는데도 task-6 을 시작했다. 세션 지시("실패하면 원인부터 고쳐 다시 기록")를 글이 아니라 구조로 지키게 한다.
+- 막다른 길이 없는 까닭: 고르는 순서가 진행 중인 기능을 맨 앞에 둔다(`JQ_PICK_ORDER`) — 다음 묶음의 첫 기능도 그 기능이다. 고칠 수 없는 실패는 같은 실패가 되풀이되면 막힘이 되어 진행 중이 아니게 된다. 정할 수 없으면 `feature ask` 로 판단 대기.
+- 지시문: 세션 지시에 한 줄(약 180바이트)을 더했다 — "기록되지 않은 기능이 있으면 다음 기능의 start 가 거부된다". 거부를 처음 보고 당황하지 않게 미리 알린다.
+- 시험: `test_solo_start_refuses_while_previous_unrecorded`(거부 · 같은 기능 다시 · 기록하면 풀림 · 막힘이면 풀림 · 다른 모드는 그대로).
+- 버림: 진전 없는 묶음 한 번에 멈추던 것(D3)을 두 번까지 늘리기 — 원인(기록 없이 넘어감)을 그대로 두고 비용만 는다.
+
 ### `commands/feature/record.sh:cmd_record`
 
 - 받는 것: 기능 id, `--files`(커밋 없는 운용에서 이 기능이 바꾼 파일).
@@ -71,7 +81,7 @@
 |---|---|---|
 | 고를 기능 없음 | `feature next` 에 id 가 없다 | 9 (all-done) |
 | 멈춤 요청 | 구현자가 tick 에서 보고 `stopRequested` | stopped, 묶음 검증은 다음 실행 |
-| 게이트 실패 | `record` 결과가 passing 아님 | 구현자가 고쳐 다시 기록 |
+| 게이트 실패 | `record` 결과가 passing 아님 | 구현자가 고쳐 다시 기록 — 그 전에는 다른 기능의 `start` 가 거부된다 |
 | 같은 실패 · 시도 한도 | 하네스가 blocked 로 바꾼다 | 구현자는 다음 기능으로 |
 | 묶음에서 진전 없음 | 원장 상태 · 시도 수가 그대로 | stuck(no-progress) |
 | 구현자 응답 없음 | 에이전트 결과가 null · 진전 없음 | stuck(no-response) |

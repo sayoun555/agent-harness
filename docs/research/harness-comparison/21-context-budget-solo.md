@@ -63,7 +63,7 @@ Error: http://localhost:3211 is already used, make sure that nothing is running 
 **드러난 단독 모드의 약점(사고가 드러냈지만 사고와 별개다).**
 1. 첫 구현자가 `feature record task-5; loop tick; feature next …; feature start …` 를 `;` 로 이어 쳤다. 기록이 실패했는데 다음 기능(task-6)을 시작했다. 지침은 "실패하면 원인부터 고쳐 다시 기록" 이다.
 2. 둘째 구현자는 같은 실패에서 기록하지 않고 끝났고, 루프는 진전 없는 묶음 한 번에 멈췄다(stuck, solo-mode D3).
-- 보완 후보: 단독 모드에서 기록 안 된(시작했지만 기록 · 막힘 · 판단 대기가 아닌) 기능이 있으면 `feature start` 가 다른 기능의 시작을 거부한다. 지침을 구조로 지키게 한다. 아직 넣지 않았다.
+- 보완: 단독 모드에서 기록 안 된(시작했지만 기록 · 막힘 · 판단 대기가 아닌) 기능이 있으면 `feature start` 가 다른 기능의 시작을 거부한다(0.3.34, solo-mode D7). 지침을 구조로 지키게 한다. 효과는 아직 재지 않았다.
 
 ## 한계
 

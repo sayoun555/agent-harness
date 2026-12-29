@@ -2442,6 +2442,33 @@ test_loop_run_records_headless_cost() {
   assert_not_contains "$(cat .harness/runs/*.log)" "total_cost_usd"
 }
 
+# 단독 모드는 앞 기능을 기록하지 않은 채 다른 기능을 시작하지 않는다(research 21 — 구현자가 record; next; start 를 ; 로 이어
+#   기록 실패 뒤 다음 기능을 시작했다). 같은 기능은 다시 시작할 수 있고, 기록 · 막힘이 되면 풀린다. 다른 모드의 start 는 그대로다
+test_solo_start_refuses_while_previous_unrecorded() {
+  jq '.loop.mode = "solo" | .loop.autoCommit = false' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "단독"
+  add_feature a "에이" 'test -f src/a.js'
+  add_feature b "비" 'test -f src/b.js'
+  add_feature c "씨" 'test -f src/c.js'
+  h feature start a --mode solo >/dev/null 2>&1
+  local out
+  out="$(h feature start b --mode solo 2>&1)" && fail "기록 안 된 a 를 두고 b 를 시작했다"
+  assert_contains "$out" "단독 모드: a 를 기록하지 않은 채 b 을 시작하지 않는다 — 먼저 feature record a 로 기록한다"
+  assert_exit 0 h feature start a --mode solo "(같은 기능은 다시 시작한다 — 고르는 순서가 진행 중인 기능을 맨 앞에 둔다)"
+  # 기록하면 풀린다
+  echo 'export const a = 1;' > src/a.js
+  h feature record a --files src/a.js >/dev/null 2>&1
+  assert_eq "$(status_of a)" "passing"
+  assert_exit 0 h feature start b --mode solo
+  # 고칠 수 없는 실패가 되풀이돼 막힘이 되면 풀린다
+  local i
+  for i in 1 2 3; do h feature record b --files src/x.js >/dev/null 2>&1 || true; [[ "$(status_of b)" == blocked ]] && break; done
+  assert_eq "$(status_of b)" "blocked" "(같은 실패가 되풀이되면 막힘 — 진행 중이 아니다)"
+  assert_exit 0 h feature start c --mode solo
+  # 다른 모드의 start 는 막지 않는다 — c 가 단독으로 진행 중이어도
+  add_feature d "디" 'test -f src/d.js'
+  assert_exit 0 h feature start d
+}
+
 # ── 문맥 예산 · 단독 묶음 크기 (docs/design/context-budget.md) ─────────
 # add_usage_samples <기능당 구현자 최대 문맥…> → trace 에 loop-usage 하나(구현자 워커마다 라벨에 기능)
 add_usage_samples() {
