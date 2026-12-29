@@ -25,6 +25,10 @@ printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P jq)" > "$JQ_DIR/jq"
 chmod +x "$JQ_DIR/jq"
 # npx 는 늘 "있지만 실행하면 실패" 로 둔다. 제한 PATH 에 /usr/bin 이 통째로 들어가, npx 가 /usr/bin 에 있는 기계(Linux CI)와
 #   없는 기계(nvm 으로 설치한 macOS)에서 사전 점검의 MCP 안내 한 줄이 갈렸다(2026-12-28 CI). 실패하게 두어 uimatch 확인은 지금처럼 "없음" 이다.
+# git 도 심으로 둔다 — Windows Git Bash 의 git 은 /usr/bin 이 아니라 /mingw64/bin 에 있어, 제한 PATH 에서 init 이 git 을 못 찾고
+#   조용히 실패했다(.harness 가 생기지 않아 nextjs 골든 37개가 모두 달랐다, T32). tests/run.sh 의 path_without_extras 와 같다.
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P git)" > "$JQ_DIR/git"
+chmod +x "$JQ_DIR/git"
 printf '#!/bin/sh\nexit 1\n' > "$JQ_DIR/npx"
 chmod +x "$JQ_DIR/npx"
 LIMITED_PATH="/usr/bin:/bin:$JQ_DIR"
