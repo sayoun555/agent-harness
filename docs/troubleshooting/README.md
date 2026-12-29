@@ -50,5 +50,6 @@
 | [T29](T29-terminal-codes-in-failure-output.md) | 실패 출력의 색 · 커서 코드가 원장 · 프롬프트로 갔다 | 시험 주인 · 구현자가 읽는 실패 글에 `\u001b[…` 가 섞임 | `lib/cli.sh:run_step` 에서 `strip_terminal_codes`(원본 로그는 그대로) |
 | [T30](T30-loop-skips-owner-dispute.md) | 시험 주인을 기다리는 이의만 남으면 loop run 이 "할 일이 없다" 로 끝났다 | 이의가 판정되지 않고 영영 남음 | `commands/loop.sh:pending_count` 가 `owner_dispute` 도 센다 |
 | [T31](T31-linux-ci-env-dependent-tests.md) | Linux CI 에서만 깨지는 시험 둘 — 기계에 기대는 golden(npx) 과 샌드박스 시험(/usr/bin/sandbox-exec) | 389 통과 · 2 실패(Linux) | golden 의 npx 고정, `HARNESS_SANDBOX_EXEC` 시험 틈 |
+| [T32](T32-windows-ci-runner-and-long-args.md) | Windows CI — 러너가 죽었고, jq 인자가 너무 길었고, 골든이 git 을 못 찾았다 | 2시간 45분 뒤 러너 연결 끊김 · 덩이마다 1개 실패 | 덩이 CI · 큰 값은 파일/표준 입력으로 · 골든 PATH 에 git 심 |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)
