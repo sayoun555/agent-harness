@@ -193,7 +193,7 @@
       "_isolateAbout": "true 면 headless claude 를 사용자 범위 설정과 떼어 돌린다(--setting-sources project,local) — 전역 CLAUDE.md · 사용자 MCP · 훅 · 권한 · 모델이 빠진다. 켜면 loop.models 의 implementer · reviewer 를 적는다. harness options on loop-isolation.",
       "isolate": false,
       "sandbox": {
-        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다) e2e 테스트의 개발 서버가 포트를 연다(allowLocalBinding). 개발 서버의 파일 감시가 macOS 파일 이벤트 서비스를 조회한다(allowMachLookup com.apple.FSEvents) — 없으면 감시가 EMFILE 로 실패한다(실측). Playwright 의 Chromium 은 macOS 샌드박스에서 뜨지 않는다(트러블슈팅 T13).",
+        "_about": "이 스택의 빌드 도구가 샌드박스 안에서 쓰는 캐시 폴더와 의존성 저장소(loop.headless.sandbox — 켰을 때만 쓴다) e2e 테스트의 개발 서버가 포트를 연다(allowLocalBinding). 개발 서버의 파일 감시가 macOS 파일 이벤트 서비스를 조회한다(allowMachLookup com.apple.FSEvents) — 없으면 감시가 EMFILE 로 실패한다(실측). Playwright 의 Chromium 은 macOS 샌드박스에서 뜨지 않는다(트러블슈팅 T13) — 하네스가 브라우저만 샌드박스 밖 좁힌 격리로 띄운다(loop.headless.sandbox.browserServer, docs/workflows/sandbox-browser.md).",
         "enabled": false,
         "allowedDomains": [
           "registry.npmjs.org"
@@ -218,7 +218,8 @@
         "envFromCommands": {},
         "allowMachLookup": [
           "com.apple.FSEvents"
-        ]
+        ],
+        "browserServer": true
       },
       "_agentMcpAbout": "loop run 이 MCP 서버를 그것을 쓰는 에이전트에게만 붙인다 — 화면 확인 검증자에게 harness-playwright, Figma 구현자 · 검증자에게 harness-figma. claude --agents 로 넘기는 정의 안의 mcpServers 라 본 세션 · 다른 에이전트에는 없고, 루프 격리를 켜도 빠지지 않고, 이 컴퓨터의 사용자 MCP 설정에 기대지 않는다(docs/design/agent-mcp.md). 비밀값은 적지 않는다 — 서버가 loop run 을 띄운 환경의 변수를 물려받는다(requiresEnv, 실측: 정의 안의 ${변수} 는 펼쳐지지 않는다 T21). 화면 확인은 그 MCP 를 이미 어느 범위에든 설정한 사용자에게만 붙인다(예전처럼 사람이 고른 것). command 가 이 컴퓨터에서 없으면 붙이지 않고 사전 점검이 알린다. enabled false 면 세션의 MCP 를 쓴다.",
       "agentMcp": {

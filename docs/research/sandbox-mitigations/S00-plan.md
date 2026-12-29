@@ -19,6 +19,8 @@
 
 ## 권고 순서
 
+구현 상태(2026-12-29): 1 · 2 는 0.3.32 에 넣었다([design/sandbox-violations](../../design/sandbox-violations.md)). 3 도 0.3.32 에 넣었다([design/sandbox-browser](../../design/sandbox-browser.md)) — 실제 Claude Code 루프 확인은 남았다. 4 는 아래.
+
 | 순서 | 할 일 | 크기 | 항목 |
 |---|---|---|---|
 | 1 | 루프가 끝나면 막힌 기록을 모아 보여 준다 | 작음 | S03 · S05 |

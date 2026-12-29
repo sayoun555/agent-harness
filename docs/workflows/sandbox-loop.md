@@ -1,6 +1,6 @@
 # 샌드박스 루프
 
-[목차](README.md) · 안내: [guide/loop.md](../guide/loop.md) "샌드박스 루프" · 경위: [T1~T4](../troubleshooting/sandbox-loop.md) · [T8](../troubleshooting/T08-sandbox-build-toolchains.md) · [T13](../troubleshooting/T13-macos-sandbox-chromium-and-file-watch.md) · 현장 보고: [W](../field-reports/W-sandbox-toolchains.md) · [Z8](../field-reports/Z-light-mode-second-run.md)
+[목차](README.md) · 안내: [guide/loop.md](../guide/loop.md) "샌드박스 루프" · macOS 의 브라우저: [sandbox-browser.md](sandbox-browser.md) · 경위: [T1~T4](../troubleshooting/sandbox-loop.md) · [T8](../troubleshooting/T08-sandbox-build-toolchains.md) · [T13](../troubleshooting/T13-macos-sandbox-chromium-and-file-watch.md) · 현장 보고: [W](../field-reports/W-sandbox-toolchains.md) · [Z8](../field-reports/Z-light-mode-second-run.md)
 
 ## 한 줄 요약
 
@@ -67,7 +67,7 @@
 ### `commands/options.sh:cmd_on` · `lib/options.sh:option_problem`
 
 - **하는 일:** `.harness/project.json` 의 `loop.headless.sandbox.enabled` 를 `true` 로 적는다. 루프가 돌고 있으면 거부한다. `option_problem` 이 `sandbox_platform_problem` 을 불러, 이 기계에서 못 켜면 "⚠️ 켰지만 지금은 쓰이지 않는다: …" 를 덧붙인다.
-- **왜 기본이 꺼짐:** Windows · WSL1 · bubblewrap 없는 Linux 에서는 켜면 루프가 시작하지 않는다. 허용 목록에 없는 저장소를 쓰는 빌드는 막힌다. macOS 에서는 Playwright 의 Chromium 이 뜨지 않는다(`presets/_options.json` whyOff).
+- **왜 기본이 꺼짐:** Windows · WSL1 · bubblewrap 없는 Linux 에서는 켜면 루프가 시작하지 않는다. 허용 목록에 없는 저장소를 쓰는 빌드는 막힌다. macOS 에서는 Playwright 의 Chromium 이 샌드박스 안에서 뜨지 않아 브라우저만 밖 좁힌 격리로 띄운다 — 바깥 주소는 열리지 않는다(`presets/_options.json` whyOff, [sandbox-browser.md](sandbox-browser.md)).
 - **왜 명령이 따로:** "하네스는 기본 샌드박스 맞지?" 라는 질문에서, 꺼 둔 기능을 하네스가 어디서도 말하지 않았던 것이 드러났다(현장 보고 U1). 시험: `test_options_warn_when_enabled_feature_cannot_run`.
 
 ### `commands/loop.sh:cmd_run` · `ready_or_exit`
@@ -91,10 +91,10 @@
 
 ### `lib/sandbox.sh:sandbox_platform_notes` · `project_has_playwright_config`
 
-- **하는 일:** Linux 에서는 `allowLocalBinding` · (`allowAllUnixSockets` 없는) `allowUnixSockets` · `allowMachLookup` 이 효과 없다고 한 줄씩. macOS 에서는 저장소 깊이 3(node_modules 제외)에 `playwright.config.*` 가 있으면 Chromium 안내. 막지 않는다.
-- **왜 Chromium 은 알리기만:** Chromium 은 시작할 때 Mach 서비스를 등록하는데, Claude Code 의 macOS 샌드박스에는 등록을 여는 설정이 없다 — `allowMachLookup: ["*"]` 로도 실패했다(T13). 멈추지 않는 것은 e2e 가 acceptance 가 아닌 기능은 정상으로 돌기 때문이다(T13 해결 2).
+- **하는 일:** Linux 에서는 `allowLocalBinding` · (`allowAllUnixSockets` 없는) `allowUnixSockets` · `allowMachLookup` 이 효과 없다고 한 줄씩. macOS 에서는 저장소 깊이 3(node_modules 제외)에 `playwright.config.*` 가 있으면 브라우저 서버를 쓸 수 있는지 알린다 — 쓸 수 있으면 판과 막는 것, 없으면 까닭과 예전 안내. 막지 않는다.
+- **왜:** Chromium 은 시작할 때 Mach 서비스를 등록하는데, Claude Code 의 macOS 샌드박스에는 등록을 여는 설정이 없다 — `allowMachLookup: ["*"]` 로도 실패했다(T13). 그래서 브라우저만 밖 좁힌 격리로 띄운다([sandbox-browser.md](sandbox-browser.md)). 쓸 수 없어도 멈추지 않는 것은 e2e 가 acceptance 가 아닌 기능은 정상으로 돌기 때문이다(T13 해결 2).
 - **왜 find 출력을 받은 뒤 보나:** `find | grep -q` 는 pipefail 아래에서 SIGPIPE 로 "없다" 로 뒤집힌다(T11).
-- **시험:** `test_sandbox_passes_toolchain_allowances`.
+- **시험:** `test_sandbox_passes_toolchain_allowances` · `test_sandbox_browser_server_problems_stop_before_model`.
 
 ### `lib/common.sh:load_config` (샌드박스 목록의 층)
 
@@ -165,7 +165,7 @@
 | 저장소 · 캐시가 막힘 | 명령 실패 → 게이트 실패 · 끝 줄 🧱 · 보고서 "샌드박스에 막힌 것" | 필요한 것만 목록에 더한다 |
 | Java · Gradle (macOS) | (프리셋이 연다) | 로컬 포트 · JAVA_HOME(T8) |
 | Docker 를 쓰는 시험 | 소켓 거부 | 프로젝트가 소켓을 적는다 |
-| macOS · Playwright e2e | 사전 점검 안내 | 그런 기능이 남았으면 끈다(T13) |
+| macOS · Playwright e2e | 사전 점검 안내 | 브라우저만 밖 좁힌 격리로([sandbox-browser.md](sandbox-browser.md)) |
 | 개발 서버 감시 EMFILE | (nextjs 프리셋이 연다) | FSEvents 조회(T13) |
 | 사용자의 `Bash(rm *)` 확인 | 권한 거부 | `harness rm`(T2) |
 | 루트에 목록을 적음 | 점검 목록에 프리셋 것이 없음 | 프리셋 것도 함께 적는다 |
@@ -205,10 +205,11 @@ $ sandbox_violations_line "$j"
 - `api.anthropic.com` ×14 가 T1 의 원인이다(사용량 읽기가 막혔다). 지금은 하네스가 늘 연다.
 - 쓰기 막힘은 블록이 아니라 오류 출력에서만 잡혔다.
 
-`playwright.config.ts` 를 두면(macOS) 사전 점검 notes 에 한 줄이 더해진다.
+`playwright.config.ts` 를 두고 `npm install` 한 저장소(macOS)에서는 사전 점검 notes 에 한 줄이 더해진다. 설치 전이면 까닭과 예전 안내가 나온다.
 
 ```
-loop.headless.sandbox: macOS 샌드박스 안에서는 Playwright 의 Chromium 이 뜨지 않는다(Mach 서비스 등록 거부 — Claude Code 샌드박스 설정으로 풀 수 없다). acceptance 에 Playwright e2e 가 있는 기능은 게이트에서 실패한다 — …
+loop.headless.sandbox: Playwright 브라우저는 샌드박스 밖 브라우저 서버(playwright-core 1.66.1)로 띄운다 — 통신 localhost 만 · 쓰기 사용자 임시 폴더만 · denyRead 그대로. …
+loop.headless.sandbox: macOS 샌드박스 안에서는 Playwright 의 Chromium 이 뜨지 않는다(…). 브라우저 서버를 쓸 수 없다: Playwright 설정 옆에 설치된 playwright-core 가 없다(npm install 전). …
 ```
 
 Windows 를 흉내 냈다(PATH 앞에 `MINGW64_NT-10.0` 을 내는 가짜 `uname`, 시험 `fake_platform` 과 같은 방법). 요금제 사용량 줄은 이 예시와 무관해 줄였다.

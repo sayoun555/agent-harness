@@ -380,6 +380,19 @@ check_sandbox_ready() {
   [[ -n "$excluded" ]] && PREFLIGHT_NOTES+=("샌드박스 밖에서 도는 명령(loop.headless.sandbox.excludedCommands — 격리되지 않는다): $excluded")
   local note
   while IFS= read -r note; do [[ -n "$note" ]] && PREFLIGHT_NOTES+=("loop.headless.sandbox: $note"); done < <(sandbox_platform_notes "$settings")
+  # 화면 확인 MCP(loop run 이 붙이는 정의 — HARNESS_AGENT_DEFS)가 좁힌 격리로 감싸였나(lib/sandbox_browser.sh)
+  local server def
+  server="$(cfg '.loop.headless.agentMcp.browser.server')"
+  if [[ -n "${HARNESS_AGENT_DEFS:-}" && -f "$HARNESS_AGENT_DEFS" ]] && browser_mcp_wrap_wanted; then
+    def="$(jq -c --arg s "$server" '[.[] | (.mcpServers // [])[] | .[$s] // empty] | first // empty' "$HARNESS_AGENT_DEFS" 2>/dev/null)"
+    if [[ -n "$def" ]]; then
+      if [[ "$(jq -r '.command // ""' <<<"$def")" == "${HARNESS_SANDBOX_EXEC:-/usr/bin/sandbox-exec}" ]]; then
+        PREFLIGHT_NOTES+=("loop.headless.sandbox: 화면 확인 MCP($server)의 브라우저도 샌드박스 밖 좁힌 격리로 띄운다 — 통신 localhost 만 · 결과 파일은 사용자 임시 폴더 · Chrome 자체 샌드박스는 끈다(겹친 샌드박스에서 죽었다). 바깥 주소는 열리지 않는다")
+      else
+        PREFLIGHT_NOTES+=("loop.headless.sandbox: 화면 확인 MCP($server) 정의가 \"npx @playwright/mcp\" 모양이 아니라 감싸지 않았다 — 그 브라우저는 샌드박스 밖에서 통신 제한 없이 돈다")
+      fi
+    fi
+  fi
   return 0
 }
 

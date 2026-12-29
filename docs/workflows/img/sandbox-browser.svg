@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1276.6" height="1611" viewBox="0 0 1276.6 1611">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6F6E69"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#AF3029"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#100F0F" flood-opacity="0.10"/></filter></defs>
+<rect x="0" y="0" width="1276.6" height="1611" rx="14" fill="#FFFCF0"/>
+<text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="22" font-weight="700" fill="#100F0F" text-anchor="start">샌드박스 루프의 브라우저</text>
+<text x="36" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">macOS 에서 샌드박스 루프를 돌리면, 하네스가 브라우저만 샌드박스 밖에 좁힌 격리(통신 localhost 만 · 쓰기 임시 폴더만 · denyRead 그대로)로 띄운다. Playwright e2e 는 그 브라우저 서버에 붙고,</text>
+<text x="36" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">검증자의 화면 확인 MCP 도 같은 격리에서 돈다. 시험 코드 · 개발 서버는 샌드박스 안 그대로다.</text>
+<rect x="36" y="138" width="12" height="12" rx="3" fill="#BC5215"/>
+<text x="54" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">사람</text>
+<rect x="100" y="138" width="12" height="12" rx="3" fill="#205EA6"/>
+<text x="118" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">하네스 CLI (loop run)</text>
+<rect x="261.7" y="138" width="12" height="12" rx="3" fill="#66800B"/>
+<text x="279.7" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">샌드박스 안 (Claude Code)</text>
+<rect x="446.4" y="138" width="12" height="12" rx="3" fill="#24837B"/>
+<text x="464.4" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">좁힌 격리 (샌드박스 밖)</text>
+<rect x="612.9" y="138" width="12" height="12" rx="3" fill="#AF3029"/>
+<text x="630.9" y="148.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#6F6E69" text-anchor="start">실패 · 멈춤</text>
+<rect x="126.6" y="168" width="212" height="1415" rx="12" fill="#FFE7CE" fill-opacity="0.55"/>
+<rect x="126.6" y="168" width="212" height="36" rx="10" fill="#FED3AF"/>
+<text x="232.6" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#9D4310" text-anchor="middle">사람</text>
+<rect x="350.6" y="168" width="212" height="1415" rx="12" fill="#E1ECEB" fill-opacity="0.55"/>
+<rect x="350.6" y="168" width="212" height="36" rx="10" fill="#C6DDE8"/>
+<text x="456.6" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI (loop run)</text>
+<rect x="574.6" y="168" width="212" height="1415" rx="12" fill="#EDEECF" fill-opacity="0.55"/>
+<rect x="574.6" y="168" width="212" height="36" rx="10" fill="#DDE2B2"/>
+<text x="680.6" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#536907" text-anchor="middle">샌드박스 안 (Claude Code)</text>
+<rect x="798.6" y="168" width="212" height="1415" rx="12" fill="#DDF1E4" fill-opacity="0.55"/>
+<rect x="798.6" y="168" width="212" height="36" rx="10" fill="#BFE8D9"/>
+<text x="904.6" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1C6C66" text-anchor="middle">좁힌 격리 (샌드박스 밖)</text>
+<rect x="1022.6" y="168" width="212" height="1415" rx="12" fill="#FFE1D5" fill-opacity="0.55"/>
+<rect x="1022.6" y="168" width="212" height="36" rx="10" fill="#FFCABB"/>
+<text x="1128.6" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#942822" text-anchor="middle">실패 · 멈춤</text>
+<path d="M232.6,284 L232.6,310.8 L456.6,310.8 L456.6,335.5" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M456.6,486.5 L456.6,538" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M456.6,644 L456.6,682" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M456.6,818 L456.6,859.5" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M456.6,1014.5 L456.6,1036.3 L680.6,1036.3 L680.6,1056" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M680.6,1132 L680.6,1152 L904.6,1152 L904.6,1170" fill="none" stroke="#6F6E69" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M358.6,965.5 L50,965.5 L50,1478.3 L356.6,1478.3" fill="none" stroke="#6F6E69" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M554.6,412 L1028.6,412" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-red)"/>
+<path d="M554.6,938 L1028.6,938" fill="none" stroke="#AF3029" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-red)"/>
+<rect x="134.6" y="230" width="196" height="54" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="134.6" y="230" width="5" height="54" rx="2.5" fill="#BC5215"/>
+<circle cx="159.6" cy="255" r="11" fill="#BC5215"/>
+<text x="159.6" y="259.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">1</text>
+<text x="178.6" y="260" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">켜기</text>
+<rect x="358.6" y="337.5" width="196" height="149" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="358.6" y="337.5" width="5" height="149" rx="2.5" fill="#205EA6"/>
+<circle cx="383.6" cy="362.5" r="11" fill="#205EA6"/>
+<text x="383.6" y="367" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">2</text>
+<text x="402.6" y="367.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">사전 점검</text>
+<text x="372.6" y="393.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox.sh:sandbox_</text>
+<text x="372.6" y="408.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">platform_notes</text>
+<text x="372.6" y="423.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox_browser.sh:</text>
+<text x="372.6" y="438.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">browser_server_problem</text>
+<text x="372.6" y="453.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">prepare.sh:check_sandbox_</text>
+<text x="372.6" y="468.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">ready</text>
+<rect x="358.6" y="540" width="196" height="104" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="358.6" y="540" width="5" height="104" rx="2.5" fill="#205EA6"/>
+<circle cx="383.6" cy="565" r="11" fill="#205EA6"/>
+<text x="383.6" y="569.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">3</text>
+<text x="402.6" y="570" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">화면 확인 MCP 감싸기</text>
+<text x="372.6" y="596" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">loop.sh:prepare_agent_mcp</text>
+<text x="372.6" y="611" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox_browser.sh:</text>
+<text x="372.6" y="626" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">browser_mcp_wrap_defs</text>
+<rect x="358.6" y="684" width="196" height="134" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="358.6" y="684" width="5" height="134" rx="2.5" fill="#205EA6"/>
+<circle cx="383.6" cy="709" r="11" fill="#205EA6"/>
+<text x="383.6" y="713.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">4</text>
+<text x="402.6" y="714" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">주소 정하기</text>
+<text x="372.6" y="740" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">loop.sh:claude_command</text>
+<text x="372.6" y="755" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox_browser.sh:</text>
+<text x="372.6" y="770" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">browser_server_plan</text>
+<text x="372.6" y="785" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">loop.sh:loop_settings_</text>
+<text x="372.6" y="800" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">json</text>
+<rect x="358.6" y="861.5" width="196" height="153" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="358.6" y="861.5" width="5" height="153" rx="2.5" fill="#205EA6"/>
+<circle cx="383.6" cy="886.5" r="11" fill="#205EA6"/>
+<text x="383.6" y="891" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">5</text>
+<text x="402.6" y="891.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">코드 받기 · 서버</text>
+<text x="402.6" y="910.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">띄우기</text>
+<text x="372.6" y="936.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">loop.sh:run_once</text>
+<text x="372.6" y="951.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox_browser.sh:</text>
+<text x="372.6" y="966.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">browser_server_start</text>
+<text x="372.6" y="981.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox_browser.sh:</text>
+<text x="372.6" y="996.5" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">browser_mcp_install</text>
+<rect x="582.6" y="1058" width="196" height="74" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="582.6" y="1058" width="5" height="74" rx="2.5" fill="#66800B"/>
+<circle cx="607.6" cy="1083" r="11" fill="#66800B"/>
+<text x="607.6" y="1087.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
+<text x="626.6" y="1088" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">시험 코드 · 개발 서버</text>
+<text x="596.6" y="1114" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#536907" text-anchor="start">sandbox_browser.sh</text>
+<rect x="806.6" y="1172" width="196" height="89" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="806.6" y="1172" width="5" height="89" rx="2.5" fill="#24837B"/>
+<circle cx="831.6" cy="1197" r="11" fill="#24837B"/>
+<text x="831.6" y="1201.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
+<text x="850.6" y="1202" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">브라우저 서버</text>
+<text x="820.6" y="1228" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">sandbox_browser.sh:</text>
+<text x="820.6" y="1243" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">browser_server_profile</text>
+<rect x="806.6" y="1301" width="196" height="104" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="806.6" y="1301" width="5" height="104" rx="2.5" fill="#24837B"/>
+<circle cx="831.6" cy="1326" r="11" fill="#24837B"/>
+<text x="831.6" y="1330.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">8</text>
+<text x="850.6" y="1331" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">화면 확인 MCP</text>
+<text x="820.6" y="1357" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">sandbox_browser.sh:</text>
+<text x="820.6" y="1372" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">browser_mcp_wrap_</text>
+<text x="820.6" y="1387" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1C6C66" text-anchor="start">definition</text>
+<rect x="358.6" y="1445" width="196" height="104" rx="10" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="358.6" y="1445" width="5" height="104" rx="2.5" fill="#205EA6"/>
+<circle cx="383.6" cy="1470" r="11" fill="#205EA6"/>
+<text x="383.6" y="1474.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FFFCF0" text-anchor="middle">9</text>
+<text x="402.6" y="1475" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#100F0F" text-anchor="start">서버 내리기</text>
+<text x="372.6" y="1501" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">sandbox_browser.sh:</text>
+<text x="372.6" y="1516" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">browser_server_stop</text>
+<text x="372.6" y="1531" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11" font-weight="500" fill="#1A4F8C" text-anchor="start">loop.sh:run_once</text>
+<rect x="1030.6" y="324" width="196" height="176" rx="10" fill="#FFE1D5" stroke="#FFCABB"/>
+<rect x="1044.6" y="338" width="49.2" height="19" rx="9.5" fill="#FFCABB"/>
+<text x="1069.2" y="351.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#942822" text-anchor="middle">✕ 못 씀</text>
+<text x="1044.6" y="379" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#942822" text-anchor="start">예전 안내</text>
+<text x="1044.6" y="402" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">브라우저 서버를 쓸 수 없다:</text>
+<text x="1044.6" y="418" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">&lt;까닭&gt; — e2e 가 인수 기준인</text>
+<text x="1044.6" y="434" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">기능은 샌드박스 안에서</text>
+<text x="1044.6" y="450" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">실패한다. 화면 확인 MCP 가</text>
+<text x="1044.6" y="466" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">다른 모양이면 &quot;감싸지 않았다</text>
+<text x="1044.6" y="482" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">— 통신 제한 없이 돈다&quot;</text>
+<rect x="1030.6" y="858" width="196" height="160" rx="10" fill="#FFE1D5" stroke="#FFCABB"/>
+<rect x="1044.6" y="872" width="59.7" height="19" rx="9.5" fill="#FFCABB"/>
+<text x="1074.5" y="885.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#942822" text-anchor="middle">✕ 못 띄움</text>
+<text x="1044.6" y="913" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#942822" text-anchor="start">모델 전에 멈춤</text>
+<text x="1044.6" y="936" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">loop: 브라우저 서버를 띄우지</text>
+<text x="1044.6" y="952" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">못했다 — &lt;까닭&gt;. 모델을</text>
+<text x="1044.6" y="968" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">부르지 않았다 / 화면 확인 MCP</text>
+<text x="1044.6" y="984" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">를 하네스 캐시에 받지 못했다</text>
+<text x="1044.6" y="1000" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#6F6E69" text-anchor="start">— 종료 1</text>
+<rect x="314.7" y="300.8" width="59.8" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="344.6" y="314.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">loop run</text>
+<rect x="433.2" y="503.3" width="46.8" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="456.6" y="517.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">notes</text>
+<rect x="416.1" y="654" width="81.1" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="456.6" y="668" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">agents.json</text>
+<rect x="408.3" y="829.8" width="96.7" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="456.6" y="843.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">--settings env</text>
+<rect x="540.1" y="1026.3" width="57.1" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="568.6" y="1040.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">서버 pid</text>
+<rect x="765.8" y="1142" width="53.6" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="792.6" y="1156" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">ws 연결</text>
+<rect x="17.7" y="1211.9" width="64.6" height="20" rx="10" fill="#FFFCF0" stroke="#CECDC3"/>
+<text x="50" y="1225.9" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#6F6E69" text-anchor="middle">claude 끝</text>
+</svg>

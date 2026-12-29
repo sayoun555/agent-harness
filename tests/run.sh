@@ -5320,6 +5320,157 @@ test_loop_merges_settings_into_one_and_excludes_global_claude_md() {
   assert_eq "$(jq -c 'has("claudeMdExcludes")' <<<"$settings")" "false"
 }
 
+# ── macOS 브라우저 서버 (lib/sandbox_browser.sh, 연구 sandbox-mitigations S01) ──
+# fake_browser_server <결과 폴더> [fail] → 가짜 sandbox-exec 경로. 받은 인자 · 프로필을 남기고 "Listening on" 을 낸 뒤 죽을 때까지 잔다.
+#   fail 이면 오류를 내고 바로 끝난다. 하네스 캐시에는 같은 판의 가짜 playwright-core(실행 파일 경로는 있는 파일)를 둔다
+fake_browser_server() {
+  local out="$1" mode="${2:-}"
+  mkdir -p "$out/cache/1.2.3/node_modules/playwright-core"
+  echo '{"name":"playwright-core","version":"1.2.3","main":"index.js"}' > "$out/cache/1.2.3/node_modules/playwright-core/package.json"
+  echo 'module.exports = { chromium: { executablePath: () => process.execPath } };' > "$out/cache/1.2.3/node_modules/playwright-core/index.js"
+  echo '// 가짜 cli' > "$out/cache/1.2.3/node_modules/playwright-core/cli.js"
+  cat > "$out/sandbox-exec" <<FAKE
+#!/usr/bin/env bash
+printf '%s\n' "\$@" > "$out/args"
+cp "\$2" "$out/profile"
+echo "\$\$" > "$out/pid"
+[[ "$mode" == fail ]] && { echo "Error: listen EADDRINUSE"; exit 1; }
+port=""; path=""
+while [[ \$# -gt 0 ]]; do case "\$1" in --port) port="\$2"; shift ;; --path) path="\$2"; shift ;; esac; shift; done
+echo "Listening on ws://127.0.0.1:\$port\$path"
+exec sleep 300
+FAKE
+  chmod +x "$out/sandbox-exec"
+  printf '%s\n' "$out/sandbox-exec"
+}
+
+# 샌드박스 · macOS · Playwright 설정이면 브라우저만 샌드박스 밖 좁힌 프로필로 띄우고 시험이 붙을 주소를 넘긴다.
+#   프로필: 통신 localhost 만(유닉스 소켓도 막음 — 열어 둔 프로필은 Docker 소켓으로 빠져나갔다) · 쓰기 임시 폴더만 · denyRead 그대로.
+#   서버 코드는 저장소와 같은 판을 하네스 캐시에서(저장소의 node_modules 는 샌드박스 안에서 고칠 수 있다). 실행이 끝나면 서버를 내린다
+test_sandbox_browser_server_runs_browser_outside_with_narrow_profile() {
+  add_feature a "첫째" 'true'
+  jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  echo 'export default {}' > playwright.config.ts
+  mkdir -p node_modules/playwright-core && echo '{"version":"1.2.3"}' > node_modules/playwright-core/package.json
+  printf 'node_modules/\n' >> .gitignore
+  git add -A && git commit -qm "샌드박스 · Playwright"
+  local platform bin fake out settings endpoint port secret profile
+  fake="$(mktemp -d)"
+  platform="$(fake_platform Darwin)"
+  local -x HARNESS_SANDBOX_EXEC; HARNESS_SANDBOX_EXEC="$(fake_browser_server "$fake")"
+  local -x HARNESS_BROWSER_SERVER_DIR="$fake/cache"
+  assert_contains "$(PATH="$platform:$PATH" h feature preflight --json | jq -r '.notes | join("\n")')" \
+    "Playwright 브라우저는 샌드박스 밖 브라우저 서버(playwright-core 1.2.3)로 띄운다"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  out="$(env PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run 2>&1)"
+  assert_contains "$out" "🌐 loop: 브라우저 서버를 띄웠다"
+  settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
+  endpoint="$(jq -r '.env.PW_TEST_CONNECT_WS_ENDPOINT // ""' <<<"$settings")"
+  assert_eq "$([[ "$endpoint" =~ ^ws://127\.0\.0\.1:[0-9]+/[0-9a-f]{32}$ ]] && echo ok || echo "$endpoint")" "ok" "(주소는 localhost · 128비트 무작위 경로)"
+  port="${endpoint#ws://127.0.0.1:}"; port="${port%%/*}"; secret="${endpoint##*/}"
+  assert_eq "$(sed -n '1p;3,4p' "$fake/args" | tr '\n' ' ')" "-f node $fake/cache/1.2.3/node_modules/playwright-core/cli.js " "(하네스 캐시의 같은 판 · 프로필을 씌워)"
+  assert_eq "$(sed -n '5,$p' "$fake/args" | tr '\n' ' ')" "run-server --host 127.0.0.1 --port $port --path /$secret " "(--unsafe 없이)"
+  profile="$(cat "$fake/profile")"
+  assert_contains "$profile" '(deny network-outbound)'
+  assert_contains "$profile" '(allow network-outbound (remote ip "localhost:*"))'
+  assert_not_contains "$profile" "unix-socket" "(유닉스 소켓을 열면 Docker 소켓으로 빠져나갔다)"
+  assert_contains "$profile" '(deny file-write*)'
+  assert_contains "$profile" "(deny file-read* (subpath \"$HOME/.ssh\"))" "(denyRead 와 같은 목록)"
+  assert_contains "$profile" '(deny appleevent-send lsopen job-creation file-mount)'
+  assert_eq "$(kill -0 "$(cat "$fake/pid")" 2>/dev/null && echo alive || echo stopped)" "stopped" "(실행이 끝나면 서버를 내린다)"
+  # 끄면 예전처럼 알리기만 한다
+  jq '.loop.headless.sandbox.browserServer = false' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "끔"
+  assert_contains "$(PATH="$platform:$PATH" h feature preflight --json | jq -r '.notes | join("\n")')" \
+    "브라우저 서버를 쓸 수 없다: loop.headless.sandbox.browserServer 가 false"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  env PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run >/dev/null 2>&1
+  assert_eq "$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args" | jq -c '.env.PW_TEST_CONNECT_WS_ENDPOINT // "없음"')" '"없음"'
+  rm -rf "$fake"
+}
+
+# 쓸 수 없으면 까닭을 알리고(설치 전 · 서버 캐시가 샌드박스 쓰기 허용 안), 띄우지 못하면 모델을 부르기 전에 멈춘다
+test_sandbox_browser_server_problems_stop_before_model() {
+  add_feature a "첫째" 'true'
+  jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  echo 'export default {}' > playwright.config.ts
+  git add -A && git commit -qm "샌드박스 · Playwright"
+  local platform bin fake out
+  fake="$(mktemp -d)"
+  platform="$(fake_platform Darwin)"
+  local -x HARNESS_SANDBOX_EXEC; HARNESS_SANDBOX_EXEC="$(fake_browser_server "$fake" fail)"
+  local -x HARNESS_BROWSER_SERVER_DIR="$fake/cache"
+  assert_contains "$(PATH="$platform:$PATH" h feature preflight --json | jq -r '.notes | join("\n")')" \
+    "브라우저 서버를 쓸 수 없다: Playwright 설정 옆에 설치된 playwright-core 가 없다"
+  mkdir -p node_modules/playwright-core && echo '{"version":"1.2.3"}' > node_modules/playwright-core/package.json
+  printf 'node_modules/\n' >> .gitignore
+  jq --arg d "$fake" '.loop.headless.sandbox.allowWrite = [$d]' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  assert_contains "$(PATH="$platform:$PATH" h feature preflight --json | jq -r '.notes | join("\n")')" \
+    "샌드박스 안에서 서버 코드를 고칠 수 있다" "(캐시가 쓰기 허용 안이면 밖에서 돌리지 않는다)"
+  jq '.loop.headless.sandbox.allowWrite = []' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "설치 · 쓰기 허용 비움"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
+  out="$(env PATH="$platform:$bin:$PATH" bash "$HARNESS" loop run 2>&1)" && fail "서버를 못 띄웠는데 끝까지 돌았다"
+  assert_contains "$out" "브라우저 서버를 띄우지 못했다 — 서버가 20초 안에 뜨지 않았다 — Error: listen EADDRINUSE"
+  assert_eq "$(test -e "$bin/.called" && echo called || echo skipped)" "skipped" "(모델을 부르지 않았다)"
+  rm -rf "$fake"
+}
+
+# 화면 확인 MCP 도 같은 좁은 프로필로 감싼다(macOS 샌드박스 루프): MCP 서버는 샌드박스 밖이라 검증자가 아무 주소에나 갈 수 있었다.
+#   npx @playwright/mcp → sandbox-exec -f <프로필> node <하네스 캐시의 cli.js> … --isolated --no-sandbox --output-dir <임시>(실측: 셋이 없으면
+#   쓰기 막힘 · 겹친 샌드박스로 화면이 죽었다). 서버 코드는 모델 전에 받고, 못 받으면 모델을 부르지 않는다. 다른 모양의 정의는 감싸지 않고 알린다
+test_sandbox_wraps_browser_mcp_in_narrow_profile() {
+  add_feature a "에이" 'true'
+  recommend_playwright
+  jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "샌드박스 · 화면 확인"
+  local cfg bin tools fake platform defs=.harness/runs/agents.json def out
+  cfg="$(mktemp -d)"; tools="$(mktemp -d)"; fake="$(mktemp -d)"
+  echo '{"mcpServers": {"playwright": {"command": "npx"}}}' > "$cfg/.claude.json"
+  printf '#!/bin/sh\nexit 0\n' > "$tools/npx"
+  cat > "$tools/npm" <<FAKE
+#!/usr/bin/env bash
+[[ -f "$fake/npm-fail" ]] && exit 1
+[[ "\$1 \$2" == "view @playwright/mcp" ]] && { echo 9.9.9; exit 0; }
+if [[ "\$1" == install ]]; then mkdir -p "\$3/node_modules/@playwright/mcp"; echo '//' > "\$3/node_modules/@playwright/mcp/cli.js"; exit 0; fi
+exit 1
+FAKE
+  chmod +x "$tools/npx" "$tools/npm"
+  platform="$(fake_platform Darwin)"
+  local -x HARNESS_SANDBOX_EXEC="$platform/sandbox-exec"
+  local -x HARNESS_BROWSER_SERVER_DIR="$fake/cache"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"; sed -i.bak '2i\
+[[ "$1 $2" == "mcp list" ]] \&\& exit 0
+' "$bin/claude"
+  out="$(env PATH="$platform:$tools:$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run 2>&1)"
+  def="$(jq -c '."harness-browser-reviewer".mcpServers[0]."harness-playwright"' "$defs")"
+  assert_eq "$(jq -r '.command' <<<"$def")" "$HARNESS_SANDBOX_EXEC"
+  assert_eq "$(jq -c '.args[0:4]' <<<"$def")" "$(jq -cn --arg d "$fake/cache" '["-f", ($d + "/browser.sb"), "node", ($d + "/mcp/current/node_modules/@playwright/mcp/cli.js")]')"
+  assert_eq "$(jq -c '.args[4:7]' <<<"$def")" '["--isolated","--no-sandbox","--output-dir"]'
+  assert_eq "$(jq -r '.args[7] | endswith("/harness-playwright-mcp")' <<<"$def")" "true" "(결과 파일은 사용자 임시 폴더로)"
+  assert_eq "$(readlink "$fake/cache/mcp/current")" "9.9.9" "(모델 전에 서버 코드를 받았다)"
+  assert_contains "$(cat "$fake/cache/browser.sb")" "(deny network-outbound)"
+  assert_contains "$(env PATH="$platform:$tools:$PATH" CLAUDE_CONFIG_DIR="$cfg" HARNESS_AGENT_DEFS="$PWD/$defs" bash "$HARNESS" feature preflight --json | jq -r '.notes | join("\n")')" \
+    "화면 확인 MCP(harness-playwright)의 브라우저도 샌드박스 밖 좁힌 격리로 띄운다"
+  # 서버 코드를 받지 못하면 모델을 부르지 않는다
+  rm -rf "$fake/cache/mcp"; touch "$fake/npm-fail"
+  bin="$(fake_loop_claude '{"stopReason":"all-done"}')"; sed -i.bak '2i\
+[[ "$1 $2" == "mcp list" ]] \&\& exit 0
+' "$bin/claude"
+  out="$(env PATH="$platform:$tools:$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run 2>&1)" && fail "MCP 를 못 받았는데 끝까지 돌았다"
+  assert_contains "$out" "화면 확인 MCP(@playwright/mcp)를 하네스 캐시에 받지 못했다"
+  assert_eq "$(test -e "$bin/.called" && echo called || echo skipped)" "skipped" "(모델을 부르지 않았다)"
+  # 다른 모양의 정의는 감싸지 않고 알린다
+  rm -f "$fake/npm-fail"
+  printf '#!/bin/sh\nexit 0\n' > "$tools/bunx"; chmod +x "$tools/bunx"
+  jq '.loop.headless.agentMcp.browser.definition = {type: "stdio", command: "bunx", args: ["@playwright/mcp"]}' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "다른 정의"
+  env PATH="$platform:$tools:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run --dry-run >/dev/null 2>&1
+  assert_eq "$(jq -r '."harness-browser-reviewer".mcpServers[0]."harness-playwright".command' "$defs")" "bunx"
+  assert_contains "$(env PATH="$platform:$tools:$PATH" CLAUDE_CONFIG_DIR="$cfg" HARNESS_AGENT_DEFS="$PWD/$defs" bash "$HARNESS" feature preflight --json | jq -r '.notes | join("\n")')" \
+    "모양이 아니라 감싸지 않았다 — 그 브라우저는 샌드박스 밖에서 통신 제한 없이 돈다"
+  rm -rf "$fake" "$tools"
+}
+
 # 샌드박스를 켠 실행은 끝난 뒤 막힌 통신 · 쓰기를 대화 기록에서 모아 trace(loop-sandbox) · 보고서 · 끝 줄에 싣는다(연구 sandbox-mitigations S03).
 #   Bash 결과만 센다 — Read 로 그 블록이 적힌 문서를 읽은 결과는 세지 않는다. 하네스는 무엇도 열지 않는다
 test_sandbox_loop_reports_blocked_network_and_writes() {

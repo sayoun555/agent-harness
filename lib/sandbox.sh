@@ -153,9 +153,17 @@ sandbox_platform_notes() {  # sandbox_platform_notes <설정 JSON>
     Darwin)
       # macOS 샌드박스(Seatbelt)는 Mach 서비스 등록(mach-register)을 허용하는 설정이 없다. Chromium 은 시작할 때 자기 서비스를
       #   등록해서(bootstrap_check_in) 뜨지 못한다 — allowMachLookup 을 모두 열어도 같다. 단일 프로세스 모드는 뜨지만 컨텍스트를
-      #   하나만 만들 수 있어 Playwright Test(시험마다 새 컨텍스트)와 맞지 않는다(현장 보고 Z8 · 트러블슈팅 T13, 실측)
-      project_has_playwright_config \
-        && echo "macOS 샌드박스 안에서는 Playwright 의 Chromium 이 뜨지 않는다(Mach 서비스 등록 거부 — Claude Code 샌드박스 설정으로 풀 수 없다). acceptance 에 Playwright e2e 가 있는 기능은 게이트에서 실패한다 — 그런 기능이 남았으면 샌드박스를 끄고 돌린다. 검증자의 화면 확인(Playwright MCP)은 샌드박스 밖이라 그대로 된다" ;;
+      #   하나만 만들 수 있어 Playwright Test(시험마다 새 컨텍스트)와 맞지 않는다(현장 보고 Z8 · 트러블슈팅 T13, 실측).
+      #   그래서 브라우저만 샌드박스 밖 좁힌 프로필로 띄운다(lib/sandbox_browser.sh). 쓸 수 없을 때만 예전 안내를 낸다.
+      project_has_playwright_config || return 0
+      local why=""
+      if ! browser_server_allowed; then why="loop.headless.sandbox.browserServer 가 false"
+      else why="$(browser_server_problem)"; fi
+      if [[ -z "$why" ]]; then
+        echo "Playwright 브라우저는 샌드박스 밖 브라우저 서버(playwright-core $(browser_server_version))로 띄운다 — 통신 localhost 만 · 쓰기 사용자 임시 폴더만 · denyRead 그대로. 시험은 PW_TEST_CONNECT_WS_ENDPOINT 로 붙고, 시험 코드 · 개발 서버는 샌드박스 안이다. 브라우저가 바깥 주소(CDN 글꼴 등)는 불러오지 못한다"
+      else
+        echo "macOS 샌드박스 안에서는 Playwright 의 Chromium 이 뜨지 않는다(Mach 서비스 등록 거부 — Claude Code 샌드박스 설정으로 풀 수 없다). 브라우저 서버를 쓸 수 없다: $why. acceptance 에 Playwright e2e 가 있는 기능은 게이트에서 실패한다 — 그런 기능이 남았으면 고치거나 샌드박스를 끄고 돌린다. 검증자의 화면 확인(Playwright MCP)은 샌드박스 밖이라 그대로 된다"
+      fi ;;
   esac
   return 0
 }
@@ -188,3 +196,5 @@ sandbox_platform_problem() {
   esac
   return 0
 }
+
+source "$HARNESS_HOME/lib/sandbox_browser.sh"

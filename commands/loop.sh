@@ -158,6 +158,9 @@ claude_command() {  # claude_command <plugin-dir> → 배열을 CLAUDE_ARGS 에
   [[ -n "${HARNESS_AGENT_DEFS:-}" ]] && CLAUDE_ARGS+=(--agents "$HARNESS_AGENT_DEFS")
   # 실은 플러그인 폴더를 알린다 — 워크플로우 인자(loop_prompt)와 세션 안의 사전 점검이 그 정의의 이름을 쓴다(lib/agents.sh:plugin_loaded_by_loop)
   [[ -n "$loaded" ]] && export HARNESS_PLUGIN_DIR="$loaded"
+  # macOS 샌드박스 루프의 브라우저 서버(lib/sandbox_browser.sh): 주소를 먼저 정해 --settings 의 env 로 넘긴다 — 서버는 run_once 가 띄운다
+  BROWSER_SERVER_ENDPOINT=""
+  if browser_server_wanted && [[ -z "$(browser_server_problem)" ]]; then browser_server_plan || BROWSER_SERVER_ENDPOINT=""; fi
   local settings
   settings="$(loop_settings_json ${user_settings[@]+"${user_settings[@]}"})" || die "$EXIT_CONFIG" "loop.headless.claudeArgs 의 --settings 값을 읽지 못했다(파일 경로나 JSON)"
   [[ -n "$settings" ]] && CLAUDE_ARGS+=(--settings "$settings")
@@ -176,6 +179,7 @@ loop_settings_json() {  # loop_settings_json [사용자 --settings 값…]
     else parts+=("$(jq -c . <<<"$v" 2>/dev/null)") || return 1; [[ -n "${parts[${#parts[@]}-1]}" ]] || return 1; fi
   done
   sandbox_enabled && parts+=("$(sandbox_settings_json)")
+  [[ -n "${BROWSER_SERVER_ENDPOINT:-}" ]] && parts+=("$(jq -cn --arg e "$BROWSER_SERVER_ENDPOINT" '{env: {PW_TEST_CONNECT_WS_ENDPOINT: $e}}')")
   if loop_isolated; then
     parts+=("$(jq -cn --arg d "$(claude_config_dir)" '{claudeMdExcludes: [($d + "/CLAUDE.md"), ($d + "/rules/**")]}')")
   fi
@@ -326,9 +330,21 @@ run_once() {  # run_once <max> <parallel> <wait-ms>
   ends_before="$(loop_end_count)"
   # claude 의 pid 를 잠금에 적고 그 자리에서 claude 가 된다(exec) — loop stop --now 가 끝낼 대상. 전경 실행이라 Ctrl-C 는 그대로다.
   local result="${log%.log}.json"
+  # 화면 확인 MCP 를 감쌌으면 그 서버 코드 · 프로필을 모델 전에 둔다 — 없으면 검증자의 화면 확인이 모두 실패한다
+  if [[ "${HARNESS_BROWSER_MCP_WRAPPED:-}" == 1 ]]; then
+    { browser_profile_write >/dev/null && browser_mcp_install; } \
+      || die "$EXIT_CONFIG" "loop: 화면 확인 MCP(@playwright/mcp)를 하네스 캐시에 받지 못했다($(browser_mcp_dir)). 모델을 부르지 않았다. 통신을 확인하거나, 격리 없이 돌리려면 loop.headless.sandbox.browserServer 를 false 로"
+  fi
+  # 브라우저 서버(macOS 샌드박스 루프 · Playwright): 모델을 부르기 전에 띄운다 — 못 띄우면 e2e 게이트가 모두 실패하므로 여기서 멈춘다
+  if [[ -n "${BROWSER_SERVER_ENDPOINT:-}" ]]; then
+    browser_server_start "$RUNS_DIR" \
+      || die "$EXIT_CONFIG" "loop: 브라우저 서버를 띄우지 못했다 — $BROWSER_SERVER_WHY. 모델을 부르지 않았다. 브라우저 없이 돌리려면 loop.headless.sandbox.browserServer 를 false 로(e2e 는 샌드박스 안에서 실패한다)"
+    info "🌐 loop: 브라우저 서버를 띄웠다(샌드박스 밖 · 통신 localhost 만, playwright-core $(browser_server_version)) — 기록 ${RUNS_DIR#"$PROJECT_ROOT"/}/browser-server.log"
+  fi
   # HARNESS_LOOP=1 — 훅이 루프 안의 에이전트에게만 사람 전용 명령 · 판정 기준 편집을 막는다(lib/remote.sh)
   loop_prompt "$max" "$parallel" | env "$CLAUDE_BACKGROUND_WAIT_ENV=$wait_ms" HARNESS_LOOP=1 \
     bash -c 'echo "$$" >> "$1"; shift; exec "$@"' _ "$LOCK_FILE" claude "${CLAUDE_ARGS[@]}" > "$result" 2> "$log" || code=$?
+  browser_server_stop
   [[ "$(loop_end_count)" -gt "$ends_before" ]] || finished=false
   trace_add loop-run "$(jq -cn --arg log "${log#"$PROJECT_ROOT"/}" --argjson code "$code" --argjson finished "$finished" \
     --argjson cost "$(run_cost_json "$result")" '{log: $log, exitCode: $code, finished: $finished} + $cost')"
@@ -356,6 +372,10 @@ prepare_agent_mcp() {
   agent_mcp_defs_json "${roles[@]}" > "$defs"
   jq -e 'type == "object" and length > 0' "$defs" >/dev/null 2>&1 || { rm -f "$defs"; return 0; }
   export HARNESS_AGENT_DEFS="$defs"
+  # macOS 샌드박스 루프: 화면 확인 MCP 의 브라우저도 좁힌 격리로(lib/sandbox_browser.sh) — 서버 코드는 run_once 가 모델 전에 받는다
+  if browser_mcp_wrap_wanted && browser_mcp_wrap_defs "$defs" "$(cfg '.loop.headless.agentMcp.browser.server')"; then
+    export HARNESS_BROWSER_MCP_WRAPPED=1
+  fi
 }
 
 # 세션이 끝난 뒤 워커(구현자 · 검증자 · 실행기)마다 쓴 토큰을 대화 기록에서 읽어 trace 에 loop-usage 로 남긴다(lib/session_usage.sh).
