@@ -6386,6 +6386,7 @@ test_prompt_plan_follows_decision_mode() {
   assert_contains "$out" "사람에게 묻지 않는다"
   assert_contains "$out" "\"있다\" 가 아니라 \"보인다\" 로 확인한다"
   assert_contains "$out" "배치(placement)" "(grid 의 회귀에서 더한 갈래 — research 20)"
+  assert_contains "$out" "화면 위치(absolute · 가장자리 · 크기)는 배치가 아니라 표현이다" "(계획 셋이 배치 이름표로 화면 위치만 정했다 — research 22)"
   assert_contains "$out" "plan check" "(다 넣은 뒤 한 번 점검 — plan-check R5)"
   jq '.loop.decisions = "ask"' .harness/project.json > p && mv p .harness/project.json
   assert_contains "$(h prompt plan)" "모두 합쳐 3개까지"

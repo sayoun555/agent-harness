@@ -76,6 +76,7 @@ readonly JQ_OWNER_DISPUTE='def owner_dispute: .status == "disputed" and ((.dispu
 
 # 계획이 따질 열린 겉 동작의 갈래(docs/design/plan-check.md) — 규칙 글 · 결정 검사 · plan check 가 같은 이름을 쓴다(D4).
 #   placement(배치)는 grid 에서 찾았다: 손잡이를 기존 카드 앞에 끼워 앞 기능 셋이 깨졌다(research/harness-comparison/20).
+#   0.3.35: 문구에 "DOM 안 순서 — 화면 위치는 배치가 아니다" 를 더했다. A/B(research 22)에서 새 판 계획 셋 모두 배치 이름표를 달고 화면 위치만 정했다.
 readonly PLAN_KINDS="empty format after order failure placement"
 plan_kind_label() {  # plan_kind_label <kind> → 사람이 읽는 이름
   case "$1" in
