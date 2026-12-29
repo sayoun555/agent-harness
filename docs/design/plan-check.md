@@ -1,6 +1,6 @@
 # 기능 상세 설계: plan-check
 
-상태: 구현됨(0.3.31) · "배치" 문구 고침(0.3.35). 효과: [research 22](../research/harness-comparison/22-plan-check-ab.md) — jotai 빈 상태 3/3(옛 2/3), grid 배치는 0.3.31 에서 0/3(화면 위치로 읽힘) → 0.3.35 에서 3/3, 계획 비용 +15%. 규칙 글의 7 은 남긴다. 전체 실행으로 점수까지 보는 것은 남았다
+상태: 구현됨(0.3.31) · "배치" 문구 고침(0.3.35). 효과: [research 22](../research/harness-comparison/22-plan-check-ab.md) — jotai 빈 상태 3/3(옛 2/3), grid 배치는 0.3.31 에서 0/3(화면 위치로 읽힘) → 0.3.35 에서 3/3, 계획 비용 +15%. grid 전체 실행 12 → 16(한 번). 규칙 글의 7 은 남긴다
 
 설명: 계획이 결정 닫기(`prompt plan`, 0.3.30)를 하고 나면, 하네스가 기능마다 열린 겉 동작의 갈래를 따져 봤는지 센다. 결정에 갈래(`kind`)를 달게 하고, `harness plan check` 가 기능마다 빠진 갈래를 보인다. 계획은 빠진 갈래를 한 번 더 보고 결정을 더하거나 "해당 없음" 으로 넘긴다. 막지는 않는다.
 근거: [research 19](../research/harness-comparison/19-full-runs-0330.md) · [research 20](../research/harness-comparison/20-grid-content-order.md) · [plan-decisions](plan-decisions.md)
