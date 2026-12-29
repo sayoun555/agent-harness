@@ -96,6 +96,10 @@ case "$cond" in
       | (if ($cr | length) == 0 then . else .review.criteria = $cr end)
       | .loop.headless.claudeArgs = ($d + ["--model", $m, "--disallowedTools", "WebFetch,WebSearch", "--settings", $s])
       | .app.startCommand = "npm start" | .mcp.recommended = [$pw]' .harness/project.json > p.json && mv p.json .harness/project.json
+    # 문맥 예산 효과 측정(docs/design/context-budget.md 검증 계획): SOLO_BATCH=숫자면 단독 묶음을 그 수로 고정한다(0.3.33 전 기본 5 와 견줄 때).
+    #   SEED_TRACE=파일이면 그 loop-usage 줄을 trace 에 넣는다 — 같은 프로젝트의 지난 실행에서 잰 기능당 문맥으로 auto 가 묶음을 정하게(첫 실행의 1 을 건너뛴다)
+    if [[ -n "${SOLO_BATCH:-}" ]]; then jq --argjson b "$SOLO_BATCH" '.loop.soloBatch = $b' .harness/project.json > p.json && mv p.json .harness/project.json; fi
+    if [[ -n "${SEED_TRACE:-}" ]]; then cat "$SEED_TRACE" >> .harness/trace.jsonl; fi
     git add -A && git -c user.email=bench@local -c user.name=bench commit -qm "harness init"
     # PLANNER_PROMPT 로 계획 프롬프트를 바꾼다(탐침 — 계획에서 결정 닫기, research 18). 기본은 사전 등록한 harness-planner.md 그대로다
     run_until claude -p "$(cat "${PLANNER_PROMPT:-$here/prompts/harness-planner.md}")" "${common[@]}" --permission-mode bypassPermissions \
