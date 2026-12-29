@@ -145,6 +145,9 @@ run_scenario() {  # run_scenario <preset>
   git init -q
   git config user.email test@example.com
   git config user.name test
+  # 줄바꿈 변환을 끈다 — Windows 러너는 core.autocrlf=true 라 하네스 안의 git add 가 "LF will be replaced by CRLF" 경고를
+  #   stderr 로 내 골든이 갈렸다(T32). Mac · Linux 기본과 같게 둔다. 하네스 쪽은 바꾸지 않는다(저장소의 변환 설정을 따른다)
+  git config core.autocrlf false
   "write_sources_$PRESET"
   h_without_claude init --preset "$PRESET" --no-git-hooks >/dev/null 2>&1
   jq '. + {build: {compileCommand: "test -d src && echo compiled", testCommand: "echo tested",
