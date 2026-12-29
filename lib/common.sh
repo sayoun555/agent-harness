@@ -57,7 +57,16 @@ PROJECT_HARNESS_DIR="$PROJECT_ROOT/.harness"
 PROJECT_CONFIG="$PROJECT_HARNESS_DIR/project.json"
 
 # 이 프로젝트에 하네스가 끼워져 있나. 없으면 훅은 조용히 통과한다.
-project_is_plugged_in() { [[ -f "$PROJECT_CONFIG" ]]; }
+project_is_plugged_in() {
+  [[ -f "$PROJECT_CONFIG" ]] && return 0
+  # 추적 중(HARNESS_TRACE)이면 왜 못 찾았는지 남긴다 — Windows CI 의 nextjs 골든에서 check 만 하네스를 못 찾았다(T32)
+  if [[ -n "${HARNESS_TRACE:-}" ]]; then
+    { printf 'trace: 하네스를 못 찾음 — PWD=%s ROOT=%s\n' "$PWD" "$PROJECT_ROOT"
+      command -v cygpath >/dev/null 2>&1 && printf 'trace: windows ROOT=%s PWD=%s\n' "$(cygpath -w "$PROJECT_ROOT")" "$(cygpath -w "$PWD")"
+      ls -la "$PROJECT_ROOT" "$PROJECT_HARNESS_DIR" 2>&1 | sed 's/^/trace: /'; } >&2
+  fi
+  return 1
+}
 
 # ── 설정 해석 ───────────────────────────────────────────────────────
 # 해석 순서(뒤가 앞을 덮는다): defaults → preset → 언어(preset 의 languages.<language>) → addons(배열은 이어 붙임) → project.json
