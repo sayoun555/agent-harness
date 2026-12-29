@@ -4,7 +4,7 @@
 
 ## 한 줄 요약
 
-`loop.mode` 가 `solo` 면 루프가 묶음마다 구현자 하나를 띄우고, 그 구현자가 기능 `loop.soloBatch` 개(기본 5)를 차례로 구현 · 기록(게이트)한 뒤, 루프 끝에 검증자 하나가 검토 전 기능을 한꺼번에 보고 보고서를 남긴다.
+`loop.mode` 가 `solo` 면 루프가 묶음마다 구현자 하나를 띄우고, 그 구현자가 첫 기능과 같은 종류의 기능을 `loop.soloBatch` 개(기본 auto — 잰 기능당 문맥으로 1 ~ 10)까지 차례로 구현 · 기록(게이트)한 뒤, 루프 끝에 검증자 하나가 검토 전 기능을 한꺼번에 보고 보고서를 남긴다.
 
 ## 그림
 
@@ -17,10 +17,10 @@
 ## 단계
 
 1. **워크플로우 → 단독으로 정하기** → 사전 점검의 `mode: solo` · `soloBatch` 를 받고 `loop.parallel` 을 무시한다. 앞 실행이 남긴 검토 전 기능이 있으면 묶음 검증부터. `workflows/feature-loop.js` · `commands/feature/prepare.sh:check_mode_config` · `lib/features.sh:solo_batch`
-2. **하네스 → 묶음 앞: 사용량 · 고를 기능** → `loop tick` 한 번, `feature next --fields id`. 고를 기능이 없으면 9 로. `commands/loop.sh:cmd_tick` · `commands/feature/query.sh:cmd_next`
-3. **워크플로우 → 단독 구현자 띄우기** → 묶음 앞 원장을 들고 구현자 하나(Figma 기능이 남았으면 Figma 구현자). 지시는 한 줄. `workflows/feature-loop.js:runSolo` · `soloPrompt`
+2. **하네스 → 묶음 앞: 사용량 · 첫 기능** → `loop tick` 한 번, `feature next --fields id,figma`. 고를 기능이 없으면 9 로. `commands/loop.sh:cmd_tick` · `commands/feature/query.sh:cmd_next`
+3. **워크플로우 → 단독 구현자 띄우기** → 묶음 앞 원장을 들고 구현자 하나(첫 기능이 Figma 면 Figma 구현자). 지시는 한 줄(`prompt solo --like <첫 기능>`). `workflows/feature-loop.js:runSolo` · `soloPrompt`
 4. **하네스 → 세션 지시 한 번** → 순서 · 규칙 · 판단 절 · 품질 기준과 기준 버전. `lib/prompts.sh:emit_solo_prompt` · `solo_session_prompt`
-5. **구현자 → 기능마다 시작 · 구현** → `loop tick` → `feature next` → `feature start ID --mode solo --criteria-seen 버전` → 구현. 멈춤 요청이면 stopped 로 끝낸다. `lib/prompts.sh:solo_feature_prompt` · `commands/feature/manage.sh:cmd_start`
+5. **구현자 → 기능마다 시작 · 구현** → `loop tick` → `feature next --like <첫 기능>`(같은 종류만) → `feature start ID --mode solo --criteria-seen 버전` → 구현. 멈춤 요청이면 stopped 로 끝낸다. `lib/prompts.sh:solo_feature_prompt` · `commands/feature/manage.sh:cmd_start`
 6. **하네스 → 기능마다 기록(게이트)** → `feature record ID --json` 이 게이트를 돌려 통과면 검토 전 passing. 실패면 구현자가 고쳐 다시 기록, 막힘이면 다음 기능. 묶음 안에서는 5 로. `commands/feature/record.sh:cmd_record` · `lib/features.sh:deferred_review_mode`
 7. **워크플로우 → 묶음 뒤 원장으로 결과** → 상태나 시도 수가 바뀐 기능마다 결과 한 줄. 하나도 안 바뀌면 stuck. 다음 묶음은 2 로. `workflows/feature-loop.js:runSolo` · `soloLedgerRows`
 8. **검증자 → 묶음 검증자 하나** → 검토 전 기능마다 대조표 파일. 사람 대신 정한 것 절도 본다. `workflows/feature-loop.js:reviewBatch` · `lib/prompts.sh:emit_batch_review_prompt`
@@ -31,9 +31,9 @@
 ### `commands/feature/prepare.sh:check_mode_config` · `lib/features.sh:solo_batch`
 
 - 받는 것: 해석한 설정의 `loop.mode` · `loop.soloBatch` · `loop.decisions`.
-- 하는 일: `mode` 는 비움(표준) · `light` · `solo` 만 받는다. `soloBatch` 는 1 이상의 정수만 받는다. 경량 · 단독이면 "순차로 돈다 — `loop.parallel` 은 쓰지 않는다" 를 알린다. 사전 점검 출력에 `{mode: "solo", soloBatch}` 를 싣는다.
+- 하는 일: `mode` 는 비움(표준) · `light` · `solo` 만 받는다. `soloBatch` 는 `auto` 또는 1 이상의 정수만 받는다. 정한 묶음 크기와 까닭을 notes 에 한 줄로 싣고, 숫자로 고정했는데 잰 기능당 문맥으로 예산을 넘으면 알린다. 경량 · 단독이면 "순차로 돈다 — `loop.parallel` 은 쓰지 않는다" 를 알린다. 사전 점검 출력에 `{mode: "solo", soloBatch}` 를 싣는다.
 - 왜: 틀린 값은 모델을 부르기 전에 막는다(셸 점검은 토큰 0).
-- `soloBatch` 의 기본 5 는 측정으로 고른 값이 아니다(확인하지 못함). 크면 세션 지시 · 읽은 코드를 더 오래 나눠 쓰지만, 맥락이 길어지고 사용량 판정의 단위(묶음)가 커진다. 품질에 맞는 값은 후속 벤치마크로 본다.
+- `soloBatch` 의 기본은 0.3.33 부터 `auto` 다(예전 5 는 측정으로 고른 값이 아니었다). 기능 하나가 쓰는 구현자 문맥이 Web-Bench 는 8 ~ 21K, 현장은 중간값 115 ~ 212K 라 정해진 5개는 현장에서 0.6 ~ 1M — 압축 · 창 넘침이다. auto 는 예산(min(400K, 압축 창 × 0.5)) ÷ 기능당 문맥(지난 실행 loop-usage 의 75번째 백분위)으로, 1 ~ 10. 잰 기록이 없으면 1 — 큰 프로젝트에서 첫 묶음이 넘치지 않게([design/context-budget](../design/context-budget.md) D3). 숫자를 적으면 그 수로 고정한다. 시험: `test_solo_batch_follows_measured_context`.
 - 시험: `test_solo_mode_preflight_and_record`, `test_preflight_checks_loop_mode`.
 
 ### `lib/features.sh:deferred_review_mode`
@@ -53,8 +53,8 @@
 
 ### `workflows/feature-loop.js:runSolo` · `soloPrompt` · `soloLedgerRows`
 
-- 받는 것: 바퀴 번호. 묶음 앞 원장(`feature list --json --fields id,status,attempts,figma`).
-- 하는 일: 구현자 하나를 띄우고(Figma 화면이 있는 미통과 기능이 있으면 Figma 구현자 정의) 한 줄 지시를 준다. 돌아오면 원장을 다시 읽어 상태나 시도 수가 바뀐 기능마다 `{node: 'solo', result: 상태}` 를 낸다. 바뀐 것이 없으면 `no-progress`(응답이 없었으면 `no-response`)로 멈춘다. 구현자가 `stopRequested` 를 돌려주면 stopped 로 끝낸다.
+- 받는 것: 바퀴 번호, 묶음의 첫 기능(`{id, figma}`). 묶음 앞 원장(`feature list --json --fields id,status,attempts`).
+- 하는 일: 구현자 하나를 띄우고(첫 기능이 Figma 화면이면 Figma 구현자 정의) 한 줄 지시(`prompt solo --limit N --like <첫 기능>`)를 준다. 묶음은 그 기능과 같은 종류끼리만이다 — `feature next --like` 가 고를 순서대로 보다가 다른 종류를 만나면 끊는다(앞 기능을 건너뛰지 않는다, 시뮬레이션 실행 4: a · b · c(Figma) · d → (a, b) · (c) · (d)). 돌아오면 원장을 다시 읽어 상태나 시도 수가 바뀐 기능마다 `{node: 'solo', result: 상태}` 를 낸다. 바뀐 것이 없으면 `no-progress`(응답이 없었으면 `no-response`)로 멈춘다. 구현자가 `stopRequested` 를 돌려주면 stopped 로 끝낸다.
 - 왜: 구현자의 요약은 틀릴 수 있다. 원장은 하네스만 쓴다(설계 D3). 멈춤 요청은 `loop tick` 이 읽으면 지워지므로 구현자가 본 것을 돌려줘야 루프가 안다.
 - 시험: `tests/workflow-sim-solo.mjs` 실행 1 · 2 · 3. 실행 3 은 변이 확인을 했다 — 진전 없음 처리를 빼면 바퀴 한도(max-iterations)까지 돌아 시험이 떨어진다.
 - 버린 방법: 구현자가 기능마다 결과 JSON 을 돌려주게 하기 — 보고와 원장이 어긋나면 어느 쪽을 믿을지 또 정해야 한다.
@@ -83,6 +83,26 @@
 판단 대기는 표준 모드와 다르다. 표준은 구현자가 `needsDecision` 을 돌려주고 루프가 `feature ask` 를 부른다. 단독은 구현자가 직접 `feature ask` 를 부르고 다음 기능으로 간다 — 구현자 하나가 묶음을 끝까지 맡기 때문이다.
 
 ## 실제 예시
+
+묶음 크기(auto)와 같은 종류 고르기(0.3.33). 예제 저장소에 기능 `sub` · `card`(Figma) · `mul`, `loop.mode: solo`, `soloBatch` 는 기본(auto).
+
+```
+$ harness feature next --json --limit 5 --fields id,figma --like sub
+[{"id":"sub","figma":null}]
+$ harness feature preflight --json | jq -r '.soloBatch, (.notes[] | select(test("단독 묶음")))'
+1
+단독 묶음(구현자 하나가 맡는 기능 수): 1 — 기능당 문맥을 잰 기록이 없어 1 — 이번 실행에서 재고 다음 실행부터 맞춘다
+(trace 에 구현자 기능 둘: 38K · 52K)
+7
+단독 묶음(구현자 하나가 맡는 기능 수): 7 — 예산 400K ÷ 기능당 구현자 문맥 52K(최근 2개의 75번째 백분위) → 7(상한 10)
+$ harness prompt solo --limit 7 --like sub | grep "feature next"
+2. `.harness/bin/harness feature next --json --fields id --like sub` — id 가 없으면 끝낸다. 묶음은 같은 종류(구현자 종류 · 워크스페이스)끼리만 — 다른 종류가 먼저면 비어서 끝난다.
+```
+
+- `card` 가 Figma 라 `sub` 의 묶음은 `sub` 하나에서 끊긴다 — `mul` 로 건너뛰지 않는다.
+- trace 의 38K · 52K 는 손으로 넣은 표본이다(실제 loop run 은 끝난 뒤 대화 기록에서 남긴다).
+
+아래는 0.3.33 이전에 손으로 돌린 순서다(고르기에 `--like` 가 없던 때). 지금 루프는 `prompt solo` 에 `--like <첫 기능>` 을 붙인다.
 
 예제 저장소(기능 `sub` · `mul`, `loop.mode: solo` · `soloBatch: 2`)에서 구현자가 도는 순서를 손으로 그대로 돌렸다.
 

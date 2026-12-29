@@ -39,7 +39,7 @@
 | 기능 지시 | `lib/prompts.sh:implement_prompt` (mode solo) | 그 기능의 몫만 낸다. 기준이 세션과 다를 때만 기준을 다시 싣는다 |
 | 기록 | `commands/feature/record.sh:cmd_record` | 경량 · 단독이면 검토 전으로 기록(`deferred_review_mode`) |
 | 사전 점검 | `commands/feature/prepare.sh:check_mode_config` | `solo` 를 받고 `soloBatch` 를 낸다 |
-| 설정 | `presets/_defaults.json` | `loop.soloBatch: 5` |
+| 설정 | `presets/_defaults.json` | `loop.soloBatch: "auto"`(0.3.33 전에는 5 — [context-budget](context-budget.md)) |
 
 ## 인터페이스
 
@@ -48,7 +48,7 @@
 | 키 | 타입 | 기본 | 뜻 |
 |---|---|---|---|
 | `loop.mode` | `""` · `light` · `solo` | `""`(표준) | 루프 모드 |
-| `loop.soloBatch` | 1 이상 정수 | 5 | 단독 모드에서 구현자 하나가 맡는 기능 수 |
+| `loop.soloBatch` | `auto` 또는 1 이상 정수 | `auto`(0.3.33 전 5) | 단독 모드에서 구현자 하나가 맡는 기능 수 — auto 는 잰 기능당 문맥으로([context-budget](context-budget.md) R3) |
 
 ### 명령줄
 

@@ -32,10 +32,26 @@ cmd_show() {
   feature_json "$id" | jq -c "$filter"
 }
 
+# --like <id>: 단독 묶음은 같은 종류끼리만(docs/design/context-budget.md R7) — 고를 순서대로 보다가, 그 기능과 구현자 종류(Figma 화면
+#   있음 · 없음) · 워크스페이스가 다른 기능을 만나면 거기서 끊는다(앞 기능을 건너뛰지 않는다). 섞이면 워크스페이스 · 스택이 다른 규칙 ·
+#   기준이 한 문맥에 들어가고, 남은 기능 하나라도 Figma 면 묶음 전체가 Figma 구현자였다(사용자 지적, 2026-12-29)
 cmd_next() {
-  local id limit filter
+  local id limit filter like
   limit="$(flag_value --limit "$@")"
   filter="$(fields_filter "$@")"
+  like="$(flag_value --like "$@")"
+  if [[ -n "$like" ]]; then
+    jq -e --arg like "$like" 'any(.features[]; .id == $like)' "$(features_file)" >/dev/null || die "$EXIT_USAGE" "--like 의 기능이 없다: $like"
+    [[ -z "$limit" || "$limit" =~ ^[1-9][0-9]*$ ]] || die "$EXIT_USAGE" "--limit 은 1 이상의 정수"
+    jq -c --arg like "$like" --argjson n "${limit:-1}" "$JQ_READY$JQ_PICK_ORDER"'
+      def kind: {figma: ((.figma // "") != ""), ws: ((.workspaces // []) | sort)};
+      .features as $all | ([.features[] | select(.id == $like)][0] | kind) as $k
+      | [.features[] | select(ready($all))] | pick_order
+      | reduce .[] as $f ({stop: false, out: []}; if .stop then . elif ($f | kind) == $k then .out += [$f] else .stop = true end)
+      | .out[:$n] | map('"$filter"')' "$(features_file)" \
+      | if [[ -n "$limit" ]]; then cat; else jq -c '.[0] // {}'; fi
+    return
+  fi
   if [[ -n "$limit" ]]; then
     [[ "$limit" =~ ^[1-9][0-9]*$ ]] || die "$EXIT_USAGE" "--limit 은 1 이상의 정수"
     jq -c --argjson n "$limit" "$JQ_READY$JQ_PICK_ORDER .features as \$all | [.features[] | select(ready(\$all))] | pick_order | .[:\$n] | map($filter)" "$(features_file)"

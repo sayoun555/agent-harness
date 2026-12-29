@@ -385,6 +385,8 @@ record_worker_usage() {  # record_worker_usage <결과 파일>
   payload="$(worker_usage_json "$1" 2>/dev/null)" || payload=""
   jq -e 'type == "object" and has("available")' <<<"$payload" >/dev/null 2>&1 \
     || payload='{"available":false,"reason":"대화 기록을 읽다가 실패했다(형식이 바뀌었을 수 있다)"}'
+  # 그때의 문맥 예산을 함께 — 보고서가 예산을 넘은 기능을 알린다(context-budget R5)
+  payload="$(jq -c --argjson b "$(context_budget)" '. + {contextBudget: $b}' <<<"$payload")"
   trace_add loop-usage "$payload"
 }
 

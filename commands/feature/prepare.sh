@@ -350,7 +350,17 @@ check_mode_config() {
   [[ -z "$decisions" || "$decisions" == assume || "$decisions" == ask ]] || PREFLIGHT_PROBLEMS+=("loop.decisions 는 assume(사람 대신 정하고 남긴다) · ask(늘 묻는다) 다: $decisions")
   if [[ "$mode" == solo ]]; then
     batch="$(cfg '.loop.soloBatch')"
-    [[ -z "$batch" || "$batch" =~ ^[1-9][0-9]*$ ]] || PREFLIGHT_PROBLEMS+=("loop.soloBatch 는 1 이상의 정수다(구현자 하나가 맡는 기능 수): $batch")
+    if [[ -z "$batch" || "$batch" == auto || "$batch" =~ ^[1-9][0-9]*$ ]]; then
+      PREFLIGHT_NOTES+=("단독 묶음(구현자 하나가 맡는 기능 수): $(solo_batch) — $(solo_batch_why)")
+      # 숫자로 고정했는데 잰 기능당 문맥으로 보면 예산을 넘는다 — 압축 · 창 넘침의 위험을 알린다(막지 않는다: 사람이 정한 값)
+      local p75 budget
+      p75="$(feature_context_p75)"; budget="$(context_budget)"
+      if [[ "$batch" =~ ^[1-9][0-9]*$ && "$p75" =~ ^[1-9][0-9]*$ ]] && (( batch * p75 > budget )); then
+        PREFLIGHT_NOTES+=("loop.soloBatch $batch × 기능당 구현자 문맥 $(( p75 / 1000 ))K = $(( batch * p75 / 1000 ))K — 예산 $(( budget / 1000 ))K 를 넘는다. 묶음 중간에 압축되거나 창이 넘칠 수 있다 — \"auto\" 로 두면 잰 값으로 맞춘다")
+      fi
+    else
+      PREFLIGHT_PROBLEMS+=("loop.soloBatch 는 auto 또는 1 이상의 정수다(구현자 하나가 맡는 기능 수): $batch")
+    fi
   fi
   [[ -n "$name" && "$(cfg '.loop.parallel')" -gt 1 ]] && PREFLIGHT_NOTES+=("${name} 모드(loop.mode: $mode)는 순차로 돈다 — loop.parallel 은 쓰지 않는다")
   [[ -n "$name" && -f "$(features_file)" ]] && [[ -n "$(unreviewed_ids)" ]] && PREFLIGHT_NOTES+=("검토 전으로 기록된 기능이 있다($(unreviewed_ids | paste -sd, - | sed 's/,/, /g')) — 이번 루프 끝에 함께 검증한다")

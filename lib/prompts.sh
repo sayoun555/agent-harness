@@ -275,8 +275,9 @@ solo_feature_prompt() {  # solo_feature_prompt <id> [세션 지시의 기준 버
 
 # 단독 구현자의 세션 지시(harness prompt solo): 절차 · 규칙 · 품질 기준을 한 번에 낸다. 읽기만 한다(원장을 바꾸지 않는다).
 #   기준은 보안 기준을 뺀 범위다 — 보안 표시가 붙은 기능은 버전이 달라 기능 지시가 자기 기준을 싣는다.
-solo_session_prompt() {  # solo_session_prompt <기능 수> <기준 버전>
-  local files_hint=""
+solo_session_prompt() {  # solo_session_prompt <기능 수> <기준 버전> [같은 종류의 기준 기능]
+  local files_hint="" like=""
+  [[ -n "${3:-}" ]] && like=" --like $3"
   auto_commit_enabled || files_hint=' --files 바꾼파일,바꾼파일'
   cat <<PROMPT
 [단독 구현자] 이 저장소의 남은 기능을 최대 $1개까지 차례로 구현하고 기록한다. 이 저장소의 CLAUDE.md·AGENTS.md 규칙을 따른다.
@@ -284,7 +285,7 @@ solo_session_prompt() {  # solo_session_prompt <기능 수> <기준 버전>
 
 순서 (기능 하나마다)
 1. \`.harness/bin/harness loop tick --json\` — 출력의 stopRequested 나 stop 이 true 면 새 기능을 고르지 않고 끝낸다(결과 stopped: true).
-2. \`.harness/bin/harness feature next --json --fields id\` — id 가 없으면 끝낸다.
+2. \`.harness/bin/harness feature next --json --fields id$like\` — id 가 없으면 끝낸다.$([[ -n "$like" ]] && printf ' 묶음은 같은 종류(구현자 종류 · 워크스페이스)끼리만 — 다른 종류가 먼저면 비어서 끝난다.')
 3. \`.harness/bin/harness feature start <id> --mode solo --criteria-seen $2\` — 그 기능의 지시다. 아래 규칙 · 품질 기준과 함께 따른다.
 4. 구현하고, acceptance 명령을 직접 실행해 통과를 확인한다.
 5. \`.harness/bin/harness feature record <id>$files_hint --json\` 로 기록한다. 기록이 게이트(빌드 · 포맷 · 테스트 약화 · acceptance)를 돌리고, 통과하면 검토 전으로 남긴다.
@@ -307,14 +308,16 @@ PROMPT
   print_review_criteria
 }
 
-emit_solo_prompt() {  # emit_solo_prompt [--limit N] [--json]
-  local limit version prompt
+emit_solo_prompt() {  # emit_solo_prompt [--limit N] [--like ID] [--json]
+  local limit version prompt like
   limit="$(flag_value --limit "$@")"
   limit="${limit:-$(solo_batch)}"
   [[ "$limit" =~ ^[1-9][0-9]*$ ]] || die "$EXIT_USAGE" "--limit 은 1 이상의 정수"
+  like="$(flag_value --like "$@")"
+  [[ -z "$like" ]] || jq -e --arg id "$like" 'any(.features[]; .id == $id)' "$(features_file)" >/dev/null || die "$EXIT_USAGE" "--like 의 기능이 없다: $like"
   CRITERIA_SECURITY=no
   version="$(criteria_version)"
-  prompt="$(solo_session_prompt "$limit" "$version")"
+  prompt="$(solo_session_prompt "$limit" "$version" "$like")"
   emit_prompt "$(json_mode_of "$@")" "$(jq -cn --argjson n "$limit" --arg v "$version" '{limit: $n, criteriaVersion: $v}')" "$prompt"
 }
 

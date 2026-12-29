@@ -150,6 +150,18 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
                        "| 기능 | 워커 | 요청 | 입력 | 그중 캐시 읽기 | 출력 |", "|---|---|---|---|---|---|",
                        (.[] | "| \(.feature | cell) | \(.n) " + row), "")
                  end ),
+             # 예산을 넘은 기능 — 계획이 기능을 더 작게 나눌 거리(context-budget R5). 단독 구현자는 최대 ÷ 기록한 기능 수로 어림한다
+             ( ($u.contextBudget // 0) as $b
+               | [$u.workers[] | select((.role // "") | test("implementer")) | select((.peakContext // 0) > 0)
+                  | if .feature then {feature, peak: .peakContext}
+                    elif ((.recorded // []) | length) > 0 then (.peakContext / (.recorded | length) | floor) as $p | .recorded[] | {feature: ., peak: $p}
+                    else empty end]
+               | group_by(.feature) | map({feature: .[0].feature, peak: (map(.peak) | max)}) | map(select($b > 0 and .peak > $b)) | sort_by(-.peak)
+               | if length == 0 then empty
+                 else ("### 문맥 예산(\($b / 1000 | floor)K)을 넘은 기능 — 나눌 후보", "",
+                       "기능 하나의 구현자 문맥이 예산을 넘었다. 압축 · 창 넘침의 위험이 크다 — 계획에서 더 작은 기능으로 나누는 것을 본다(단독 구현자는 최대 ÷ 기록한 기능 수로 어림했다).", "",
+                       (.[] | "- \(.feature | cell): 최대 \(.peak / 1000 | floor)K"), "")
+                 end ),
              "### 입력이 큰 워커", "",
              "| 워커 | 역할 | 모델 | 요청 | 입력 | 그중 캐시 읽기 | 출력 |", "|---|---|---|---|---|---|---|",
              ($u.workers[0:10][] | "| \(.label | cell) | \(.role | cell) | \(.model | cell) " + row),

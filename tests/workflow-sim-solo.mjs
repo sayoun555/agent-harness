@@ -9,6 +9,8 @@
 //         → 결과 assumed · 보고서 "대신 정한 것 — 참고"(사람이 할 일 밖) · 상태 줄 "대신 정함 1". 기능 지시는 기준 버전이 같으면 기준 본문을 싣지 않는다.
 // 실행 2  묶음 안에서 사람이 멈춤을 요청했다(loop stop) → 구현자가 tick 에서 보고 끝낸다 → 루프는 stopped 로 끝난다
 // 실행 3  구현자가 원장을 하나도 바꾸지 못했다 → 같은 묶음을 되풀이하지 않고 stuck(no-progress)으로 멈춘다
+// 실행 4  묶음은 첫 기능과 같은 종류끼리만(context-budget R7) — a · b(일반) · c(Figma) · d(일반), 묶음 5 → (a, b) · (c) · (d).
+//         예전에는 원장 순서대로 섞어 a ~ d 를 한 묶음에, 남은 기능 하나라도 Figma 면 Figma 구현자로 띄웠다
 
 import { writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,7 +35,10 @@ function soloImplementer(project, hooks = {}) {
     while (done < limit) {
       const tick = JSON.parse(harness(project, 'loop tick --json'))
       if (tick.stopRequested || tick.stop) return { stopped: true, stopRequested: Boolean(tick.stopRequested), summary: `${done}개 하고 멈춤` }
-      const next = JSON.parse(harness(project, 'feature next --json --fields id'))
+      // 세션 지시가 준 고르기 명령을 그대로 — 같은 종류끼리만 고르는 --like 가 붙어 있어야 한다(context-budget R7)
+      const pick = (session.match(/`\.harness\/bin\/harness (feature next --json --fields id[^`]*)`/) || [])[1]
+      assert.match(pick || '', /--like \S+/, '세션 지시의 고르기가 같은 종류로 묶는다')
+      const next = JSON.parse(harness(project, pick))
       if (!next.id) break
       const text = harness(project, `feature start ${next.id} --mode solo --criteria-seen ${seen}`)
       if (hooks.afterStart) hooks.afterStart(next.id, text)
@@ -178,6 +183,32 @@ async function runSoloNoProgress() {
   }
 }
 
+// ── 실행 4 ─────────────────────────────────────────────────────────
+async function runSoloSameKind() {
+  const project = makeProject({ loop: { ...SOLO.loop, soloBatch: 5 } })
+  addFeature(project, 'a', 'a', 'test -f src/a.js')
+  addFeature(project, 'b', 'b', 'test -f src/b.js')
+  addFeature(project, 'c', 'c', 'test -f src/c.js', "--figma 'https://www.figma.com/design/abc?node-id=1-2'")
+  addFeature(project, 'd', 'd', 'test -f src/d.js')
+  const batches = []
+  const base = soloImplementer(project, { afterStart(id) { batches[batches.length - 1].push(id) } })
+  const implement = (prompt) => {
+    batches.push([(prompt.match(/--like ([^\s`]+)/) || [])[1]])
+    return base(prompt)
+  }
+  try {
+    const { result, kinds } = await runWith(project, { implement, review: batchReviewer(project) })
+    assert.equal(result.stopReason, 'all-done', JSON.stringify(result.steps))
+    // 첫 칸은 루프가 고른 묶음의 첫 기능(--like), 나머지는 그 묶음에서 시작한 기능
+    assert.deepEqual(batches, [['a', 'a', 'b'], ['c', 'c'], ['d', 'd']], '종류가 바뀌는 곳에서 묶음을 끊는다 — 앞 기능을 건너뛰지 않는다')
+    assert.equal(kinds.solo, 3)
+    console.log('✓ 실행 4: 단독 — 묶음은 같은 종류(일반 · Figma)끼리만, 종류가 바뀌면 끊는다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 await runSoloNormal()
 await runSoloStopRequested()
 await runSoloNoProgress()
+await runSoloSameKind()

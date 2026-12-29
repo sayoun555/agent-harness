@@ -50,7 +50,7 @@ const BUDGET_FLOOR = 50000
 // 원장은 필요한 필드만 읽는다. 전체에는 실패 출력 · 대조표가 실려 커지고, 명령 실행 에이전트가 옮기는 동안 걸러질 수 있다.
 const SELECT_FIELDS = 'id,attempts,figma,recheck'         // 선택: 태그 · 시도 횟수 · 구현자 종류 · 게이트부터 다시 확인할지 (워크스페이스 프로젝트면 workspaces 도 — MCP 지시를 고른다)
 const SUMMARY_FIELDS = 'id,status,lastFailure,question,askedAt,dependsOn,waitsFor,assumptions'   // 끝 요약 (dependsOn · waitsFor: 앞 기능 · 사람 작업을 기다리는 기능 · assumptions: 사람 대신 정한 것)
-const SOLO_FIELDS = 'id,status,attempts,figma'   // 단독: 묶음 앞뒤 원장 — 기능별 결과 · Figma 구현자가 필요한지
+const SOLO_FIELDS = 'id,status,attempts'   // 단독: 묶음 앞뒤 원장 — 기능별 결과(구현자 종류는 묶음의 첫 기능으로 정한다)
 
 // ── 스키마 ─────────────────────────────────────────────────────────
 const COMMAND_RESULT = {
@@ -400,13 +400,14 @@ function recheckOnly(feature) {
 //   원장은 하네스가 쓴다(docs/design/solo-mode.md D3). 원장이 하나도 바뀌지 않았으면 진전 없음으로 루프를 멈춘다(같은 묶음을 되풀이하지 않게).
 //   멈춤 요청 · 한도를 보고 바로 끝낸 묶음은 진전이 없어도 멈춤으로 치지 않는다 — 루프의 다음 tick · 멈춤이 끝을 정한다.
 let soloLedger = null   // 직전 묶음 뒤 원장 — 다음 묶음의 앞 원장(그 사이 원장을 바꾸는 노드가 없다)
-let SOLO_BATCH = 5
+let SOLO_BATCH = 1
 
-function soloPrompt() {
+// 묶음은 첫 기능과 같은 종류(구현자 종류 · 워크스페이스)끼리만 — prompt solo --like 가 feature next --like 를 지시한다(context-budget R7)
+function soloPrompt(first) {
   return [
     `너는 이 저장소의 남은 기능을 최대 ${SOLO_BATCH}개까지 차례로 구현하는 코더다(단독 모드).`,
     WHERE,
-    `먼저 \`${HARNESS} prompt solo --limit ${SOLO_BATCH}\` 를 실행하고, 출력된 지시를 그대로 따른다.`,
+    `먼저 \`${HARNESS} prompt solo --limit ${SOLO_BATCH} --like ${first}\` 를 실행하고, 출력된 지시를 그대로 따른다.`,
   ].filter(Boolean).join('\n')
 }
 
@@ -415,12 +416,11 @@ async function soloLedgerRows(label) {
   return Array.isArray(rows) ? rows : null
 }
 
-async function runSolo(iteration) {
+async function runSolo(iteration, first) {
   const before = soloLedger || await soloLedgerRows(`원장#${iteration}`)
-  // Figma 화면이 붙은 기능이 남았으면 Figma MCP 를 가진 정의로 — 묶음 안 어느 기능이 그것일지 미리 모른다(그 정의는 보통 구현자의 도구를 모두 가진다)
-  const figma = (before || []).some((f) => f.status !== 'passing' && f.figma)
-  const work = await spawn(soloPrompt(), { label: `구현(단독)#${iteration}`, phase: 'Loop', schema: SOLO_RESULT, ...effortFor('implementer'), ...modelFor('implementer') },
-    figma ? 'figmaImplementer' : 'implementer')
+  // 묶음이 첫 기능과 같은 종류끼리라 구현자 종류도 첫 기능으로 정한다. 예전에는 남은 기능 하나라도 Figma 면 묶음 전체가 Figma 구현자였다
+  const work = await spawn(soloPrompt(first.id), { label: `구현(단독)#${iteration}`, phase: 'Loop', schema: SOLO_RESULT, ...effortFor('implementer'), ...modelFor('implementer') },
+    implementerOf(first))
   const after = await soloLedgerRows(`원장 뒤#${iteration}`)
   soloLedger = after
   const stopRequested = Boolean(work && work.stopRequested)
@@ -579,7 +579,7 @@ const MODE = preflight.mode === 'light' || preflight.mode === 'solo' ? preflight
 const LIGHT = MODE === 'light'
 const SOLO = MODE === 'solo'
 const DEFERRED = LIGHT || SOLO   // 검증을 루프 끝으로 미루는 모드 — 검토 전 기록 · 묶음 검증
-if (SOLO) SOLO_BATCH = Math.max(1, Number(preflight.soloBatch) || 5)
+if (SOLO) SOLO_BATCH = Math.max(1, Number(preflight.soloBatch) || 1)   // 사전 점검이 정한 수(auto 면 잰 값) — 없으면 넘치지 않는 쪽 1
 const PARALLEL = DEFERRED ? 1 : Math.max(1, Number((args && args.parallel) || preflight.parallel || 1))
 if (LIGHT) log('경량 모드: 구현자가 게이트까지 돌리고 검토 전으로 기록한다 — 독립 검증은 루프 끝에 한꺼번에')
 if (SOLO) log(`단독 모드: 구현자 하나가 기능 ${SOLO_BATCH}개씩 차례로 구현 · 기록한다(검토 전) — 독립 검증은 루프 끝에 한꺼번에`)
@@ -657,10 +657,10 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS && !stuck; iteration++) {
   let outcomes
   let soloStopRequested = false
   if (SOLO) {
-    const next = await runHarness(`feature next --json --fields id`, `선택#${iteration}`)
+    const next = await runHarness(`feature next --json --fields id,figma`, `선택#${iteration}`)
     if (lostReply(next)) { stopReason = 'ledger-unreadable'; break }
     if (!next.id) { stopReason = 'all-done'; break }
-    const solo = await runSolo(iteration)
+    const solo = await runSolo(iteration, next)
     outcomes = solo.outcomes
     soloStopRequested = solo.stopRequested
   } else if (PARALLEL > 1) {

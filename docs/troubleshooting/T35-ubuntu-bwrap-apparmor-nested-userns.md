@@ -77,7 +77,15 @@ apparmor_restrict_unprivileged_userns=1
 ## 확인
 
 - `test_preflight_stops_when_bubblewrap_cannot_run` — 바깥 실패(AppArmor · 컨테이너) · 안쪽 실패(sysctl 1 · 0) 네 갈래.
-- `sandbox-linux` 다시 실행 — 결과는 이 커밋 뒤에 돌려 커밋 메시지 · 워크플로우 문서에 남긴다.
+- `sandbox-linux` 다시 실행(395fcbf, 실행 52444394475): 모두 ✓.
+  ```
+  ✓ 지금 상태: 샌드박스가 되고 사전 점검도 지나간다
+  ✓ 처음 상태로 되돌림: 샌드박스가 안 되고 사전 점검이 멈춘다 — loop.headless.sandbox: bubblewrap 안에서 user namespace 를 한 겹 더 만들지 못한다(unshare: write failed /proc/self/uid_map: Operation not permitted) — … 돌게 하려면: su…
+  ✓ bubblewrap 안에서 chromium 브라우저가 뜬다(컨텍스트 둘)
+  ✓ bubblewrap 안에서 webkit 브라우저가 뜬다(컨텍스트 둘)
+  ✓ 홈 쓰기는 막힌다: touch: cannot touch '/home/runner/escape-probe': Read-only file system touch-exit=1
+  ✓ 바깥 통신은 막힌다: curl: (7) CONNECT tunnel failed, response 403 curl-exit=7
+  ```
 
 ## 배운 점
 

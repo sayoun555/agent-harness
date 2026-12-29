@@ -65,17 +65,26 @@ worker_usage_json() {  # worker_usage_json <결과 파일>
     [inputs | fromjson? | select(type == "object" and .type == "assistant" and (.message.usage | type) == "object")
      | {file: input_filename, id: (.message.id // ""), model: (.message.model // "?"), u: .message.usage}]
     | group_by(.file) | map({file: .[0].file, messages: (group_by(.id) | map(last))})' "$host" ${files[@]+"${files[@]}"})"
+  # 워커가 기록한 기능 — Bash 의 "feature record <id>" 명령에서. 단독 구현자처럼 라벨에 기능이 없는 워커의 기능당 문맥을 어림한다(R1)
+  local recorded
+  recorded="$(jq -cnR '
+    [inputs | fromjson? | select(type == "object" and .type == "assistant") | {file: input_filename, c: (.message.content // [])}
+     | .c[]? as $b | select(($b | type) == "object" and $b.type == "tool_use" and $b.name == "Bash")
+     | {file, id: ((($b.input.command // "") | capture("feature record (?<id>[A-Za-z0-9._-]+)") | .id) // empty)}]
+    | group_by(.file) | map({key: .[0].file, value: (map(.id) | unique)}) | from_entries' "$host" ${files[@]+"${files[@]}"} 2>/dev/null || echo '{}')"
   meta='[]'
   if [[ ${#metas[@]} -gt 0 ]]; then
     meta="$(jq -cn '[inputs | {file: (input_filename | sub("\\.meta\\.json$"; ".jsonl")), label: (.description // ""),
              type: (.agentType // ""), phase: (.workflowPhase // "")}]' "${metas[@]}" 2>/dev/null || echo '[]')"
   fi
-  jq -cn --arg sid "$sid" --arg host "$host" --argjson usage "$usage" --argjson meta "$meta" --slurpfile res "$result" '
+  jq -cn --arg sid "$sid" --arg host "$host" --argjson usage "$usage" --argjson meta "$meta" --argjson recorded "$recorded" --slurpfile res "$result" '
+    # peakContext: 요청 하나의 입력(새 입력 + 캐시 쓰기 + 캐시 읽기)의 최대 — 그 세션이 다다른 문맥 크기(docs/design/context-budget.md R1)
     def sums: {requests: length,
                input: (map(.u.input_tokens // 0) | add // 0),
                cacheWrite: (map(.u.cache_creation_input_tokens // 0) | add // 0),
                cacheRead: (map(.u.cache_read_input_tokens // 0) | add // 0),
-               output: (map(.u.output_tokens // 0) | add // 0)}
+               output: (map(.u.output_tokens // 0) | add // 0),
+               peakContext: (map((.u.input_tokens // 0) + (.u.cache_creation_input_tokens // 0) + (.u.cache_read_input_tokens // 0)) | max // 0)}
              | .input += .cacheWrite + .cacheRead;
     def models: map(.model) | unique | map(select(. != "<synthetic>")) | join(" · ");
     ($meta | map({key: .file, value: .}) | from_entries) as $byFile
@@ -90,6 +99,7 @@ worker_usage_json() {  # worker_usage_json <결과 파일>
            role: (($m.type // "") | if . == "" then "?" else sub("^[^:]+:"; "") end),
            model: ($msgs | models), phase: ($m.phase // "")}
           + ((($label | capture("^[^:#]+:(?<id>[^#]+)") | .id) // null) as $f | if $f then {feature: $f} else {} end)
+          + (($recorded[$file] // []) as $r | if ($r | length) > 0 then {recorded: $r} else {} end)
           + ($msgs | sums) ]
       | sort_by(-.input) as $workers
     | ([$usage[].messages[]] | group_by(.model) | map(select(.[0].model != "<synthetic>")

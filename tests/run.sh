@@ -2442,6 +2442,67 @@ test_loop_run_records_headless_cost() {
   assert_not_contains "$(cat .harness/runs/*.log)" "total_cost_usd"
 }
 
+# ── 문맥 예산 · 단독 묶음 크기 (docs/design/context-budget.md) ─────────
+# add_usage_samples <기능당 구현자 최대 문맥…> → trace 에 loop-usage 하나(구현자 워커마다 라벨에 기능)
+add_usage_samples() {
+  local workers='[]' v i=0
+  for v in "$@"; do i=$((i + 1)); workers="$(jq -c --arg l "구현:f$i#1" --arg f "f$i" --argjson p "$v" '. + [{label: $l, role: "harness-implementer", feature: $f, peakContext: $p}]' <<<"$workers")"; done
+  jq -cn --argjson w "$workers" '{ts: "2026-12-29T00:00:00Z", event: "loop-usage", available: true, workers: $w}' >> .harness/trace.jsonl
+}
+
+# 단독 묶음 크기(auto): 예산 ÷ 기능당 구현자 문맥(최근 기록의 75번째 백분위), 1 ~ 10. 잰 기록이 없으면 1(큰 프로젝트에서 첫 묶음이 넘치지 않게).
+#   예산 = min(400K, 루프 자동 압축 창 × 0.5) — 창은 claudeArgs 의 --autocompact, 없으면 loop.headless.autoCompactWindow(1M). loop.contextBudget 로 덮는다.
+#   숫자로 고정하면 그 수 — 예산을 넘으면 알린다(막지 않는다). 기능 하나가 Web-Bench 8 ~ 21K, 현장 115 ~ 212K(중간값)라 정해진 수는 맞지 않았다
+test_solo_batch_follows_measured_context() {
+  add_feature a "첫째" 'true'
+  jq '.loop.mode = "solo"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "단독"
+  local out
+  out="$(h feature preflight --json)"
+  assert_eq "$(jq -r .soloBatch <<<"$out")" "1" "(잰 기록이 없으면 1)"
+  assert_contains "$(jq -r '.notes | join("\n")' <<<"$out")" "단독 묶음(구현자 하나가 맡는 기능 수): 1 — 기능당 문맥을 잰 기록이 없어 1"
+  add_usage_samples 30000 40000 40000 40000
+  out="$(h feature preflight --json)"
+  assert_eq "$(jq -r .soloBatch <<<"$out")" "10" "(400K ÷ 40K = 10 — 상한 10)"
+  assert_contains "$(jq -r '.notes | join("\n")' <<<"$out")" "예산 400K ÷ 기능당 구현자 문맥 40K(최근 4개의 75번째 백분위) → 10(상한 10)"
+  : > .harness/trace.jsonl
+  add_usage_samples 120000 130000 250000 250000
+  assert_eq "$(h feature preflight --json | jq -r .soloBatch)" "1" "(p75 250K → 400K ÷ 250K = 1 — 현장 앱 규모)"
+  # 단독 구현자처럼 기록한 기능이 여럿이면 최대 ÷ 기능 수로 어림한다
+  : > .harness/trace.jsonl
+  jq -cn '{ts: "2026-12-29T00:00:00Z", event: "loop-usage", available: true,
+           workers: [{label: "구현(단독)#1", role: "harness-implementer", recorded: ["a", "b", "c", "d"], peakContext: 400000}]}' >> .harness/trace.jsonl
+  assert_eq "$(h feature preflight --json | jq -r .soloBatch)" "4" "(400K ÷ 4 = 기능당 100K → 4)"
+  # 예산을 덮는다 · 창을 claudeArgs 로 정한다
+  jq '.loop.contextBudget = 200000' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  assert_eq "$(h feature preflight --json | jq -r .soloBatch)" "2"
+  jq 'del(.loop.contextBudget) | .loop.headless.claudeArgs = ((.loop.headless.claudeArgs // []) + ["--autocompact", "300000"])' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  assert_eq "$(h feature preflight --json | jq -r .soloBatch)" "1" "(창 300K → 예산 150K ÷ 100K = 1)"
+  # 숫자로 고정하면 그 수 — 예산을 넘으면 알린다
+  jq '.loop.soloBatch = 5 | .loop.headless.claudeArgs = (.loop.headless.claudeArgs - ["--autocompact", "300000"])' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  git add -A && git commit -qm "고정"
+  out="$(h feature preflight --json)"
+  assert_eq "$(jq -r .soloBatch <<<"$out")" "5"
+  assert_contains "$(jq -r '.notes | join("\n")' <<<"$out")" "loop.soloBatch 5 × 기능당 구현자 문맥 100K = 500K — 예산 400K 를 넘는다"
+  jq '.loop.soloBatch = "many"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
+  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.soloBatch 는 auto 또는 1 이상의 정수다"
+}
+
+# 단독 묶음은 첫 기능과 같은 종류(일반 · Figma 구현자, 워크스페이스)끼리만 — 고를 순서대로 보다가 다른 종류를 만나면 끊는다(context-budget R7).
+#   세션 지시도 그 고르기를 준다
+test_feature_next_like_keeps_one_kind() {
+  add_feature a "첫째" 'true'
+  h feature add --id b --desc "둘째" --acceptance true --figma 'https://www.figma.com/design/abc?node-id=1-2' >/dev/null 2>&1
+  add_feature c "셋째" 'true'
+  git add -A && git commit -qm "기능" >/dev/null 2>&1
+  assert_eq "$(h feature next --json --limit 5 --fields id --like a)" '[{"id":"a"}]' "(b 는 Figma — 거기서 끊는다)"
+  assert_eq "$(h feature next --json --fields id --like a)" '{"id":"a"}'
+  assert_eq "$(h feature next --json --limit 5 --fields id --like b)" '[]' "(먼저 고를 a 가 다른 종류 — 앞 기능을 건너뛰지 않는다)"
+  assert_eq "$(h feature next --json --limit 5 --fields id)" '[{"id":"a"},{"id":"b"},{"id":"c"}]' "(--like 없이는 예전 그대로)"
+  assert_exit 2 bash "$HARNESS" feature next --json --like nope
+  assert_contains "$(h prompt solo --limit 3 --like a)" 'feature next --json --fields id --like a` — id 가 없으면 끝낸다. 묶음은 같은 종류'
+  assert_not_contains "$(h prompt solo --limit 3)" "--like" "(--like 없이 부르면 예전 지시)"
+}
+
 # ── 워커별 사용량 (docs/design/worker-usage.md) ──────────────────────
 # fake_transcripts <설정 폴더> <세션 id> → Claude Code 대화 기록 모양의 가짜:
 #   본 세션 1 요청(겹친 줄 둘) · 구현자 2 요청(겹친 줄 포함) · 실행기 1 요청(+ 끊겨 잘린 줄) · 응답 없이 죽은 검증자
@@ -2450,7 +2511,8 @@ fake_transcripts() {
   wf="$base/$sid/subagents/workflows/wf_1"
   mkdir -p "$wf"
   { echo '{"type":"user","message":{"content":"루프"}}'; fake_reply h1 claude-opus-5-5 2 100 1000 10; fake_reply h1 claude-opus-5-5 2 100 1000 10; } > "$base/$sid.jsonl"
-  { fake_reply m1 claude-opus-5-5 1 200 2000 20; fake_reply m1 claude-opus-5-5 1 200 2000 20; fake_reply m2 claude-opus-5-5 1 0 3000 30; } > "$wf/agent-a1.jsonl"
+  { fake_reply m1 claude-opus-5-5 1 200 2000 20; fake_reply m1 claude-opus-5-5 1 200 2000 20; fake_reply m2 claude-opus-5-5 1 0 3000 30
+    echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":".harness/bin/harness feature record a --json"}}]}}'; } > "$wf/agent-a1.jsonl"
   echo '{"description":"구현:a#1","agentType":"agent-harness:harness-implementer","model":"opus","workflowPhase":"Loop"}' > "$wf/agent-a1.meta.json"
   { fake_reply r1 claude-haiku-5-5 3 50 500 5; printf '%s' '{"type":"assistant","message":{"id":"r2","usa'; } > "$wf/agent-b2.jsonl"
   echo '{"description":"선택#1","agentType":"agent-harness:harness-runner","model":"haiku","workflowPhase":"Loop"}' > "$wf/agent-b2.meta.json"
@@ -2474,12 +2536,17 @@ test_loop_run_records_worker_usage_from_transcripts() {
   local bin cfg ev report
   cfg="$(mktemp -d)"
   fake_transcripts "$cfg" sess-1
+  # 예산을 작게 두어 a(최대 3,001)가 넘게 한다 — 보고서가 나눌 후보로 알린다(context-budget R5)
+  jq '.loop.contextBudget = 3000' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "예산"
   bin="$(fake_loop_claude "$(jq -cn --argjson mu "$(fake_model_usage)" '{type: "result", session_id: "sess-1", result: "끝", total_cost_usd: 0.5, modelUsage: $mu}')")"
   assert_exit 0 env PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run
   ev="$(jq -c 'select(.event == "loop-usage")' .harness/trace.jsonl)"
   assert_eq "$(jq -c '{available, matches, n: (.workers | length), host: .host.requests}' <<<"$ev")" '{"available":true,"matches":true,"n":3,"host":1}'
   assert_eq "$(jq -c '.workers[0] | {label, role, feature, requests, input, cacheRead, output}' <<<"$ev")" \
     '{"label":"구현:a#1","role":"harness-implementer","feature":"a","requests":2,"input":5202,"cacheRead":5000,"output":50}' "(겹친 줄은 한 번)"
+  # 최대 문맥(요청 하나의 입력 최대 — m2: 1 + 0 + 3000)과 기록한 기능(Bash 의 feature record) — 문맥 예산의 재료(context-budget R1)
+  assert_eq "$(jq -c '.workers[0] | {peakContext, recorded}' <<<"$ev")" '{"peakContext":3001,"recorded":["a"]}'
+  assert_eq "$(jq -c '.host.peakContext' <<<"$ev")" '1102'
   assert_eq "$(jq -c '.workers[1] | {label, requests, input}' <<<"$ev")" '{"label":"선택#1","requests":1,"input":553}' "(잘린 줄은 건너뛴다)"
   assert_eq "$(jq -c '.workers[2] | {label, role, requests}' <<<"$ev")" '{"label":"검증:a#1","role":"harness-reviewer","requests":0}' "(응답 없이 죽은 워커)"
   report="$(cat .harness/runs/report.md)"
@@ -2489,6 +2556,9 @@ test_loop_run_records_worker_usage_from_transcripts() {
   assert_contains "$report" "| 본 세션(워크플로우를 띄움) | 1 | 1 | 1,102 | 1,000 | 10 |"
   assert_contains "$report" "| a | 2 | 2 | 5,202 | 5,000 | 50 |" "(기능별 — 구현 · 검증 워커 둘)"
   assert_contains "$report" "| 구현:a#1 | harness-implementer | claude-opus-5-5 | 2 | 5,202 | 5,000 | 50 |"
+  assert_eq "$(jq -c '.contextBudget' <<<"$ev")" '3000' "(그때의 예산을 함께 남긴다)"
+  assert_contains "$report" "### 문맥 예산(3K)을 넘은 기능 — 나눌 후보"
+  assert_contains "$report" "- a: 최대 3K"
 }
 
 # 기록 형식이 바뀌어 합계가 결과 JSON 과 어긋나면 보고서 머리와 하네스 이상 신호에 그대로 적는다(표는 기록 기준)
@@ -4878,7 +4948,7 @@ test_solo_mode_preflight_and_record() {
   assert_exit 0 h feature record sub
   assert_eq "$(status_of sub),$(field_of sub unreviewed)" "passing,true"
   jq '.loop.soloBatch = 0' .harness/project.json > p && mv p .harness/project.json
-  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.soloBatch 는 1 이상의 정수다"
+  assert_contains "$(h feature preflight --json | jq -r '.problems | join(" ")')" "loop.soloBatch 는 auto 또는 1 이상의 정수다"
 }
 
 # 단독 구현자의 기능 지시: 세션 지시의 기준 버전과 같으면 기준 본문 · 규칙을 다시 싣지 않고, 다르면(보안 기능) 기준을 싣는다(D5)
@@ -4890,7 +4960,7 @@ test_solo_feature_prompt_repeats_criteria_only_when_version_differs() {
   local session seen brief
   session="$(h prompt solo --json)"
   seen="$(jq -r .criteriaVersion <<<"$session")"
-  assert_eq "$(jq -r .limit <<<"$session")" "5" "(기본 묶음 크기)"
+  assert_eq "$(jq -r .limit <<<"$session")" "1" "(기본 auto — 잰 기록이 없으면 1, context-budget D3)"
   assert_not_contains "$(jq -r .prompt <<<"$session")" "## S1." "(세션 지시는 보안 기준을 뺀다)"
   assert_contains "$(jq -r .prompt <<<"$session")" "feature start <id> --mode solo --criteria-seen $seen"
   brief="$(h prompt implement plain --mode solo --criteria-seen "$seen")"

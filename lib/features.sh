@@ -141,11 +141,79 @@ park_in_flight_for_resume() {
 # 검증을 루프 끝으로 미루는 모드 — 경량(loop.mode: light: 기능마다 구현자가 게이트까지)과 단독(solo: 구현자 하나가 기능 여럿을 차례로,
 #   기록까지 스스로 — docs/design/solo-mode.md). 둘 다 게이트를 통과하면 검토 전으로 기록하고, 독립 검증은 루프 끝에 한꺼번에 한다.
 deferred_review_mode() { [[ "$(cfg '.loop.mode')" =~ ^(light|solo)$ ]]; }
-# 단독 모드에서 구현자 하나가 맡는 기능 수(비거나 틀리면 기본 5 — 틀린 값은 사전 점검이 막는다)
+# ── 문맥 예산 · 단독 묶음 크기 (docs/design/context-budget.md) ──────────
+# 왜: 단독 모드는 구현자 하나가 기능 여럿을 한 문맥에서 한다. 기능 하나가 쓰는 문맥이 프로젝트마다 열 배 넘게 다르다 —
+#   Web-Bench 기능당 약 8 ~ 21K, 현장 구현자 세션 중간값 115K · 212K(최대 445K). 정해진 5개 묶음은 현장에서 0.6 ~ 1M 이 되어
+#   압축 · 창 넘침이 난다. 그래서 잰 값으로 묶음 크기를 정한다(R2 · R3). 사람이 숫자를 적으면 그 수로 고정한다(예전 동작).
+readonly SOLO_AUTO_MAX=10            # auto 묶음의 상한 — 작은 프로젝트에서 지금(5)보다 크게 묶되, 한 구현자에 너무 많이 몰지 않는다(확인하지 못함: 10 의 근거 실측 없음)
+readonly CONTEXT_BUDGET_CAP=400000   # 예산 상한 — 현장 데이터가 그 범위까지다(구현자 최대 445K 까지 반려 · 실패가 늘지 않았다, 설계 D5)
+
+# 루프 세션의 자동 압축 창 — claudeArgs 의 --autocompact 값 → loop.headless.autoCompactWindow(루프가 넘긴다, R8) → 400K(Claude Code 기본).
+#   모델 창(1M)보다 크면 1M. 환경 변수(CLAUDE_CODE_AUTO_COMPACT_WINDOW)는 보지 않는다 — 루프가 --autocompact 로 정한다
+loop_compact_window() {
+  local w
+  w="$(cfg_lines '.loop.headless.claudeArgs' | awk 'prev == "--autocompact" { print; exit } { prev = $0 }')"
+  [[ "$w" =~ ^[0-9]+$ ]] || w="$(cfg '.loop.headless.autoCompactWindow // ""')"
+  [[ "$w" =~ ^[0-9]+$ ]] || w=400000
+  (( w > 1000000 )) && w=1000000
+  echo "$w"
+}
+
+# 서브 에이전트 하나의 문맥 예산 = min(400K, 창 × 0.5). 절반인 까닭: 압축 시점(창의 약 92%)과 사이 여유 — 현장 기능 하나의
+#   문맥이 중간값의 약 3.6배까지 흔들렸다(설계 D2). loop.contextBudget 로 덮는다
+context_budget() {
+  local b w
+  b="$(cfg '.loop.contextBudget // ""')"
+  [[ "$b" =~ ^[1-9][0-9]*$ ]] && { echo "$b"; return 0; }
+  w="$(loop_compact_window)"
+  b=$(( w / 2 )); (( b > CONTEXT_BUDGET_CAP )) && b=$CONTEXT_BUDGET_CAP
+  echo "$b"
+}
+
+# 기능 하나가 쓴 구현자 문맥 — trace 의 loop-usage(lib/session_usage.sh) 구현자 워커에서. 라벨에 기능이 있으면 그 세션의 최대 문맥,
+#   기록한 기능이 여럿이면(단독) 최대 ÷ 기능 수(어림 — 뒤 기능일수록 앞 기능의 문맥을 싣고 있어 크게 잡힌다). 최근 20개
+feature_context_samples() {
+  local file
+  file="$(trace_file)"
+  [[ -f "$file" ]] || return 0
+  grep '"event":"loop-usage"' "$file" 2>/dev/null | jq -r 'select(.available == true) | .workers[]?
+      | select((.role // "") | test("implementer")) | select((.peakContext // 0) > 0)
+      | if .feature then .peakContext elif ((.recorded // []) | length) > 0 then (.peakContext / (.recorded | length) | floor) else empty end' 2>/dev/null \
+    | tail -n 20
+}
+
+# 75번째 백분위(가까운 순위) — 큰 기능 쪽으로 잡아 넘치지 않게(설계 R3). 표본이 없으면 빈 출력
+feature_context_p75() {
+  feature_context_samples | sort -n | awk '{ v[NR] = $1 } END { if (NR == 0) exit; i = int((NR * 3 + 3) / 4); if (i > NR) i = NR; print v[i] }'
+}
+
+# 단독 모드에서 구현자 하나가 맡는 기능 수.
+#   숫자(loop.soloBatch) — 그 수로 고정(사람이 정한 값). auto(기본) — 예산 ÷ 기능당 문맥(p75), 1 ~ SOLO_AUTO_MAX.
+#   잰 기록이 없으면 1 — 큰 프로젝트에서 첫 묶음이 넘치지 않는 쪽(설계 D3). 그 실행에서 잰 값으로 다음 실행부터 커진다
 solo_batch() {
-  local batch
+  local batch p75 n
   batch="$(cfg '.loop.soloBatch')"
-  if [[ "$batch" =~ ^[1-9][0-9]*$ ]]; then echo "$batch"; else echo 5; fi
+  [[ "$batch" =~ ^[1-9][0-9]*$ ]] && { echo "$batch"; return 0; }
+  p75="$(feature_context_p75)"
+  [[ "$p75" =~ ^[1-9][0-9]*$ ]] || { echo 1; return 0; }
+  n=$(( $(context_budget) / p75 ))
+  (( n < 1 )) && n=1
+  (( n > SOLO_AUTO_MAX )) && n=$SOLO_AUTO_MAX
+  echo "$n"
+}
+
+# 묶음 크기를 왜 그렇게 정했나 — 사전 점검 · 보고서의 한 줄
+solo_batch_why() {
+  local batch p75 count
+  batch="$(cfg '.loop.soloBatch')"
+  if [[ "$batch" =~ ^[1-9][0-9]*$ ]]; then echo "loop.soloBatch $batch 로 고정"; return 0; fi
+  p75="$(feature_context_p75)"
+  count="$(feature_context_samples | grep -c . || true)"
+  if [[ "$p75" =~ ^[1-9][0-9]*$ ]]; then
+    echo "예산 $(( $(context_budget) / 1000 ))K ÷ 기능당 구현자 문맥 $(( p75 / 1000 ))K(최근 ${count}개의 75번째 백분위) → $(solo_batch)(상한 $SOLO_AUTO_MAX)"
+  else
+    echo "기능당 문맥을 잰 기록이 없어 1 — 이번 실행에서 재고 다음 실행부터 맞춘다"
+  fi
 }
 unreviewed_ids() { jq -r '.features[] | select(.status == "passing" and .unreviewed == true) | .id' "$(features_file)"; }
 
