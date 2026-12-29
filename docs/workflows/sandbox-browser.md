@@ -133,7 +133,20 @@ shot  : ### Result - [Screenshot of viewport](…/T/harness-playwright-mcp/page-
 
 감싸기 전에는 같은 호출에서 `Page URL: https://example.com/ - Page Title: Example Domain` 이 나왔다.
 
-**확인하지 못함:** 실제 Claude Code 샌드박스 안의 `npx playwright test` 가 이 서버에 붙는 것은 모델을 불러야 볼 수 있어 아직 돌리지 않았다. 위 예시는 같은 계열의 격리(sandbox-runtime)로 본 것이다.
+**실제 Claude Code 로 확인(2026-12-29, Claude Code 2.1.356 · 하네스 22314a9 · Haiku 세션 둘, 합 약 0.016 USD).** 하네스 함수로 loop run 과 같은 설정(`sandbox_settings_json` + `PW_TEST_CONNECT_WS_ENDPOINT`)과 서버를 만들고 `claude -p --settings …` 에게 셸 명령 · MCP 호출만 시켰다(`/Users/Shared/bench-study/probe7/browser-check.sh`).
+
+```
+--- e2e (샌드박스 안)
+[4/4] a.spec.js:3:1 › outside
+external: blocked
+  4 passed (635ms)
+--- 화면 확인 MCP(감쌈)
+http://127.0.0.1:4317/ OK
+https://example.com/ net::ERR_NAME_NOT_RESOLVED at https://example.com/
+```
+
+- 모델이 명령을 두 번 돌렸고 둘 다 4개 통과였다(모델의 답에 적힘).
+- 남은 것: 기능 · 게이트 · 검증자가 도는 전체 `loop run` 으로는 아직 돌리지 않았다.
 
 ## 왜 이렇게 흐르나
 

@@ -103,7 +103,7 @@ browser ~/.zshrc READ
 - 브라우저 프로세스는 Mach 조회가 열려 있다(실험 3 b). 어떤 시스템 서비스에 닿을 수 있는지 다 세지 못했다 — **확인하지 못함.**
   - 줄이는 길: Mach 조회를 기본 거부로 두고 브라우저에 필요한 이름만 연다. 실험 3 b 가 멈춘 원인(빠진 서비스 이름)을 커널 로그(S03)로 찾으면 된다. 아직 하지 않았다.
 - localhost 의 다른 서비스에 닿는다. 하지만 Claude Code 샌드박스의 `allowLocalBinding`(nextjs 프리셋이 켬)도 localhost 의 모든 포트에 붙게 한다([srt 문서](https://github.com/anthropics/sandbox-runtime): "connect to localhost on any port"). 새로 열리는 것은 아니다.
-- 실험은 srt 로 했다. Claude Code 샌드박스 안의 시험 코드가 밖의 서버에 붙는지는 **Claude Code 로 한 번 확인해야 한다.**
+- 실험은 srt 로 했다. 0.3.32 구현 뒤 실제 Claude Code(2.1.356) 샌드박스 세션에서 시험 코드가 밖의 서버에 붙는 것을 확인했다 — 4/4, 바깥 주소 막힘([workflows/sandbox-browser.md](../../workflows/sandbox-browser.md)).
 
 ## 버린 방법
 

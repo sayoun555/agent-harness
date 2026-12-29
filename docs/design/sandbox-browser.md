@@ -1,6 +1,6 @@
 # 기능 상세 설계: sandbox-browser
 
-상태: 구현됨(0.3.32). 실제 Claude Code 샌드박스 안에서 시험이 서버에 붙는 것은 아직 모델로 돌려 보지 않았다(주간 사용량 초기화 뒤).
+상태: 구현됨(0.3.32). 실제 Claude Code(2.1.356) 샌드박스 안의 시험이 서버에 붙고(4/4) 감싼 MCP 가 localhost 만 여는 것을 확인했다(2026-12-29). 전체 loop run 으로는 아직이다.
 
 설명: macOS 샌드박스 루프에서 Playwright 브라우저만 샌드박스 밖, 하네스가 쓴 좁은 Seatbelt 프로필 안에 띄운다. e2e 시험은 원격 연결로 붙고, 검증자의 화면 확인 MCP 도 같은 프로필로 감싼다.
 근거: [연구 sandbox-mitigations S01 · S02](../research/sandbox-mitigations/README.md) · [T13](../troubleshooting/T13-macos-sandbox-chromium-and-file-watch.md) · 흐름: [workflows/sandbox-browser.md](../workflows/sandbox-browser.md)
@@ -126,7 +126,7 @@
 | R6 · R7 · R4 | `test_sandbox_wraps_browser_mcp_in_narrow_profile` |
 | R1 · R2 실제 | 하네스 함수 + 실제 sandbox-exec + sandbox-runtime 안의 Playwright Test 4/4(워크플로우 문서 실제 예시) |
 | R6 실제 | 감싼 정의를 MCP 프로토콜로: localhost 됨 · example.com 막힘 · 캡처 됨 |
-| R1 Claude Code | 남음 — 모델로 샌드박스 루프 한 번 |
+| R1 Claude Code | `claude -p --settings <루프와 같은 샌드박스 설정>` 의 Bash 로 `npx playwright test` 4/4 · 바깥 blocked, 감싼 MCP 로 localhost OK · example.com 막힘(Haiku, 약 0.016 USD). 전체 loop run 은 남음 |
 
 ## 구현 순서
 

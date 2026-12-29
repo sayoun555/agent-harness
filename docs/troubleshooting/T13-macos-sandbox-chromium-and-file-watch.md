@@ -78,6 +78,6 @@ Watchpack Error … EMFILE: too many open files
   - macOS: 같은 Chromium 오류가 srt 기본 프로필에서 다시 났다. WebKit 도 실패했다(`com.apple.hiservices-xpcservice`).
   - Linux(Docker 안의 Ubuntu 24.04, bubblewrap 0.9.0): Chromium · WebKit 은 떴다. Firefox 는 user namespace 를 못 만들어 실패했다. 맨 Ubuntu 호스트는 아직이다.
   - 보완안: 브라우저 서버만 좁힌 프로필로 밖에 두면 샌드박스 안의 Playwright Test 4개가 통과했다(S01 실험 5).
-- 2026-12-29, 0.3.32: 위 보완안을 넣었다 — 브라우저 · 화면 확인 MCP 만 샌드박스 밖 좁힌 격리로 띄운다([workflows/sandbox-browser.md](../workflows/sandbox-browser.md)). 해결 2 의 "알리기만" 은 브라우저 서버를 쓸 수 없을 때(설치 전 · `browserServer: false`)만 남았다. 실제 Claude Code 루프로는 아직 돌려 보지 않았다.
+- 2026-12-29, 0.3.32: 위 보완안을 넣었다 — 브라우저 · 화면 확인 MCP 만 샌드박스 밖 좁힌 격리로 띄운다([workflows/sandbox-browser.md](../workflows/sandbox-browser.md)). 해결 2 의 "알리기만" 은 브라우저 서버를 쓸 수 없을 때(설치 전 · `browserServer: false`)만 남았다. 실제 Claude Code(2.1.356) 샌드박스 세션에서 시험 4/4 · 바깥 주소 막힘을 확인했다([workflows/sandbox-browser.md](../workflows/sandbox-browser.md) 실제 예시). 전체 loop run 은 아직이다.
 
 **배운 점.** 격리 안에서 "브라우저가 뜨는가" 와 "Playwright 시험 묶음이 도는가" 는 다르다. 우회가 단독 실행에서 되면, 실제 시험 러너의 쓰임새(시험마다 새 컨텍스트)로 한 번 더 돌린다.
