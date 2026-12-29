@@ -114,11 +114,22 @@
     {
       "lane": "claude",
       "title": "격리 밖: 파일 도구 · MCP · 훅",
-      "text": "Read · Edit · Write · MCP 서버 · 훅 · 모델 호출은 샌드박스 밖이다. 권한 규칙(acceptEdits · 허용 도구 · 사용자의 ask 규칙)이 맡는다. 사용자의 Bash(rm *) 확인 규칙은 샌드박스 안에서도 걸려, 루프 구현자는 harness rm 을 쓴다.",
-      "why": "Claude Code 의 범위다(lib/sandbox.sh 머리 주석). 권한과 격리는 다른 층이라 autoAllowBashIfSandboxed 가 ask 규칙을 풀지 않는다(T2). MCP 가 밖이라 검증자의 Playwright MCP 화면 확인은 macOS 샌드박스에서도 된다(T13).",
+      "text": "Read · Edit · Write · MCP 서버 · 훅 · 모델 호출은 샌드박스 밖이다. 권한 규칙(acceptEdits · 허용 도구 · 사용자의 ask 규칙)이 맡는다. denyRead 는 Read 막음 규칙으로도 넘겨 파일 도구도 그 파일을 읽지 못한다. 사용자의 Bash(rm *) 확인 규칙은 샌드박스 안에서도 걸려, 루프 구현자는 harness rm 을 쓴다.",
+      "why": "Claude Code 의 범위다(lib/sandbox.sh 머리 주석). Claude Code 는 Read 막음을 denyRead 에 더하지만 반대는 하지 않는다 — 막음 규칙은 권한 모드를 바꿔도 걸린다(연구 sandbox-mitigations S02). 권한과 격리는 다른 층이라 autoAllowBashIfSandboxed 가 ask 규칙을 풀지 않는다(T2). MCP 가 밖이라 검증자의 Playwright MCP 화면 확인은 macOS 샌드박스에서도 된다(T13).",
       "code": [
         "lib/sandbox.sh"
       ]
+    },
+    {
+      "lane": "harness",
+      "title": "막힌 기록 모으기",
+      "text": "세션이 끝나면 본 세션 · 워커의 대화 기록에서 Bash 결과만 읽어, <sandbox_violations> 의 막힌 통신과 오류 출력의 막힌 쓰기 경로를 센다. trace 에 loop-sandbox 로 남기고, 끝 줄(🧱)과 보고서의 \"샌드박스에 막힌 것\" 에 싣는다. 아무것도 열지 않는다.",
+      "why": "막힌 것은 한 도구 결과 안에만 남아, 사람이 허용 목록을 고칠 근거가 없었다(T8 은 사람이 오류를 읽어 찾았다). 이미 남는 기록이라 토큰 0 · 새 권한 없음. 막힌 것이 유출 시도일 수도 있어 여는 것은 사람이 정한다(T2 와 같은 원칙). 시험: test_sandbox_loop_reports_blocked_network_and_writes.",
+      "code": [
+        "commands/loop.sh:record_sandbox_violations",
+        "lib/sandbox.sh:sandbox_violations_json"
+      ],
+      "out": "loop-sandbox"
     }
   ],
   "exits": [
@@ -144,7 +155,7 @@
       "from": 8,
       "label": "막힘",
       "title": "명령 실패 → 게이트 실패",
-      "text": "허용 밖 통신 · 쓰기는 operation not permitted. 사전 점검이 보여 준 목록에 allowedDomains · allowWrite 를 더한다"
+      "text": "허용 밖 통신 · 쓰기는 operation not permitted. 끝난 뒤 끝 줄 · 보고서가 막힌 곳을 모아 보여 준다 — 필요한 것만 allowedDomains · allowWrite 에 더한다"
     }
   ],
   "edges": [

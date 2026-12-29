@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2645" viewBox="0 0 960 2645">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2978" viewBox="0 0 960 2978">
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6F6E69"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#AF3029"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#100F0F" flood-opacity="0.10"/></filter></defs>
-<rect x="0" y="0" width="960" height="2645" rx="14" fill="#FFFCF0"/>
+<rect x="0" y="0" width="960" height="2978" rx="14" fill="#FFFCF0"/>
 <text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="22" font-weight="700" fill="#100F0F" text-anchor="start">샌드박스 루프</text>
 <text x="36" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">샌드박스를 켜고 loop run 을 부르면, 하네스가 이 기계에서 켤 수 있는지 먼저 보고 Claude Code 샌드박스 설정(--settings JSON)을 만들어</text>
 <text x="36" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">headless claude 에 넘긴다. 그 안의 셸 명령은 작업 폴더 밖에 쓰지 못하고, 허용 주소 밖과 통신하지 못하고, 비밀 파일을 읽지 못한다.</text>
@@ -20,6 +20,7 @@
 <line x1="58" y1="1574" x2="58" y2="1840" stroke="#CECDC3" stroke-width="2"/>
 <line x1="58" y1="1840" x2="58" y2="2156.5" stroke="#CECDC3" stroke-width="2"/>
 <line x1="58" y1="2156.5" x2="58" y2="2440.5" stroke="#CECDC3" stroke-width="2" stroke-dasharray="4 4"/>
+<line x1="58" y1="2440.5" x2="58" y2="2715" stroke="#CECDC3" stroke-width="2"/>
 <circle cx="58" cy="206" r="14" fill="#BC5215" stroke="#FFFCF0" stroke-width="3"/>
 <text x="58" y="210.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">1</text>
 <rect x="88" y="176" width="836" height="248.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
@@ -177,22 +178,44 @@
 <text x="170" y="2297.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">lib/common.sh:temp_file</text>
 <text x="170" y="2316.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#536907" text-anchor="start">commands/loop.sh:cmd_tick</text>
 <text x="106" y="2347.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">갈림</text>
-<text x="170" y="2347.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">✕ 막힘 → 명령 실패 → 게이트 실패 — 허용 밖 통신 · 쓰기는 operation not permitted. 사전 점검이 보여 준 목록에</text>
-<text x="170" y="2367.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">allowedDomains · allowWrite 를 더한다</text>
+<text x="170" y="2347.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">✕ 막힘 → 명령 실패 → 게이트 실패 — 허용 밖 통신 · 쓰기는 operation not permitted. 끝난 뒤 끝 줄 · 보고서가 막힌 곳을 모아</text>
+<text x="170" y="2367.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#942822" text-anchor="start">보여 준다 — 필요한 것만 allowedDomains · allowWrite 에 더한다</text>
 <circle cx="58" cy="2440.5" r="14" fill="#5E409D" stroke="#FFFCF0" stroke-width="3"/>
 <text x="58" y="2445" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">9</text>
-<rect x="88" y="2410.5" width="836" height="198.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="2410.5" width="5" height="198.5" rx="2.5" fill="#5E409D"/>
+<rect x="88" y="2410.5" width="836" height="258.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="2410.5" width="5" height="258.5" rx="2.5" fill="#5E409D"/>
 <rect x="106" y="2428.5" width="146.5" height="22" rx="11" fill="#E2D9E9"/>
 <text x="179.3" y="2443.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#4F3685" text-anchor="middle">Claude Code (headless)</text>
 <text x="264.5" y="2444.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">격리 밖: 파일 도구 · MCP · 훅</text>
 <text x="106" y="2479.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
 <text x="170" y="2479.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">Read · Edit · Write · MCP 서버 · 훅 · 모델 호출은 샌드박스 밖이다. 권한 규칙(acceptEdits · 허용 도구 · 사용자의 ask</text>
-<text x="170" y="2499.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">규칙)이 맡는다. 사용자의 Bash(rm *) 확인 규칙은 샌드박스 안에서도 걸려, 루프 구현자는 harness rm 을 쓴다.</text>
-<rect x="100" y="2512.5" width="812" height="48" rx="8" fill="#F2F0E5"/>
-<text x="106" y="2531.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#4F3685" text-anchor="start">왜</text>
-<text x="170" y="2531.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">Claude Code 의 범위다(lib/sandbox.sh 머리 주석). 권한과 격리는 다른 층이라 autoAllowBashIfSandboxed 가 ask 규칙을</text>
-<text x="170" y="2551.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">풀지 않는다(T2). MCP 가 밖이라 검증자의 Playwright MCP 화면 확인은 macOS 샌드박스에서도 된다(T13).</text>
-<text x="106" y="2581.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="2581.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#4F3685" text-anchor="start">lib/sandbox.sh</text>
+<text x="170" y="2499.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">규칙)이 맡는다. denyRead 는 Read 막음 규칙으로도 넘겨 파일 도구도 그 파일을 읽지 못한다. 사용자의 Bash(rm *) 확인</text>
+<text x="170" y="2519.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">규칙은 샌드박스 안에서도 걸려, 루프 구현자는 harness rm 을 쓴다.</text>
+<rect x="100" y="2532.5" width="812" height="88" rx="8" fill="#F2F0E5"/>
+<text x="106" y="2551.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#4F3685" text-anchor="start">왜</text>
+<text x="170" y="2551.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">Claude Code 의 범위다(lib/sandbox.sh 머리 주석). Claude Code 는 Read 막음을 denyRead 에 더하지만 반대는 하지 않는다</text>
+<text x="170" y="2571.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">— 막음 규칙은 권한 모드를 바꿔도 걸린다(연구 sandbox-mitigations S02). 권한과 격리는 다른 층이라</text>
+<text x="170" y="2591.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">autoAllowBashIfSandboxed 가 ask 규칙을 풀지 않는다(T2). MCP 가 밖이라 검증자의 Playwright MCP 화면 확인은 macOS</text>
+<text x="170" y="2611.1" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">샌드박스에서도 된다(T13).</text>
+<text x="106" y="2641.8" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="2641.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#4F3685" text-anchor="start">lib/sandbox.sh</text>
+<circle cx="58" cy="2715" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="2719.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">10</text>
+<rect x="88" y="2685" width="836" height="257" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="2685" width="5" height="257" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="2703" width="136.6" height="22" rx="11" fill="#C6DDE8"/>
+<text x="174.3" y="2718" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">하네스 CLI (loop run)</text>
+<text x="254.6" y="2719" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">막힌 기록 모으기</text>
+<text x="106" y="2753.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="2753.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">세션이 끝나면 본 세션 · 워커의 대화 기록에서 Bash 결과만 읽어, &lt;sandbox_violations&gt; 의 막힌 통신과 오류 출력의 막힌</text>
+<text x="170" y="2773.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">쓰기 경로를 센다. trace 에 loop-sandbox 로 남기고, 끝 줄(🧱)과 보고서의 &quot;샌드박스에 막힌 것&quot; 에 싣는다. 아무것도 열지</text>
+<text x="170" y="2793.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">않는다.</text>
+<rect x="100" y="2807" width="812" height="68" rx="8" fill="#F2F0E5"/>
+<text x="106" y="2825.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="2825.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">막힌 것은 한 도구 결과 안에만 남아, 사람이 허용 목록을 고칠 근거가 없었다(T8 은 사람이 오류를 읽어 찾았다). 이미 남는</text>
+<text x="170" y="2845.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">기록이라 토큰 0 · 새 권한 없음. 막힌 것이 유출 시도일 수도 있어 여는 것은 사람이 정한다(T2 와 같은 원칙). 시험:</text>
+<text x="170" y="2865.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">test_sandbox_loop_reports_blocked_network_and_writes.</text>
+<text x="106" y="2896.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="2896.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/loop.sh:record_sandbox_violations</text>
+<text x="170" y="2914.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/sandbox.sh:sandbox_violations_json</text>
 </svg>

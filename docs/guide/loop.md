@@ -102,7 +102,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 |---|---|
 | 쓰기 | 작업 폴더와 샌드박스의 임시 폴더만. 빌드 도구의 캐시(`~/.gradle` · `~/.npm` · `~/.cache/uv` …)는 프리셋이 `allowWrite` 로 연다 |
 | 통신 | `api.anthropic.com`(하네스가 바퀴마다 요금제 사용량을 읽는다 — 늘 연다) + 프리셋의 의존성 저장소(Maven · Gradle · npm · PyPI …) + 프로젝트가 더한 `allowedDomains` |
-| 읽기 막기 | `~/.ssh` · `~/.aws` · `~/.gnupg` · `~/.config/gcloud` · `~/.azure` · `~/.kube` · `~/.docker/config.json`(레지스트리 자격 증명 — 폴더째 막으면 Docker 소켓 `~/.docker/run` 에 닿지 못했다) · `~/.netrc`(`denyRead`) |
+| 읽기 막기 | `~/.ssh` · `~/.aws` · `~/.gnupg` · `~/.config/gcloud` · `~/.azure` · `~/.kube` · `~/.docker/config.json`(레지스트리 자격 증명 — 폴더째 막으면 Docker 소켓 `~/.docker/run` 에 닿지 못했다) · `~/.netrc`(`denyRead`). 같은 목록을 `Read(…)` 막음 규칙으로도 넘겨 파일 도구도 읽지 못한다 |
 | 빌드 · 테스트 도구 | 로컬 포트(`allowLocalBinding`, macOS — Gradle 은 시작할 때 로컬 소켓을 열어 이것 없이는 빌드가 서지 않는다 · e2e 개발 서버도 같다): spring · android · nextjs 프리셋이 켠다. `JAVA_HOME`(`envFromCommands` — macOS 의 `java` 는 샌드박스 안에서 JDK 를 찾지 못한다): spring · android 프리셋이 `/usr/libexec/java_home` 으로 넘긴다. 유닉스 소켓(`allowUnixSockets`, macOS · Linux 는 `allowAllUnixSockets`) · 샌드박스 밖 명령(`excludedCommands`)은 프로젝트가 적는다 — 아래 |
 | 빠져나가기 | 막힌 명령을 샌드박스 밖에서 다시 실행하는 길을 닫는다(`allowUnsandboxedCommands: false`). 샌드박스를 켜지 못하면 돌지 않는다(`failIfUnavailable`). 사전 점검도 이 기계에서 켤 수 없으면(Windows · 패키지 없는 Linux) 모델을 부르기 전에 멈춘다 |
 
@@ -110,7 +110,7 @@ headless claude 는 워크플로우를 백그라운드로 돌리고, 마지막 �
 
 **macOS 의 브라우저 e2e.** 샌드박스(Seatbelt) 안에서는 Playwright 의 Chromium 이 뜨지 않는다. Chromium 은 시작할 때 Mach 서비스를 등록하는데, Claude Code 샌드박스에는 등록을 여는 설정이 없다(`allowMachLookup` 은 조회만 연다). 단일 프로세스 모드는 컨텍스트를 하나만 만들 수 있어 Playwright Test 와 맞지 않는다. 그래서 웹 e2e 가 acceptance 인 기능이 남았으면 macOS 에서는 샌드박스를 끄고 돌린다 — 켜 두면 사전 점검이 알린다. 검증자의 화면 확인(Playwright MCP)은 MCP 라 샌드박스 밖에서 돈다. 개발 서버의 파일 감시는 nextjs 프리셋이 `allowMachLookup: ["com.apple.FSEvents"]` 로 연다([트러블슈팅 T13](../troubleshooting/T13-macos-sandbox-chromium-and-file-watch.md)).
 
-워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(배열은 통째로 바꾸는 설정 규칙) — 프리셋 것도 함께 적는다. 워크스페이스 프로젝트에서 루트의 `loop.headless.sandbox` 에 적은 목록은 **모든 워크스페이스 스택의** 프리셋 목록을 대신한다: spring · nextjs 가 같이 있으면 Maven · Gradle · npm 주소를 모두 다시 적어야 한다. 실제로 쓰이는 목록은 `harness feature preflight` 의 "샌드박스 루프(loop run): 통신 …" 줄에 나온다. 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기 · Java · Gradle · Docker · 로컬 포트)와 고친 까닭은 [트러블슈팅](../troubleshooting/README.md)에 있다.
+워크스페이스가 있으면 스택마다의 목록을 합친다. 프로젝트에서 목록을 다시 적으면 프리셋 목록을 대신한다(배열은 통째로 바꾸는 설정 규칙) — 프리셋 것도 함께 적는다. 워크스페이스 프로젝트에서 루트의 `loop.headless.sandbox` 에 적은 목록은 **모든 워크스페이스 스택의** 프리셋 목록을 대신한다: spring · nextjs 가 같이 있으면 Maven · Gradle · npm 주소를 모두 다시 적어야 한다. 실제로 쓰이는 목록은 `harness feature preflight` 의 "샌드박스 루프(loop run): 통신 …" 줄에 나온다. 실행이 끝나면 막힌 통신 · 쓰기를 대화 기록에서 모아 끝 줄(`🧱 샌드박스가 막은 것 — …`)과 보고서의 "샌드박스에 막힌 것" 에 싣는다 — 하네스는 아무것도 열지 않는다. 필요한 것만 목록에 더한다(막힌 것이 유출 시도일 수도 있다). 샌드박스가 막는 것은 셸 명령과 그 자식 프로세스다 — Claude 의 파일 도구(Read · Edit · Write) · MCP · 훅은 샌드박스 밖이고 권한 규칙이 맡는다(Claude Code 의 범위). 사용자 설정의 확인 규칙(예: `Bash(rm *)`)도 샌드박스 안에서 그대로 걸린다 — 루프의 구현자는 `harness rm` 을 쓴다. 대화 세션에서 도는 루프(스킬)에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다. 만들며 부딪힌 문제(사용량 읽기가 막힘 · macOS 의 임시 파일 · 원장 덮어쓰기 · Java · Gradle · Docker · 로컬 포트)와 고친 까닭은 [트러블슈팅](../troubleshooting/README.md)에 있다.
 
 **경량 모드.** `harness options on light`(= `loop.mode: "light"`)로 켠다(비우면 표준). 구현자가 강한 모델 · 높은 추론 노력(예: Opus xhigh)이라 기능마다 에이전트를 여럿 띄울 필요가 적을 때 쓴다.
 

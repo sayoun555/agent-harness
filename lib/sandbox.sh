@@ -26,7 +26,8 @@
 #                         값이 있으면 그대로). macOS 의 /usr/bin/java 는 샌드박스 안에서 JDK 를 찾지 못한다("Unable to locate
 #                         a Java Runtime") — JAVA_HOME 을 주면 찾는다. 그래서 Java 프리셋은 JAVA_HOME 을 /usr/libexec/java_home 으로
 #
-# Claude 의 파일 도구(Read · Edit · Write) · MCP 서버 · 훅은 샌드박스 밖이다(Claude Code 의 범위). 그쪽은 권한 규칙이 맡는다.
+# Claude 의 파일 도구(Read · Edit · Write) · MCP 서버 · 훅은 샌드박스 밖이다(Claude Code 의 범위). 그쪽은 권한 규칙이 맡는다 —
+#   denyRead 는 Read 막음 규칙(permissions.deny)으로도 넘겨 파일 도구의 읽기도 막는다(sandbox_settings_json).
 # 대화 세션에서 돌리는 루프(스킬)에는 걸리지 않는다 — 세션의 /sandbox 로 켠다.
 #
 
@@ -54,6 +55,13 @@ sandbox_settings_json() {  # → claude --settings 에 넘길 JSON 한 줄
     def list($key): [.[] | (.[$key] // [])[]] | unique;
     def flag($key): any(.[]; .[$key] == true);
     def some($v; $obj): if ($v | length) > 0 then $obj else {} end;
+    # denyRead 는 셸 명령만 막는다. 파일 도구(Read)는 샌드박스 밖이라 같은 목록을 권한 막음 규칙으로도 넘긴다 — 막음 규칙은
+    #   권한 모드와 상관없이 걸린다(auto · bypassPermissions 에서도). 지금은 acceptEdits 가 작업 폴더 밖 읽기를 물어 headless 에서
+    #   거부되는 것에 기대지만, 사용자가 루프 인자의 모드를 바꾸면 그 보호가 사라진다(docs/research/sandbox-mitigations/S02).
+    #   규칙의 경로 문법(docs: permissions): ~/x 는 홈, //x 는 절대 경로, ./x 는 지금 폴더. 폴더를 가리키면 그 안의 파일도 막힌다.
+    def read_rule: if startswith("~/") or startswith("./") then "Read(\(.))"
+                   elif startswith("/") then "Read(/\(.))"
+                   else "Read(./\(.))" end;
     {sandbox: ({
       enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true,
       network: ({allowedDomains: (list("allowedDomains") + [$api] | unique)}
@@ -63,6 +71,7 @@ sandbox_settings_json() {  # → claude --settings 에 넘길 JSON 한 줄
         + some(list("allowMachLookup"); {allowMachLookup: list("allowMachLookup")})),
       filesystem: ({allowWrite: list("allowWrite")} + some(list("denyRead"); {denyRead: list("denyRead")}))
     } + some(list("excludedCommands"); {excludedCommands: list("excludedCommands")}))}
+    + some(list("denyRead"); {permissions: {deny: (list("denyRead") | map(read_rule))}})
     + some($env; {env: $env})' <<<"$lists"
 }
 
@@ -78,6 +87,59 @@ sandbox_env_json() {  # sandbox_env_json <목록 JSON> → {변수: 값}
     [[ -n "$value" ]] && env="$(jq -c --arg n "$name" --arg v "$value" '. + {($n): $v}' <<<"$env")"
   done < <(jq -r '[.[] | (.envFromCommands // {}) | to_entries[]] | unique_by(.key) | .[] | "\(.key)\t\(.value)"' <<<"$1")
   printf '%s\n' "$env"
+}
+
+# 이번 실행에서 샌드박스가 막은 것 — loop run 이 세션이 끝난 뒤 본 세션 · 워커의 대화 기록에서 읽는다(모델 호출 없음).
+#   왜: 막힌 것은 한 도구 결과 안에만 남아, 루프가 끝난 뒤 사람이 허용 목록을 고칠 근거가 없었다(T8 은 사람이 오류를 읽어 찾았다).
+#   어디에 남나(연구 sandbox-mitigations S03, 이 기계의 샌드박스 세션 기록에서 확인):
+#     - 막힌 통신: Bash 결과 끝의 <sandbox_violations> 블록 — "deny network-outbound registry.npmjs.org:443 (user denied)".
+#       같은 블록에 파일 동작(deny file-write-create <경로>)이 올 수도 있어 동작 이름으로 가른다.
+#     - 막힌 쓰기: 블록 없이 명령의 오류 출력으로만 남을 때가 있다 — 도구마다 문구가 달라 아는 모양만 센다:
+#       zsh "operation not permitted: <경로>" · BSD "touch: <경로>: Operation not permitted" · node "EPERM: operation not permitted, open '<경로>'"
+#       · Linux bubblewrap 의 읽기 전용 "'<경로>': Read-only file system" · node "EROFS: read-only file system, open '<경로>'".
+#       샌드박스가 아닌 까닭(SIP 등)으로 난 같은 문구도 섞일 수 있다 — 보고서는 "샌드박스 탓일 수 있는" 으로 적는다.
+#   하네스는 무엇도 열지 않는다. 막힌 것이 유출 시도일 수도 있다 — 열지는 사람이 정한다(T2 와 같은 원칙).
+#   홈 경로는 ~ 로 줄인다(보고서에 개인 경로를 남기지 않는다).
+sandbox_violations_json() {  # sandbox_violations_json <결과 파일> → {available, network:[{target, count}], files:[{path, how, count}]}
+  local sid host files=()
+  sid="$(jq -r 'if type == "object" then .session_id // "" else "" end' "$1" 2>/dev/null || true)"
+  [[ -n "$sid" ]] || { jq -cn '{available: false, reason: "결과 JSON 에 session_id 가 없다"}'; return 0; }
+  host="$(session_transcript "$sid")"
+  [[ -n "$host" ]] || { jq -cn --arg s "$sid" '{available: false, session: $s, reason: "대화 기록을 찾지 못했다"}'; return 0; }
+  while IFS= read -r f; do files+=("$f"); done < <(session_worker_files "$host")
+  jq -cnR --arg sid "$sid" --arg home "$HOME" '
+    def tilde: if $home != "" and startswith($home + "/") then "~" + .[($home | length):] else . end;
+    [inputs | fromjson? | select(type == "object")] as $lines
+    # Bash 결과만 본다 — Read 로 이 블록이 적힌 문서를 읽은 결과를 세지 않게(도구 이름은 assistant 쪽 tool_use 에 있다)
+    | [$lines[] | select(.type == "assistant") | .message.content | if type == "array" then .[] else empty end
+       | select(type == "object" and .type == "tool_use" and .name == "Bash") | .id] as $bash
+    | [$lines[] | select(.type == "user") | .message.content
+     | if type == "array" then .[] else empty end
+     | select(type == "object" and .type == "tool_result" and ((.tool_use_id // "") as $id | $bash | index($id) != null)) | .content
+     | if type == "array" then map(.text? // "" | strings) | join("\n") elif type == "string" then . else "" end] as $texts
+    | [$texts[] | [scan("<sandbox_violations>\n?([\\s\\S]*?)</sandbox_violations>")[0]] | .[] | split("\n")[]
+       | capture("^deny (?<op>[a-z*-]+) (?<target>[^ ]+)")] as $blocks
+    | [$texts[] | (
+         [scan("operation not permitted: ([^\\s:]+)")[0]],
+         [scan("(?m)^[A-Za-z0-9_.-]+: ([/~][^:\\n]*): Operation not permitted")[0]],
+         [scan("EPERM: operation not permitted, [a-z]+ \u0027([^\u0027]+)\u0027")[0]],
+         [scan("\u0027(/[^\u0027]+)\u0027: Read-only file system")[0]],
+         [scan("EROFS: read-only file system, [a-z]+ \u0027([^\u0027]+)\u0027")[0]]
+       ) | .[] | {path: tilde, how: "오류 출력"}] as $stderr
+    | {available: true, session: $sid,
+       network: ([$blocks[] | select(.op | startswith("network")) | .target] | group_by(.) | map({target: .[0], count: length}) | sort_by(-.count, .target)),
+       files: (([$blocks[] | select(.op | startswith("file")) | {path: (.target | tilde), how: .op}] + $stderr)
+               | group_by(.path) | map({path: .[0].path, how: (map(.how) | unique | join(" · ")), count: length}) | sort_by(-.count, .path))}' \
+    "$host" ${files[@]+"${files[@]}"}
+}
+
+# loop run 이 끝에 한 줄로 알린다 — 막힌 것이 없으면 빈 출력
+sandbox_violations_line() {  # sandbox_violations_line <sandbox_violations_json 출력>
+  jq -r 'select(.available == true and ((.network | length) + (.files | length)) > 0)
+    | "샌드박스가 막은 것 — "
+      + ([(if (.network | length) > 0 then "통신 " + (.network[0:3] | map("\(.target) ×\(.count)") | join(" · ")) else empty end),
+          (if (.files | length) > 0 then "쓰기 " + (.files[0:3] | map("\(.path) ×\(.count)") | join(" · ")) else empty end)] | join(" / "))
+      + ". 필요한 것이면 loop.headless.sandbox.allowedDomains · allowWrite 에 적는다 — 열기 전에 왜 필요한지 본다(보고서의 \"샌드박스에 막힌 것\")"' <<<"$1" 2>/dev/null || true
 }
 
 # 이 기계에서 효과가 없는 설정 — 사전 점검이 한 줄씩 알린다(막지 않는다)

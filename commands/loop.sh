@@ -333,6 +333,7 @@ run_once() {  # run_once <max> <parallel> <wait-ms>
   trace_add loop-run "$(jq -cn --arg log "${log#"$PROJECT_ROOT"/}" --argjson code "$code" --argjson finished "$finished" \
     --argjson cost "$(run_cost_json "$result")" '{log: $log, exitCode: $code, finished: $finished} + $cost')"
   record_worker_usage "$result"
+  sandbox_enabled && record_sandbox_violations "$result"
   append_result_text "$result" "$log"
   tail -n 40 "$log"
   # 멈춤 · 끊김은 아래에서 보고서를 다시 만든다(loop-usage 가 이미 trace 에 있어 함께 실린다)
@@ -365,6 +366,19 @@ record_worker_usage() {  # record_worker_usage <결과 파일>
   jq -e 'type == "object" and has("available")' <<<"$payload" >/dev/null 2>&1 \
     || payload='{"available":false,"reason":"대화 기록을 읽다가 실패했다(형식이 바뀌었을 수 있다)"}'
   trace_add loop-usage "$payload"
+}
+
+# 샌드박스를 켠 실행: 막힌 통신 · 쓰기를 대화 기록에서 모아 trace 에 loop-sandbox 로 남기고 한 줄로 알린다(lib/sandbox.sh).
+#   보고서의 "샌드박스에 막힌 것" 이 이것을 읽는다. 읽지 못해도 까닭을 남기고 루프는 그대로 간다.
+record_sandbox_violations() {  # record_sandbox_violations <결과 파일>
+  local payload line
+  payload="$(sandbox_violations_json "$1" 2>/dev/null)" || payload=""
+  jq -e 'type == "object" and has("available")' <<<"$payload" >/dev/null 2>&1 \
+    || payload='{"available":false,"reason":"대화 기록을 읽다가 실패했다(형식이 바뀌었을 수 있다)"}'
+  trace_add loop-sandbox "$payload"
+  line="$(sandbox_violations_line "$payload")"
+  [[ -n "$line" ]] && info "🧱 $line"
+  return 0
 }
 
 # headless 결과(JSON)의 비용 · 토큰 · 턴 · 시간 → trace 칸 (JSON 이 아니면 {}). 구독이면 비용은 청구액이 아니라 API 단가로 환산한 값이다.

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2020.5" viewBox="0 0 960 2020.5">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2040.5" viewBox="0 0 960 2040.5">
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6F6E69"/></marker><marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#AF3029"/></marker><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#100F0F" flood-opacity="0.10"/></filter></defs>
-<rect x="0" y="0" width="960" height="2020.5" rx="14" fill="#FFFCF0"/>
+<rect x="0" y="0" width="960" height="2040.5" rx="14" fill="#FFFCF0"/>
 <text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="22" font-weight="700" fill="#100F0F" text-anchor="start">설정 JSON 만들기 — 프리셋 · 프로젝트 · 워크스페이스</text>
 <text x="36" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">loop.headless.sandbox 를 설정 층마다 쌓고, 워크스페이스마다 읽어 합치고, 시작 때 샌드박스 밖에서 환경 변수를 계산해 Claude Code</text>
 <text x="36" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13.5" font-weight="400" fill="#6F6E69" text-anchor="start">--settings JSON 한 줄로 만든다. 고정 값과 api.anthropic.com 은 설정으로 빼지 못한다.</text>
@@ -15,7 +15,7 @@
 <line x1="58" y1="736.5" x2="58" y2="1021" stroke="#CECDC3" stroke-width="2"/>
 <line x1="58" y1="1021" x2="58" y2="1267" stroke="#CECDC3" stroke-width="2"/>
 <line x1="58" y1="1267" x2="58" y2="1533" stroke="#CECDC3" stroke-width="2"/>
-<line x1="58" y1="1533" x2="58" y2="1799" stroke="#CECDC3" stroke-width="2"/>
+<line x1="58" y1="1533" x2="58" y2="1819" stroke="#CECDC3" stroke-width="2"/>
 <circle cx="58" cy="206" r="14" fill="#24837B" stroke="#FFFCF0" stroke-width="3"/>
 <text x="58" y="210.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">1</text>
 <rect x="88" y="176" width="836" height="250" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
@@ -113,38 +113,39 @@
 <text x="170" y="1459.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 6. 파일 · 밖 명령 · env — network {…}</text>
 <circle cx="58" cy="1533" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
 <text x="58" y="1537.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">6</text>
-<rect x="88" y="1503" width="836" height="250" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="1503" width="5" height="250" rx="2.5" fill="#205EA6"/>
+<rect x="88" y="1503" width="836" height="270" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1503" width="5" height="270" rx="2.5" fill="#205EA6"/>
 <rect x="106" y="1521" width="101.9" height="22" rx="11" fill="#C6DDE8"/>
 <text x="156.9" y="1536" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">lib/sandbox.sh</text>
 <text x="219.9" y="1537" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">파일 · 밖 명령 · env</text>
 <text x="106" y="1571.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="1571.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">filesystem.allowWrite 합집합(작업 폴더는 따로 적지 않는다), denyRead 합집합. excludedCommands 합집합. env 는 비어</text>
-<text x="170" y="1591.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">있지 않을 때만 맨 위 env 로.</text>
-<rect x="100" y="1605" width="812" height="68" rx="8" fill="#F2F0E5"/>
+<text x="170" y="1571.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">filesystem.allowWrite 합집합(작업 폴더는 따로 적지 않는다), denyRead 합집합 — 같은 목록을 permissions.deny 의 Read(…)</text>
+<text x="170" y="1591.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">로도(~/x · //절대 · ./상대). excludedCommands 합집합. env 는 비어 있지 않을 때만 맨 위 env 로.</text>
+<rect x="100" y="1605" width="812" height="88" rx="8" fill="#F2F0E5"/>
 <text x="106" y="1623.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
 <text x="170" y="1623.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">denyRead 기본이 ~/.docker 폴더가 아니라 config.json 인 것은, 폴더째 막으면 Docker 소켓(~/.docker/run)에 닿지 못했기</text>
 <text x="170" y="1643.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">때문이다(W1). 값이 있을 때만 싣는 이유를 이 함수에 적은 기록은 확인하지 못함 — 저장소 규칙(CLAUDE.md &quot;새 출력 필드는</text>
-<text x="170" y="1663.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">값이 있을 때만&quot;)과 같은 모양이다.</text>
-<text x="106" y="1694.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="1694.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/sandbox.sh:sandbox_settings_json</text>
-<text x="106" y="1725.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
-<text x="170" y="1725.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 7. JSON 한 줄 — {sandbox, env}</text>
-<circle cx="58" cy="1799" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
-<text x="58" y="1803.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
-<rect x="88" y="1769" width="836" height="215.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
-<rect x="88" y="1769" width="5" height="215.5" rx="2.5" fill="#205EA6"/>
-<rect x="106" y="1787" width="101.9" height="22" rx="11" fill="#C6DDE8"/>
-<text x="156.9" y="1802" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">lib/sandbox.sh</text>
-<text x="219.9" y="1803" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">JSON 한 줄</text>
-<text x="106" y="1837.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
-<text x="170" y="1837.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">{sandbox: {…}, env: {…}} 한 줄을 돌려준다. loop run 은 --settings 로 넘기고, 사전 점검은 같은 JSON 에서 통신 · 쓰기 · 더 연</text>
-<text x="170" y="1857.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">것 · 환경 변수 이름을 읽어 알린다.</text>
-<rect x="100" y="1871" width="812" height="28" rx="8" fill="#F2F0E5"/>
-<text x="106" y="1889.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
-<text x="170" y="1889.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">빌드가 막히면 사전 점검이 보여 준 목록에 더한다(prepare.sh 주석). 두 곳이 같은 함수를 불러 알린 것과 넘긴 것이 같다.</text>
-<text x="106" y="1920.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
-<text x="170" y="1920.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/sandbox.sh:sandbox_settings_json</text>
-<text x="170" y="1938.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/loop.sh:claude_command</text>
-<text x="170" y="1957.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/prepare.sh:check_sandbox_ready</text>
+<text x="170" y="1663.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">값이 있을 때만&quot;)과 같은 모양이다. Read 막음 규칙: denyRead 는 셸 명령만 막고 파일 도구는 샌드박스 밖이다 — 막음 규칙은</text>
+<text x="170" y="1683.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">모든 권한 모드에서 걸린다(연구 sandbox-mitigations S02, 시험 test_loop_run_passes_sandbox_settings).</text>
+<text x="106" y="1714.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="1714.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/sandbox.sh:sandbox_settings_json</text>
+<text x="106" y="1745.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">넘김</text>
+<text x="170" y="1745.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="12.5" font-weight="500" fill="#6F6E69" text-anchor="start">→ 7. JSON 한 줄 — {sandbox, permissions, env}</text>
+<circle cx="58" cy="1819" r="14" fill="#205EA6" stroke="#FFFCF0" stroke-width="3"/>
+<text x="58" y="1823.5" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#FFFCF0" text-anchor="middle">7</text>
+<rect x="88" y="1789" width="836" height="215.5" rx="12" fill="#FFFCF0" stroke="#CECDC3" filter="url(#shadow)"/>
+<rect x="88" y="1789" width="5" height="215.5" rx="2.5" fill="#205EA6"/>
+<rect x="106" y="1807" width="101.9" height="22" rx="11" fill="#C6DDE8"/>
+<text x="156.9" y="1822" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="middle">lib/sandbox.sh</text>
+<text x="219.9" y="1823" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#100F0F" text-anchor="start">JSON 한 줄</text>
+<text x="106" y="1857.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">하는 일</text>
+<text x="170" y="1857.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">{sandbox: {…}, env: {…}} 한 줄을 돌려준다. loop run 은 --settings 로 넘기고, 사전 점검은 같은 JSON 에서 통신 · 쓰기 · 더 연</text>
+<text x="170" y="1877.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">것 · 환경 변수 이름을 읽어 알린다.</text>
+<rect x="100" y="1891" width="812" height="28" rx="8" fill="#F2F0E5"/>
+<text x="106" y="1909.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1A4F8C" text-anchor="start">왜</text>
+<text x="170" y="1909.6" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#100F0F" text-anchor="start">빌드가 막히면 사전 점검이 보여 준 목록에 더한다(prepare.sh 주석). 두 곳이 같은 함수를 불러 알린 것과 넘긴 것이 같다.</text>
+<text x="106" y="1940.3" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#6F6E69" text-anchor="start">코드</text>
+<text x="170" y="1940.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">lib/sandbox.sh:sandbox_settings_json</text>
+<text x="170" y="1958.8" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/loop.sh:claude_command</text>
+<text x="170" y="1977.3" font-family="'SF Mono', Menlo, Consolas, 'D2Coding', monospace" font-size="11.5" font-weight="500" fill="#1A4F8C" text-anchor="start">commands/feature/prepare.sh:check_sandbox_ready</text>
 </svg>

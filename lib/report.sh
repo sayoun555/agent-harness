@@ -156,6 +156,21 @@ build_report() {  # build_report <trace> <원장> <지금> [낡은 질문 JSON] 
              (if ($u.workers | length) > 10 then "", "나머지 \(($u.workers | length) - 10)개는 `.harness/trace.jsonl` 의 loop-usage 에 있다." else empty end),
              "")
           end ),
+        # 샌드박스에 막힌 것 — 샌드박스를 켠 loop run 이 세션이 끝난 뒤 대화 기록에서 모은 마지막 loop-sandbox(commands/loop.sh:record_sandbox_violations).
+        #   워커별 사용량과 같이, 마지막 loop-end 가 그보다 뒤면(대화 세션에서 돈 실행) 앞 실행 값을 싣지 않는다.
+        ( ([$t[] | select(.event == "loop-sandbox")] | last) as $s
+          | ([$t[] | select(.event == "loop-end")] | last) as $end
+          | if $s == null or ($end != null and $end.ts > $s.ts) then empty
+            elif $s.available != true then ("## 샌드박스에 막힌 것", "", "읽지 못했다: \($s.reason // "" | cell)", "")
+            elif (($s.network | length) + ($s.files | length)) == 0 then ("## 샌드박스에 막힌 것 — 마지막 실행", "", "없다.", "")
+            else ("## 샌드박스에 막힌 것 — 마지막 실행", "",
+                  "샌드박스를 켠 실행의 셸 명령 결과에서 모았다(대화 기록, 모델 호출 없음). 하네스는 아무것도 열지 않는다 — 막힌 것이 유출 시도일 수도 있다. 필요한 것만 `loop.headless.sandbox.allowedDomains` · `allowWrite` 에 적는다.", "",
+                  (if ($s.network | length) > 0 then ("| 막힌 통신 | 횟수 |", "|---|---|", ($s.network[0:15][] | "| \(.target | cell) | \(.count) |"),
+                     (if ($s.network | length) > 15 then "", "나머지 \(($s.network | length) - 15)곳은 `.harness/trace.jsonl` 의 loop-sandbox 에 있다." else empty end), "") else empty end),
+                  (if ($s.files | length) > 0 then ("| 막힌 쓰기(샌드박스 탓일 수 있는 것) | 어디서 봤나 | 횟수 |", "|---|---|---|",
+                     ($s.files[0:15][] | "| \(.path | cell) | \(.how | cell) | \(.count) |"),
+                     (if ($s.files | length) > 15 then "", "나머지 \(($s.files | length) - 15)곳은 `.harness/trace.jsonl` 의 loop-sandbox 에 있다." else empty end), "") else empty end))
+            end ),
         "## 기능을 넘어 반복된 반려 기준",
         "",
         "품질 기준 ID(Q2 · P1 …)만 센다. REQ(요구) · REG(회귀)는 기능마다 다른 내용이라 반복으로 보지 않는다.",

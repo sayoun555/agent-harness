@@ -38,7 +38,8 @@
 6. **하네스 → headless claude 띄우기** → 잠금 · 기록 · exec · trace. `commands/loop.sh:run_once`
 7. **Claude Code → 샌드박스 켜기** → Seatbelt · bubblewrap. 못 켜면 `failIfUnavailable` 로 멈춘다. (Claude Code)
 8. **셸 명령 → 격리 안에서** → Bash 와 그 자식(빌드 · 테스트 · 게이트 · 사용량 읽기). `lib/common.sh:temp_file` · `commands/loop.sh:cmd_tick`
-9. **Claude Code → 격리 밖: 파일 도구 · MCP · 훅** → 권한 규칙이 맡는다. (Claude Code)
+9. **Claude Code → 격리 밖: 파일 도구 · MCP · 훅** → 권한 규칙이 맡는다. `denyRead` 는 Read 막음 규칙으로도 넘긴다. (Claude Code) · `lib/sandbox.sh:sandbox_settings_json`
+10. **하네스 → 막힌 기록 모으기** → 세션이 끝나면 대화 기록의 Bash 결과에서 막힌 통신 · 쓰기를 세어 trace · 끝 줄 · 보고서에. 열지는 않는다. `commands/loop.sh:record_sandbox_violations` · `lib/sandbox.sh:sandbox_violations_json`
 
 ### 사전 점검 — 이 기계에서 샌드박스를 켤 수 있나
 
@@ -58,7 +59,7 @@
 3. **샌드박스 밖 셸 → env 계산** → `envFromCommands` 를 지금 셸에서, 10초. `lib/sandbox.sh:sandbox_env_json`
 4. **하네스 → 고정 값 넷** → enabled · failIfUnavailable · allowUnsandboxedCommands false · autoAllowBashIfSandboxed. `sandbox_settings_json`
 5. **하네스 → 통신** → 합집합 + api.anthropic.com, 로컬 포트 · 소켓 · Mach 조회. `sandbox_settings_json`
-6. **하네스 → 파일 · 밖 명령 · env** → allowWrite · denyRead · excludedCommands · env. `sandbox_settings_json`
+6. **하네스 → 파일 · 밖 명령 · env** → allowWrite · denyRead(+ 같은 목록의 `Read(…)` 막음 규칙) · excludedCommands · env. `sandbox_settings_json`
 7. **하네스 → JSON 한 줄** → loop run 과 사전 점검이 같은 JSON 을 쓴다. `sandbox_settings_json`
 
 ## 코드 단위 — 무엇을 왜
@@ -116,18 +117,38 @@
 
 ### `lib/sandbox.sh:sandbox_settings_json`
 
-- **하는 일:** `load_config` → 목록 → env → jq 로 `{sandbox: {고정 값 넷, network, filesystem, excludedCommands?}, env?}` 한 줄. 목록은 합집합(`unique`), 참거짓은 한 곳이라도 true 면 true, 빈 목록 · 빈 env 는 싣지 않는다.
+- **하는 일:** `load_config` → 목록 → env → jq 로 `{sandbox: {고정 값 넷, network, filesystem, excludedCommands?}, permissions?, env?}` 한 줄. 목록은 합집합(`unique`), 참거짓은 한 곳이라도 true 면 true, 빈 목록 · 빈 env 는 싣지 않는다.
 - **왜 고정 값 넷:** `failIfUnavailable` — 샌드박스 없이 조용히 돌지 않게. `allowUnsandboxedCommands: false` — 막힐 때마다 모델이 스스로 밖으로 나가는, 고른 적 없는 탈출을 닫는다(T8 버린 방법). `autoAllowBashIfSandboxed` — 물을 사람이 없다(머리 주석).
 - **왜 api.anthropic.com 은 늘:** 바퀴마다 `claude -p /usage` 로 사용량을 읽는다. 막으면 읽기가 조용히 실패하고, 못 읽으면 그대로 도는 설계라 사용량 멈춤이 꺼졌다(T1). 사람이 적게 두지 않는다 — 잊으면 조용히 꺼진다(T1 버린 방법).
 - **왜 denyRead 는 `~/.docker/config.json`:** 폴더째 막으면 Docker Desktop 소켓(`~/.docker/run/docker.sock`)에도 닿지 못했다(현장 보고 W1).
+- **왜 denyRead 를 `Read(…)` 막음 규칙으로도:** `denyRead` 는 셸 명령만 막는다. 파일 도구(Read)는 샌드박스 밖이다. Claude Code 는 Read 막음 규칙을 `denyRead` 에 더하지만 반대로는 하지 않는다(docs: settings-reference). 지금은 `acceptEdits` 가 작업 폴더 밖 읽기를 물어 headless 에서 거부되는 것에 기댄다. 사용자가 루프 인자의 모드를 `auto` 로 바꾸면 작업 폴더 밖도 묻지 않고 읽는다. 막음 규칙은 모든 모드에서 걸린다(연구 sandbox-mitigations S02).
+  - 경로 문법(docs: permissions): `~/x` 홈 · `//x` 절대 경로(`/x` 하나는 설정 파일 기준 상대 경로다) · `./x` 지금 폴더. 폴더를 가리키면 그 안의 파일도 막힌다 — 그래서 항목마다 규칙 하나다.
+  - 버림: `permissions.blockReadsOutsideWorkingDirectories` — 구현자가 `~/.gradle` · `~/.m2` 의 라이브러리 소스를 읽을 길까지 닫는다. 막을 것은 비밀 몇 곳이다.
 - **확인하지 못함:** 빈 목록을 싣지 않는 이유를 이 함수에 적은 기록은 없다. 저장소 규칙 "새 출력 필드는 값이 있을 때만"(CLAUDE.md)과 같은 모양이다.
-- **시험:** `test_loop_run_passes_sandbox_settings` · `test_sandbox_passes_toolchain_allowances`.
+- **시험:** `test_loop_run_passes_sandbox_settings`(Read 규칙의 세 경로 모양) · `test_sandbox_passes_toolchain_allowances` · `test_loop_merges_settings_into_one_and_excludes_global_claude_md`(사용자 막음 규칙과 이어 붙는다).
 
 ### `commands/loop.sh:claude_command` · `run_once`
 
 - **하는 일:** `claude_command` 는 `-p --output-format json` + `loop.headless.claudeArgs` + `--plugin-dir` + (켜져 있으면) `--settings`. `run_once` 는 잠금에 pid · 기록을 적고, 프롬프트를 표준 입력으로 넘기며 `exec` 로 claude 가 된다. 끝나면 `loop-run` trace 를 남기고, `loop-end` 기록이 늘지 않았으면 `record_unfinished_loop` 로 보고서를 대신 남긴다.
 - **왜 설정을 인자로:** 하네스가 샌드박스를 거는 곳은 이 한 곳이다. 그래서 대화 세션에서 스킬로 도는 루프에는 걸리지 않는다 — 세션의 `/sandbox` 로 켠다(lib/sandbox.sh 머리 주석).
 - **왜 끝까지 돌았나를 기록 수로:** claude 의 종료 코드는 워크플로우가 끊겨도 0 이다(`loop_end_count` 주석).
+
+### `commands/loop.sh:record_sandbox_violations` · `lib/sandbox.sh:sandbox_violations_json` · `sandbox_violations_line`
+
+- **받는 것:** headless 결과 JSON(`session_id`). 샌드박스를 켠 실행에서만 부른다(`run_once`).
+- **하는 일:** `session_transcript` · `session_worker_files`(lib/session_usage.sh)로 본 세션과 워커의 기록을 찾는다. Bash 의 `tool_use` id 를 모으고, 그 id 의 `tool_result` 글만 본다.
+  - 막힌 통신: `<sandbox_violations>` 블록의 `deny network-… <호스트>:<포트>` 를 호스트마다 센다. 블록의 `deny file-…` 줄은 쓰기 쪽으로.
+  - 막힌 쓰기: 오류 출력의 아는 모양 다섯(zsh · BSD · node EPERM · bubblewrap 읽기 전용 · node EROFS)에서 경로를 뽑는다.
+  - 홈 경로는 `~` 로 줄인다.
+- **돌려주는 것:** `{available, session, network: [{target, count}], files: [{path, how, count}]}`. trace 에 `loop-sandbox` 로 남긴다. 막힌 것이 있으면 끝 줄 `🧱 샌드박스가 막은 것 — …` 을 찍는다.
+- **왜 이렇게:**
+  - 막힌 것은 한 도구 결과 안에만 남았다. T8 은 사람이 오류를 읽어 원인을 찾았다. 이미 남는 기록이라 토큰 0 · 새 권한이 없다(연구 sandbox-mitigations S03).
+  - 쓰기 막힘은 블록에 안 붙을 때가 있어 오류 출력도 본다. 이 기계의 샌드박스 실험 세션 기록에서 쓰기 막힘은 `(eval):1: operation not permitted: ~/sbx-probe-….txt` 로만 남았다.
+  - Bash 결과만 본다. 구현자가 이 블록이 적힌 문서를 Read 로 읽으면 그 글이 세어지기 때문이다.
+  - 하네스는 무엇도 열지 않는다. 막힌 것이 유출 시도일 수도 있다(T2 와 같은 원칙).
+- **한계:** 오류 문구가 다른 도구의 쓰기 막힘은 놓친다. SIP 같은 다른 까닭의 같은 문구도 섞일 수 있어 보고서는 "샌드박스 탓일 수 있는 것" 으로 적는다.
+- **버림:** 막힌 호스트를 자동으로 허용 목록에 더하기 — 하네스가 스스로 권한을 넓힌다. 모델에게 고치라고 시키기 — 샌드박스 설정은 사용자 결정이고 토큰이 든다.
+- **시험:** `test_sandbox_loop_reports_blocked_network_and_writes`(끄면 안 모음 · Read 결과 제외 · 워커 기록 · ~ · 보고서 · 아무것도 안 엶).
 
 ### `lib/common.sh:temp_file` (격리 안의 하네스 명령)
 
@@ -141,7 +162,7 @@
 | 이 OS 에서 못 켬 | 사전 점검 | 종료 1, 모델 부르지 않음 |
 | WSL1 | `uname -r` 이 Microsoft | 점검이 멈춤(모델 안 부름) |
 | claude 가 샌드박스를 못 켬 | loop-end 기록 없음 | 보고서 대신, 종료 1 |
-| 저장소 · 캐시가 막힘 | 명령 실패 → 게이트 실패 | 목록에 더한다 |
+| 저장소 · 캐시가 막힘 | 명령 실패 → 게이트 실패 · 끝 줄 🧱 · 보고서 "샌드박스에 막힌 것" | 필요한 것만 목록에 더한다 |
 | Java · Gradle (macOS) | (프리셋이 연다) | 로컬 포트 · JAVA_HOME(T8) |
 | Docker 를 쓰는 시험 | 소켓 거부 | 프로젝트가 소켓을 적는다 |
 | macOS · Playwright e2e | 사전 점검 안내 | 그런 기능이 남았으면 끈다(T13) |
@@ -164,11 +185,25 @@ $ harness feature preflight
 ℹ️ 선택 기능 — 켜짐: 샌드박스 루프 / 꺼짐: 경량 모드 · 병렬 구현 · … (무엇인지 · 켜는 법: harness options)
 ℹ️ 샌드박스 루프(loop run): 통신 api.anthropic.com · registry.npmjs.org · 쓰기 작업 폴더 · ~/.npm만 연다 · 더 연 것: 로컬 포트 · Mach 조회 com.apple.FSEvents — 대화 세션의 루프에는 걸리지 않는다(/sandbox)
 $ harness loop run --dry-run
-CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p --output-format json --permission-mode acceptEdits --allowedTools Bash\,Read\,Edit\,Write\,Glob\,Grep\,Workflow\,Agent --settings \{\"sandbox\":\{\"enabled\":true\,\"failIfUnavailable\":true\,\"allowUnsandboxedCommands\":false\,\"autoAllowBashIfSandboxed\":true\,\"network\":\{\"allowedDomains\":\[\"api.anthropic.com\"\,\"registry.npmjs.org\"\]\,\"allowLocalBinding\":true\,\"allowMachLookup\":\[\"com.apple.FSEvents\"\]\}\,\"filesystem\":\{\"allowWrite\":\[\"~/.npm\"\]\,\"denyRead\":\[\"~/.aws\"\,\"~/.azure\"\,\"~/.config/gcloud\"\,\"~/.docker/config.json\"\,\"~/.gnupg\"\,\"~/.kube\"\,\"~/.netrc\"\,\"~/.ssh\"\]\}\}\} <프롬프트>
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p --output-format json --permission-mode acceptEdits --allowedTools Bash\,Read\,Edit\,Write\,Glob\,Grep\,Workflow\,Agent --autocompact 1000000 --agents <임시 저장소>/.harness/runs/agents.json --settings \{\"sandbox\":\{\"enabled\":true\,\"failIfUnavailable\":true\,\"allowUnsandboxedCommands\":false\,\"autoAllowBashIfSandboxed\":true\,\"network\":\{\"allowedDomains\":\[\"api.anthropic.com\"\,\"registry.npmjs.org\"\]\,\"allowLocalBinding\":true\,\"allowMachLookup\":\[\"com.apple.FSEvents\"\]\}\,\"filesystem\":\{\"allowWrite\":\[\"~/.npm\"\]\,\"denyRead\":\[\"~/.aws\"\,\"~/.azure\"\,\"~/.config/gcloud\"\,\"~/.docker/config.json\"\,\"~/.gnupg\"\,\"~/.kube\"\,\"~/.netrc\"\,\"~/.ssh\"\]\}\}\,\"permissions\":\{\"deny\":\[\"Read\(~/.aws\)\"\,\"Read\(~/.azure\)\"\,\"Read\(~/.config/gcloud\)\"\,\"Read\(~/.docker/config.json\)\"\,\"Read\(~/.gnupg\)\"\,\"Read\(~/.kube\)\"\,\"Read\(~/.netrc\)\"\,\"Read\(~/.ssh\)\"\]\}\} <프롬프트>
 
 하네스 루프를 실행한다. 다른 일은 하지 않는다.
 Workflow 도구를 다음 인자로 한 번 호출한다: { "scriptPath": "<임시 저장소>/.harness/bin/feature-loop.js", … }
 ```
+
+`--agents` 는 이 기계의 사용자 설정에 화면 확인 MCP 가 있어 붙었다(에이전트별 MCP, lib/agents.sh). `permissions.deny` 의 `Read(…)` 는 `denyRead` 와 같은 목록이다.
+
+막힌 기록 모으기를 이 기계의 지난 샌드박스 실험 세션 기록(T1 을 찾던 세션)에 돌렸다. 결과 JSON 은 그 세션 id 만 담아 만들었다.
+
+```
+$ sandbox_violations_json <결과 JSON> | jq -c '{network: .network[0:3], files}'
+{"network":[{"target":"api.anthropic.com:443","count":14},{"target":"registry.npmjs.org:443","count":8},{"target":"example.com:443","count":1}],"files":[{"path":"~/sbx-probe-18597.txt","how":"오류 출력","count":1}]}
+$ sandbox_violations_line "$j"
+샌드박스가 막은 것 — 통신 api.anthropic.com:443 ×14 · registry.npmjs.org:443 ×8 · example.com:443 ×1 / 쓰기 ~/sbx-probe-18597.txt ×1. 필요한 것이면 loop.headless.sandbox.allowedDomains · allowWrite 에 적는다 — 열기 전에 왜 필요한지 본다(보고서의 "샌드박스에 막힌 것")
+```
+
+- `api.anthropic.com` ×14 가 T1 의 원인이다(사용량 읽기가 막혔다). 지금은 하네스가 늘 연다.
+- 쓰기 막힘은 블록이 아니라 오류 출력에서만 잡혔다.
 
 `playwright.config.ts` 를 두면(macOS) 사전 점검 notes 에 한 줄이 더해진다.
 
@@ -216,6 +251,7 @@ $ JAVA_HOME=/opt/mine harness loop run --dry-run | head -1 | sed … | jq -c '.e
 
 - **운영체제로 막는다.** 사람 없는 루프에는 확인 창을 누를 사람이 없다. 규칙(프롬프트 · 훅의 문자열 검사)은 스크립트로 감싸면 빠져나가지만 격리는 그렇지 않다(lib/sandbox.sh 머리 주석).
 - **점검이 먼저, 그다음 설정.** 못 켜는 기계면 모델을 부르기 전에 멈춘다. claude 의 `failIfUnavailable` 은 점검이 못 알아챈 경우(WSL1 등)의 둘째 그물이다.
+- **막힌 것은 모아 보이되 열지 않는다.** 루프가 끝나면 사람이 무엇이 막혔는지 본다. 여는 것은 사람이 정한다 — 막힌 것이 유출 시도일 수도 있다(T2 와 같은 원칙).
 - **알린 것 = 넘긴 것.** 사전 점검과 `loop run` 이 같은 `sandbox_settings_json` 을 부른다. 빌드가 막히면 점검이 보여 준 목록에 더한다.
 - **필요한 구멍만.** 로컬 포트 · FSEvents 조회 · `JAVA_HOME` 처럼 실측으로 막힌 것만 프리셋이 연다(T8 · T13). Docker 소켓 · 빌드 명령 전체는 열지 않는다.
 - **하네스가 쓰는 통신은 하네스가 연다.** api.anthropic.com 은 설정으로 빼지 못한다 — 빠지면 사용량 보호가 조용히 꺼진다(T1).

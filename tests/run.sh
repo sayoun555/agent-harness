@@ -5264,7 +5264,9 @@ fake_platform() {  # fake_platform <uname -s> [with-tools] [uname -r]
 test_loop_run_passes_sandbox_settings() {
   add_feature a "첫째" 'true'
   assert_not_contains "$(h loop run --dry-run)" "--settings" "(끄면 넘기지 않는다)"
-  jq '.loop.headless.sandbox = {enabled: true, allowedDomains: ["example.org"], allowWrite: ["~/.cache/tool"]}' .harness/project.json > p.tmp \
+  jq '.loop.headless.sandbox = {enabled: true, allowedDomains: ["example.org"], allowWrite: ["~/.cache/tool"]}
+      | .loop.headless.sandbox.denyRead = ($defaults[0].loop.headless.sandbox.denyRead + ["/etc/harness-secret", "keys/private"])' \
+    --slurpfile defaults "$ROOT/presets/_defaults.json" .harness/project.json > p.tmp \
     && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
   local bin platform settings
   bin="$(fake_loop_claude '{"stopReason":"all-done"}')"
@@ -5278,6 +5280,14 @@ test_loop_run_passes_sandbox_settings() {
   assert_contains "$(jq -r '.sandbox.filesystem.denyRead | join(" ")' <<<"$settings")" "~/.ssh"
   assert_contains "$(jq -r '.sandbox.filesystem.denyRead | join(" ")' <<<"$settings")" "~/.docker/config.json" "(~/.docker 는 자격 증명만 — 폴더째 막으면 Docker 소켓에 닿지 못했다, 현장 보고 W1)"
   assert_eq "$(jq -c '.sandbox.network | has("allowLocalBinding")' <<<"$settings")" "false" "(generic 은 로컬 포트를 열지 않는다)"
+  # 파일 도구(Read)는 샌드박스 밖이다 — 같은 목록을 막음 규칙으로도 넘긴다(권한 모드를 바꿔도 걸린다, 연구 sandbox-mitigations S02).
+  #   규칙의 경로 문법: ~/x 홈 · //x 절대 경로 · ./x 지금 폴더
+  local deny
+  deny="$(jq -r '.permissions.deny | join(" ")' <<<"$settings")"
+  assert_contains "$deny" "Read(~/.ssh)"
+  assert_contains "$deny" "Read(~/.docker/config.json)"
+  assert_contains "$deny" "Read(//etc/harness-secret)" "(절대 경로는 // 로 — / 하나는 설정 파일 기준 상대 경로다)"
+  assert_contains "$deny" "Read(./keys/private)"
 }
 
 # claude 에 넘기는 설정은 하나로 합친다(T22): claude 는 --settings 를 여러 번 주면 마지막 것만 쓴다(실측 — 앞의 제외가 무시됐다).
@@ -5297,7 +5307,8 @@ test_loop_merges_settings_into_one_and_excludes_global_claude_md() {
   env PATH="$platform:$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run >/dev/null 2>&1
   assert_eq "$(grep -cx -- '--settings' "$bin/args")" "1" "(--settings 는 한 번만 — 여러 번이면 마지막 것만 쓰인다)"
   settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
-  assert_eq "$(jq -c '.permissions.deny' <<<"$settings")" '["Bash(rm:*)"]' "(사용자 설정이 살아 있다)"
+  assert_eq "$(jq -c '.permissions.deny[0]' <<<"$settings")" '"Bash(rm:*)"' "(사용자 설정이 살아 있다)"
+  assert_eq "$(jq -c '.permissions.deny | index("Read(~/.ssh)") != null' <<<"$settings")" "true" "(샌드박스의 읽기 막음 규칙과 이어 붙는다)"
   assert_eq "$(jq -c '.sandbox.enabled' <<<"$settings")" "true" "(샌드박스도)"
   assert_eq "$(jq -c '.claudeMdExcludes' <<<"$settings")" "$(jq -cn --arg d "$cfg" '[($d + "/CLAUDE.md"), ($d + "/rules/**")]')" "(격리의 전역 지시 제외)"
   # 격리를 끄면 제외도 없다
@@ -5307,6 +5318,45 @@ test_loop_merges_settings_into_one_and_excludes_global_claude_md() {
   env PATH="$platform:$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run >/dev/null 2>&1
   settings="$(awk 'prev == "--settings" { print; exit } { prev = $0 }' "$bin/args")"
   assert_eq "$(jq -c 'has("claudeMdExcludes")' <<<"$settings")" "false"
+}
+
+# 샌드박스를 켠 실행은 끝난 뒤 막힌 통신 · 쓰기를 대화 기록에서 모아 trace(loop-sandbox) · 보고서 · 끝 줄에 싣는다(연구 sandbox-mitigations S03).
+#   Bash 결과만 센다 — Read 로 그 블록이 적힌 문서를 읽은 결과는 세지 않는다. 하네스는 무엇도 열지 않는다
+test_sandbox_loop_reports_blocked_network_and_writes() {
+  add_feature a "첫째" 'true'
+  local bin cfg platform out ev report base
+  cfg="$(mktemp -d)"
+  base="$cfg/projects/-fake-project"
+  mkdir -p "$base/sess-sb/subagents/workflows/wf_1"
+  { jq -cn '{type: "assistant", message: {content: [{type: "tool_use", id: "b1", name: "Bash"}, {type: "tool_use", id: "r1", name: "Read"}]}}'
+    jq -cn '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "b1",
+      content: "npm ERR! network\n<sandbox_violations>\ndeny network-outbound registry.npmjs.org:443 (user denied)\ndeny network-outbound registry.npmjs.org:443 (user denied)\n</sandbox_violations>"}]}}'
+    jq -cn '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "r1",
+      content: "<sandbox_violations>\ndeny network-outbound docs-example.invalid:443 (user denied)\n</sandbox_violations>"}]}}'
+  } > "$base/sess-sb.jsonl"
+  { jq -cn '{type: "assistant", message: {content: [{type: "tool_use", id: "b2", name: "Bash"}]}}'
+    jq -cn --arg h "$HOME" '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "b2",
+      content: [{type: "text", text: ("touch: " + $h + "/.gradle/lock: Operation not permitted")}]}]}}'
+  } > "$base/sess-sb/subagents/workflows/wf_1/agent-a1.jsonl"
+  bin="$(fake_loop_claude '{"type":"result","session_id":"sess-sb","result":"끝"}')"
+  # 끄면 모으지 않는다
+  env PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run >/dev/null 2>&1
+  assert_eq "$(grep -c '"event":"loop-sandbox"' .harness/trace.jsonl)" "0" "(샌드박스를 끈 실행은 모으지 않는다)"
+  jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
+  h feature edit a --status pending >/dev/null 2>&1 || true
+  platform="$(fake_platform Linux with-tools)"
+  bin="$(fake_loop_claude '{"type":"result","session_id":"sess-sb","result":"끝"}')"
+  out="$(env PATH="$platform:$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" bash "$HARNESS" loop run 2>&1)"
+  ev="$(jq -c 'select(.event == "loop-sandbox")' .harness/trace.jsonl | tail -n 1)"
+  assert_eq "$(jq -c '.network' <<<"$ev")" '[{"target":"registry.npmjs.org:443","count":2}]' "(Read 결과의 블록은 세지 않는다)"
+  assert_eq "$(jq -c '.files' <<<"$ev")" '[{"path":"~/.gradle/lock","how":"오류 출력","count":1}]' "(워커 기록 · 홈은 ~ 로)"
+  assert_contains "$out" "샌드박스가 막은 것 — 통신 registry.npmjs.org:443 ×2 / 쓰기 ~/.gradle/lock ×1"
+  report="$(cat .harness/runs/report.md)"
+  assert_contains "$report" "## 샌드박스에 막힌 것 — 마지막 실행"
+  assert_contains "$report" "| registry.npmjs.org:443 | 2 |"
+  assert_contains "$report" "| ~/.gradle/lock | 오류 출력 | 1 |"
+  assert_not_contains "$report" "$HOME/.gradle" "(보고서에 개인 경로를 남기지 않는다)"
+  assert_eq "$(jq -c '.loop.headless.sandbox.allowedDomains // []' .harness/project.json)" '[]' "(하네스는 무엇도 열지 않는다)"
 }
 
 # 빌드 · 테스트 도구가 샌드박스 안에서 돌게 더 여는 것(현장 보고 W1): 로컬 포트 · 소켓 · 샌드박스 밖 명령 · 시작 때 계산한 환경 변수

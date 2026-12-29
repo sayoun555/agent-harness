@@ -31,6 +31,13 @@ session_transcript() {  # session_transcript <세션 id>
   return 0
 }
 
+# 본 세션 기록 경로 → 그 세션의 워커(하위 에이전트) 기록 경로들(정렬). 없으면 빈 출력.
+session_worker_files() {  # session_worker_files <본 세션 기록>
+  local dir="${1%.jsonl}/subagents"
+  [[ -d "$dir" ]] || return 0
+  find "$dir" -type f -name 'agent-*.jsonl' | LC_ALL=C sort
+}
+
 # 결과 JSON(claude -p --output-format json) → trace 의 loop-usage 칸. 늘 JSON 한 줄을 낸다(읽지 못하면 available:false 와 까닭).
 #   {available, session, host:{…}, workers:[{label, role, model, phase, feature, requests, input, cacheRead, cacheWrite, output}],
 #    matches: true|false|null, mismatch:[{model, field, transcript, result}]}
@@ -48,8 +55,8 @@ worker_usage_json() {  # worker_usage_json <결과 파일>
     return 0
   fi
   dir="${host%.jsonl}/subagents"
+  while IFS= read -r f; do files+=("$f"); done < <(session_worker_files "$host")
   if [[ -d "$dir" ]]; then
-    while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -type f -name 'agent-*.jsonl' | LC_ALL=C sort)
     while IFS= read -r f; do metas+=("$f"); done < <(find "$dir" -type f -name 'agent-*.meta.json' | LC_ALL=C sort)
   fi
   local usage meta
