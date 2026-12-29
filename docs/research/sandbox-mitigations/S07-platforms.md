@@ -44,6 +44,7 @@ curl: (56) CONNECT tunnel failed, response 403
 - 그러면 bubblewrap 이 만든 namespace 에서 권한이 빠진다. bubblewrap 과 seccomp 층이 돌지 못한다(srt README 의 "Ubuntu 24.04+ note").
 - 해결은 그 sysctl 을 끄는 것이다(srt README). [Claude Code 문서](https://code.claude.com/docs/en/sandbox-setup)도 "On Ubuntu, AppArmor can stop bubblewrap from starting" 라고 한다.
 - 하네스는 이미 bubblewrap 이 없으면 멈춘다. 하지만 **있는데 AppArmor 로 못 도는 경우**는 claude 의 `failIfUnavailable` 에서야 멈춘다.
+- **2026-12-29 맨 Ubuntu 러너 실측(T35):** sysctl 만 끄면 모자랐다. 이 러너는 AppArmor 프로필 `bwrap-userns-restrict` 를 올려 두어, bwrap 의 자식이 user namespace 를 한 겹 더 만들지 못했다(sandbox-runtime 의 seccomp 층이 그것을 쓴다). sysctl 0 과 그 프로필 내리기를 둘 다 해야 sandbox-runtime 이 돌고 Chromium · WebKit 이 떴다.
 
 ## 보완안
 

@@ -5580,23 +5580,39 @@ test_preflight_stops_sandbox_loop_where_it_cannot_run() {
   assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "샌드박스"
 }
 
-# 패키지가 있어도 bubblewrap 이 돌지 못하면 모델을 부르기 전에 멈춘다 — Ubuntu 24.04 의 AppArmor 제한이면 그 설정을,
-#   아니면(권한 없는 컨테이너) 컨테이너 쪽 길을 알린다. 하네스는 시스템 설정을 바꾸지 않는다(연구 sandbox-mitigations S07)
+# 패키지가 있어도 샌드박스가 돌지 못하면 모델을 부르기 전에 멈춘다(T35). 바깥 bwrap 이 못 돌면 AppArmor 제한 · 컨테이너 권한을,
+#   바깥은 되는데 그 안에서 user namespace 를 한 겹 더 못 만들면(Claude Code 샌드박스의 seccomp 층이 쓴다) 고칠 길을 알린다.
+#   맨 Ubuntu 24.04 실측: sysctl 만 끄면 모자라고 bwrap-userns-restrict 프로필도 내려야 돌았다 — 이 기계에 있는 것만 적는다
 test_preflight_stops_when_bubblewrap_cannot_run() {
   add_feature a "첫째" 'true'
   jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
-  local platform sysctl out
+  local platform sysctl profile out problems
   platform="$(fake_platform Linux with-tools)"
+  printf '#!/bin/sh\nexit 0\n' > "$platform/unshare"; chmod +x "$platform/unshare"
+  sysctl="$(mktemp)"; profile="$(mktemp)"
+  # 바깥부터 못 돈다
   printf '#!/bin/sh\necho "bwrap: setting up uid map: Permission denied" >&2\nexit 1\n' > "$platform/bwrap"
-  sysctl="$(mktemp)"; echo 1 > "$sysctl"
-  out="$(PATH="$platform:$PATH" HARNESS_USERNS_SYSCTL="$sysctl" h feature preflight --json)"
+  echo 1 > "$sysctl"
+  out="$(PATH="$platform:$PATH" HARNESS_USERNS_SYSCTL="$sysctl" HARNESS_BWRAP_PROFILE="$profile" h feature preflight --json)"
+  problems="$(jq -r '.problems | join(" ")' <<<"$out")"
   assert_eq "$(jq -r .ok <<<"$out")" "false"
-  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "bubblewrap 이 돌지 못한다(bwrap: setting up uid map: Permission denied) — AppArmor 가 권한 없는 user namespace 를 막는다"
-  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+  assert_contains "$problems" "bubblewrap 이 돌지 못한다(bwrap: setting up uid map: Permission denied) — AppArmor 가 권한 없는 user namespace 를 막는다"
+  assert_contains "$problems" "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 · sudo apparmor_parser -R $profile"
+  assert_contains "$problems" "끄면 그 보호가 약해진다 — 사람이 정한다"
   echo 0 > "$sysctl"
-  out="$(PATH="$platform:$PATH" HARNESS_USERNS_SYSCTL="$sysctl" h feature preflight --json)"
+  out="$(PATH="$platform:$PATH" HARNESS_USERNS_SYSCTL="$sysctl" HARNESS_BWRAP_PROFILE="$profile" h feature preflight --json)"
   assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "권한 없는 컨테이너 안이면 namespace 를 만들 수 없다"
-  rm -f "$sysctl"
+  # 바깥은 되는데 안쪽 한 겹이 안 된다(맨 Ubuntu 24.04 러너 그대로 · sysctl 만 끈 상태)
+  printf '#!/bin/sh\ncase "$*" in *"-- unshare"*) echo "unshare: write failed /proc/self/uid_map: Operation not permitted" >&2; exit 1 ;; esac\nexit 0\n' > "$platform/bwrap"
+  echo 1 > "$sysctl"
+  problems="$(PATH="$platform:$PATH" HARNESS_USERNS_SYSCTL="$sysctl" HARNESS_BWRAP_PROFILE="$profile" h feature preflight --json | jq -r '.problems | join(" ")')"
+  assert_contains "$problems" "bubblewrap 안에서 user namespace 를 한 겹 더 만들지 못한다(unshare: write failed /proc/self/uid_map: Operation not permitted)"
+  assert_contains "$problems" "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 · sudo apparmor_parser -R $profile"
+  echo 0 > "$sysctl"
+  problems="$(PATH="$platform:$PATH" HARNESS_USERNS_SYSCTL="$sysctl" HARNESS_BWRAP_PROFILE="$profile" h feature preflight --json | jq -r '.problems | join(" ")')"
+  assert_contains "$problems" "돌게 하려면: sudo apparmor_parser -R $profile(" "(sysctl 을 이미 껐으면 프로필만)"
+  assert_not_contains "$problems" "sysctl -w"
+  rm -f "$sysctl" "$profile"
 }
 
 # ── 워크플로우 문서 (harness flow, docs/design/flow-docs.md) ─────────

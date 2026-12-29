@@ -88,10 +88,11 @@
 - **하는 일:** `uname -s` 가 Darwin 이면 `/usr/bin/sandbox-exec` 실행 가능, Linux 면 `bwrap` · `socat` 이 PATH 에 있는지 본다. 그 밖은 "이 OS(…)에서는 샌드박스를 켤 수 없다". 안 되면 한 줄, 되면 빈 출력.
 - **왜:** Claude Code 샌드박스가 macOS 는 Seatbelt, Linux · WSL2 는 bubblewrap 을 쓴다(머리 주석).
 - **WSL1:** `uname -s` 가 Linux 라 패키지만 보면 지나간다. 커널 이름(`uname -r`)이 "Microsoft" 면 WSL1 로 보고 멈춘다(WSL2 는 "microsoft-standard-WSL2"). 예전에는 알아보지 않아 claude 의 `failIfUnavailable` 에서야 멈췄다 — 이 문서를 쓰며 찾아 0.3.22 에서 고쳤다. WSL1 에서 실제로 돌려 본 기록은 확인하지 못함(커널 이름은 Microsoft 문서의 형식).
-- **bubblewrap 을 한 번 돌려 본다(0.3.32, `sandbox_bwrap_problem`):** 패키지가 있어도 돌지 못하는 기계가 있다. Ubuntu 24.04 는 `kernel.apparmor_restrict_unprivileged_userns=1` 이 기본이라 bubblewrap 이 만든 namespace 에서 권한이 빠진다(sandbox-runtime README). 권한 없는 컨테이너도 namespace 를 못 만든다. 예전에는 모델을 부른 뒤 claude 의 `failIfUnavailable` 에서야 멈췄다.
-  - 못 돌면: 설정 파일이 1 이면 sysctl 로 끄는 길을, 아니면 `--privileged` · 호스트에서 돌리는 길을 알린다. 하네스는 시스템 설정을 바꾸지 않는다.
-  - 실측: Docker 안 Ubuntu 24.04 — 권한 없는 컨테이너는 `bwrap: No permissions to create new namespace…` 로 멈췄고 `--privileged` 는 지나갔다. AppArmor 갈래는 맨 Ubuntu 에서만 볼 수 있어 CI 작업 `sandbox-linux`(손으로, `tests/sandbox-linux-smoke.sh`)로 본다 — 아직 돌리지 않았다.
-  - 시험: `test_preflight_stops_when_bubblewrap_cannot_run`(가짜 bwrap · `HARNESS_USERNS_SYSCTL` 틈).
+- **bubblewrap 을 돌려 보고, 안에서 한 겹 더(0.3.32, `sandbox_bwrap_problem`):** 패키지가 있어도 샌드박스가 못 도는 기계가 있다. 바깥 bwrap 을 돌리고, 되면 그 안에서 `unshare -Ur`(user namespace 한 겹 더)를 돌린다. Claude Code 샌드박스의 seccomp 층이 그 일을 한다. 예전에는 모델을 부른 뒤 claude 의 `failIfUnavailable` 에서야 멈췄다.
+  - 왜 한 겹 더: 맨 Ubuntu 24.04 러너에서 바깥 bwrap 은 됐는데 sandbox-runtime 은 `nested userns is capability-restricted` 로 실패했다. 상태 넷에서 이 탐침만 sandbox-runtime 과 성패가 같았다(T35).
+  - 고칠 길(`sandbox_userns_fix`): 이 기계에 해당하는 것만 — sysctl 이 1 이면 그것을 끄고, `/etc/apparmor.d/bwrap-userns-restrict` 가 있으면 내린다. 실측: 둘 다 해야 돌았다(sysctl 만으로는 모자랐다). 보호가 약해지는 대가를 함께 적고, 하네스는 바꾸지 않는다.
+  - 바깥부터 못 돌면: AppArmor 제한(sysctl 1) 또는 권한 없는 컨테이너(Docker 실측: `bwrap: No permissions to create new namespace…`, `--privileged` 는 지나갔다).
+  - 시험: `test_preflight_stops_when_bubblewrap_cannot_run`(가짜 bwrap · `HARNESS_USERNS_SYSCTL` · `HARNESS_BWRAP_PROFILE` 틈). 맨 Ubuntu 는 손으로 도는 CI `sandbox-linux`(`tests/sandbox-linux-smoke.sh`).
 
 ### `lib/sandbox.sh:sandbox_platform_notes` · `project_has_playwright_config`
 

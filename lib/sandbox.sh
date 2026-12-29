@@ -173,20 +173,44 @@ project_has_playwright_config() {
   [[ -n "$(find "$PROJECT_ROOT" -maxdepth 3 -name 'playwright.config.*' -not -path '*/node_modules/*' -print 2>/dev/null)" ]]
 }
 
-# 패키지가 있어도 bubblewrap 이 돌지 못할 수 있다 — 한 번 돌려 본다(1초 안팎, 모델 호출 없음). 못 돌면 한 줄.
-#   왜: Ubuntu 24.04 부터 kernel.apparmor_restrict_unprivileged_userns=1 이 기본이라 bubblewrap 이 만든 namespace 에서 권한이
-#   빠진다(sandbox-runtime README "Ubuntu 24.04+ note", Claude Code 문서 "On Ubuntu, AppArmor can stop bubblewrap from starting").
-#   예전에는 패키지만 보아, 그런 기계에서는 claude 의 failIfUnavailable 에서야 — 모델을 부른 뒤에 — 멈췄다(연구 sandbox-mitigations S07).
-#   권한 없는 컨테이너 안에서도 namespace 를 못 만든다. 하네스는 시스템 설정을 바꾸지 않는다 — 고칠 길만 알린다.
-#   시험 틈: HARNESS_USERNS_SYSCTL(AppArmor 설정 파일 경로).
+# 패키지가 있어도 샌드박스가 돌지 못할 수 있다 — bubblewrap 을 돌리고, 그 안에서 user namespace 를 한 겹 더 만들어 본다
+#   (1초 안팎, 모델 호출 없음). 못 하면 한 줄.
+#   왜 한 겹 더: Claude Code 샌드박스(sandbox-runtime)의 seccomp 층이 bubblewrap 안에서 user namespace 를 하나 더 만든다.
+#   맨 Ubuntu 24.04(GitHub Actions 러너, bubblewrap 0.11.1)에서 바깥 bwrap 은 됐는데 sandbox-runtime 이
+#   "nested userns is capability-restricted" 로 실패했다. 상태 넷에서 "안쪽 한 겹" 탐침의 성패가 sandbox-runtime 과 같았다(T35):
+#     그대로 실패 · sysctl 만 0 실패 · sysctl 0 + bwrap-userns-restrict 프로필 내림 됨 · sysctl 1 + 프로필 내림 바깥부터 실패.
+#   그래서 sandbox-runtime README 의 "sysctl 을 끈다" 만으로는 모자란다 — Ubuntu 가 bwrap 에 붙인 AppArmor 프로필이 bwrap 의
+#   자식(unpriv_bwrap)에서 권한을 뺀다. 둘 다 시스템 보안 설정이라 하네스는 바꾸지 않는다 — 고칠 길과 대가만 알린다.
+#   예전(0.3.32 처음)에는 바깥 bwrap 만 돌려 봐서 이 기계를 지나쳤다 — 모델을 부른 뒤 claude 의 failIfUnavailable 에서야 멈춘다.
+#   권한 없는 컨테이너는 바깥 bwrap 부터 못 돈다. 시험 틈: HARNESS_USERNS_SYSCTL · HARNESS_BWRAP_PROFILE(AppArmor 설정 · 프로필 경로).
 sandbox_bwrap_problem() {
-  local out sysctl="${HARNESS_USERNS_SYSCTL:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
-  out="$(with_timeout 10 bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true 2>&1)" && return 0
-  out="$(printf '%s' "$out" | awk 'NF { print; exit }')"
-  if [[ "$(cat "$sysctl" 2>/dev/null)" == 1 ]]; then
-    echo "bubblewrap 이 돌지 못한다(${out:-종료 코드만}) — AppArmor 가 권한 없는 user namespace 를 막는다(kernel.apparmor_restrict_unprivileged_userns=1, Ubuntu 24.04 기본). 끄려면 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 (재부팅 뒤에도 두려면 /etc/sysctl.d 에), 또는 bwrap 용 AppArmor 프로필을 둔다. 하네스는 시스템 설정을 바꾸지 않는다"
+  local out inner sysctl="${HARNESS_USERNS_SYSCTL:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+  local profile="${HARNESS_BWRAP_PROFILE:-/etc/apparmor.d/bwrap-userns-restrict}"
+  if ! out="$(with_timeout 10 bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true 2>&1)"; then
+    out="$(printf '%s' "$out" | awk 'NF { print; exit }')"
+    if [[ "$(cat "$sysctl" 2>/dev/null)" == 1 ]]; then
+      echo "bubblewrap 이 돌지 못한다(${out:-종료 코드만}) — AppArmor 가 권한 없는 user namespace 를 막는다(kernel.apparmor_restrict_unprivileged_userns=1). $(sandbox_userns_fix "$sysctl" "$profile")"
+    else
+      echo "bubblewrap 이 돌지 못한다(${out:-종료 코드만}) — 권한 없는 컨테이너 안이면 namespace 를 만들 수 없다. 컨테이너를 --privileged 로 띄우거나 호스트(또는 WSL2)에서 돌린다"
+    fi
+    return 0
+  fi
+  command -v unshare >/dev/null 2>&1 || return 0   # 안쪽 탐침 도구가 없으면 바깥만 본다
+  inner="$(with_timeout 10 bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all -- unshare -Ur true 2>&1)" && return 0
+  inner="$(printf '%s' "$inner" | awk 'NF { print; exit }')"
+  echo "bubblewrap 안에서 user namespace 를 한 겹 더 만들지 못한다(${inner:-종료 코드만}) — Claude Code 샌드박스의 seccomp 층이 그것을 쓴다(실측: 이 상태에서 sandbox-runtime 이 \"nested userns is capability-restricted\" 로 실패했다). $(sandbox_userns_fix "$sysctl" "$profile")"
+}
+
+# 고칠 길 — 이 기계에 있는 것만 적는다. 둘 다 시스템 보안 설정이라 대가를 함께 적는다(T35 의 실측: 둘 다 해야 돌았다)
+sandbox_userns_fix() {  # sandbox_userns_fix <sysctl 파일> <bwrap 프로필>
+  local steps=()
+  [[ "$(cat "$1" 2>/dev/null)" == 1 ]] && steps+=("sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0")
+  [[ -f "$2" ]] && steps+=("sudo apparmor_parser -R $2")
+  if [[ ${#steps[@]} -eq 0 ]]; then
+    echo "이 기계의 AppArmor 설정이나 user namespace 정책을 확인한다. 하네스는 시스템 설정을 바꾸지 않는다"
   else
-    echo "bubblewrap 이 돌지 못한다(${out:-종료 코드만}) — 권한 없는 컨테이너 안이면 namespace 를 만들 수 없다. 컨테이너를 --privileged 로 띄우거나 호스트(또는 WSL2)에서 돌린다"
+    local joined; joined="$(printf '%s · ' "${steps[@]}")"
+    echo "돌게 하려면: ${joined% · }(재부팅 뒤에도 두려면 /etc/sysctl.d 와 /etc/apparmor.d/disable 에). Ubuntu 가 권한 없는 user namespace 악용을 막으려고 켠 설정이라 끄면 그 보호가 약해진다 — 사람이 정한다. 하네스는 시스템 설정을 바꾸지 않는다"
   fi
 }
 

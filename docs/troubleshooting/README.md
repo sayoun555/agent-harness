@@ -53,5 +53,6 @@
 | [T32](T32-windows-ci-runner-and-long-args.md) | Windows CI — 러너가 죽었고, jq 인자가 너무 길었고, 골든이 git 을 못 찾았다 | 2시간 45분 뒤 러너 연결 끊김 · 덩이마다 1개 실패 | 덩이 CI · 큰 값은 파일/표준 입력으로 · 골든 PATH 에 git 심 |
 | [T33](T33-mcp-chrome-in-nested-seatbelt.md) | 좁힌 Seatbelt 프로필 안에서 Playwright MCP 의 Chrome 이 죽었다 | Target crashed(forbidden-sandbox-reinit) | `--no-sandbox` · `--isolated` · `--output-dir` 임시 |
 | [T34](T34-bash-function-name-collision.md) | 새 라이브러리의 함수가 같은 이름의 기존 함수를 덮었다 | 화면 확인 MCP 가 검증자에게서 빠짐 | 새 함수 이름 바꿈 · 겹침 검사 |
+| [T35](T35-ubuntu-bwrap-apparmor-nested-userns.md) | 맨 Ubuntu 24.04 에서 bubblewrap 은 도는데 샌드박스는 못 돌았다 — sysctl 만으로 모자람 | 사전 점검이 지나침 · seccomp 층 nested userns 실패 | 안쪽 한 겹 탐침 · sysctl + bwrap-userns-restrict 둘 다 안내 |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)
