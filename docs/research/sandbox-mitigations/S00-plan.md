@@ -19,7 +19,7 @@
 
 ## 권고 순서
 
-구현 상태(2026-12-29): 1 · 2 는 0.3.32 에 넣었다([design/sandbox-violations](../../design/sandbox-violations.md)). 3 도 0.3.32 에 넣었다([design/sandbox-browser](../../design/sandbox-browser.md)) — 실제 Claude Code 루프 확인은 남았다. 4 는 아래.
+구현 상태(2026-12-29): 1 · 2 는 0.3.32 에 넣었다([design/sandbox-violations](../../design/sandbox-violations.md)). 3 도 0.3.32 에 넣었다([design/sandbox-browser](../../design/sandbox-browser.md)) — 실제 Claude Code 루프 확인은 남았다. 4 도 0.3.32 — 사전 점검이 bubblewrap 을 돌려 보고(`sandbox_bwrap_problem`), 맨 Ubuntu 용 CI 작업 `sandbox-linux` 를 더했다(아직 돌리지 않았다).
 
 | 순서 | 할 일 | 크기 | 항목 |
 |---|---|---|---|

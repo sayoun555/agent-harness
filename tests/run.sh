@@ -5580,6 +5580,25 @@ test_preflight_stops_sandbox_loop_where_it_cannot_run() {
   assert_not_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "샌드박스"
 }
 
+# 패키지가 있어도 bubblewrap 이 돌지 못하면 모델을 부르기 전에 멈춘다 — Ubuntu 24.04 의 AppArmor 제한이면 그 설정을,
+#   아니면(권한 없는 컨테이너) 컨테이너 쪽 길을 알린다. 하네스는 시스템 설정을 바꾸지 않는다(연구 sandbox-mitigations S07)
+test_preflight_stops_when_bubblewrap_cannot_run() {
+  add_feature a "첫째" 'true'
+  jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "샌드박스"
+  local platform sysctl out
+  platform="$(fake_platform Linux with-tools)"
+  printf '#!/bin/sh\necho "bwrap: setting up uid map: Permission denied" >&2\nexit 1\n' > "$platform/bwrap"
+  sysctl="$(mktemp)"; echo 1 > "$sysctl"
+  out="$(PATH="$platform:$PATH" HARNESS_USERNS_SYSCTL="$sysctl" h feature preflight --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "false"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "bubblewrap 이 돌지 못한다(bwrap: setting up uid map: Permission denied) — AppArmor 가 권한 없는 user namespace 를 막는다"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+  echo 0 > "$sysctl"
+  out="$(PATH="$platform:$PATH" HARNESS_USERNS_SYSCTL="$sysctl" h feature preflight --json)"
+  assert_contains "$(jq -r '.problems | join(" ")' <<<"$out")" "권한 없는 컨테이너 안이면 namespace 를 만들 수 없다"
+  rm -f "$sysctl"
+}
+
 # ── 워크플로우 문서 (harness flow, docs/design/flow-docs.md) ─────────
 # 흐름 정의 하나와 그 정의를 싣는 문서를 쓴다: write_flow_doc <폴더> <이름> <단계 수>
 write_flow_doc() {

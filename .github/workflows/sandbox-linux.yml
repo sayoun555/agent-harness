@@ -1,0 +1,26 @@
+name: sandbox-linux
+# 손으로만 돈다(gh workflow run sandbox-linux). 맨 Ubuntu 호스트에서 샌드박스 루프의 바탕을 모델 없이 본다 — tests/sandbox-linux-smoke.sh.
+#   왜 따로: test.yml 의 시험은 가짜 bwrap 으로 돈다. 실제 bubblewrap · AppArmor(Ubuntu 24.04 의 user namespace 제한)는
+#   Docker 안에서 볼 수 없었다(연구 sandbox-mitigations S07). 몇 분이면 끝나 test.yml 과 나눠 고른다.
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: sandbox-linux-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: 패키지
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat ripgrep jq
+      - name: git identity
+        run: git config --global user.email ci@example.com && git config --global user.name ci
+      - name: 샌드박스 바탕(사전 점검 · bubblewrap 안의 브라우저)
+        run: bash tests/sandbox-linux-smoke.sh

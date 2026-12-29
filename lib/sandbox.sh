@@ -173,6 +173,23 @@ project_has_playwright_config() {
   [[ -n "$(find "$PROJECT_ROOT" -maxdepth 3 -name 'playwright.config.*' -not -path '*/node_modules/*' -print 2>/dev/null)" ]]
 }
 
+# 패키지가 있어도 bubblewrap 이 돌지 못할 수 있다 — 한 번 돌려 본다(1초 안팎, 모델 호출 없음). 못 돌면 한 줄.
+#   왜: Ubuntu 24.04 부터 kernel.apparmor_restrict_unprivileged_userns=1 이 기본이라 bubblewrap 이 만든 namespace 에서 권한이
+#   빠진다(sandbox-runtime README "Ubuntu 24.04+ note", Claude Code 문서 "On Ubuntu, AppArmor can stop bubblewrap from starting").
+#   예전에는 패키지만 보아, 그런 기계에서는 claude 의 failIfUnavailable 에서야 — 모델을 부른 뒤에 — 멈췄다(연구 sandbox-mitigations S07).
+#   권한 없는 컨테이너 안에서도 namespace 를 못 만든다. 하네스는 시스템 설정을 바꾸지 않는다 — 고칠 길만 알린다.
+#   시험 틈: HARNESS_USERNS_SYSCTL(AppArmor 설정 파일 경로).
+sandbox_bwrap_problem() {
+  local out sysctl="${HARNESS_USERNS_SYSCTL:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+  out="$(with_timeout 10 bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true 2>&1)" && return 0
+  out="$(printf '%s' "$out" | awk 'NF { print; exit }')"
+  if [[ "$(cat "$sysctl" 2>/dev/null)" == 1 ]]; then
+    echo "bubblewrap 이 돌지 못한다(${out:-종료 코드만}) — AppArmor 가 권한 없는 user namespace 를 막는다(kernel.apparmor_restrict_unprivileged_userns=1, Ubuntu 24.04 기본). 끄려면 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 (재부팅 뒤에도 두려면 /etc/sysctl.d 에), 또는 bwrap 용 AppArmor 프로필을 둔다. 하네스는 시스템 설정을 바꾸지 않는다"
+  else
+    echo "bubblewrap 이 돌지 못한다(${out:-종료 코드만}) — 권한 없는 컨테이너 안이면 namespace 를 만들 수 없다. 컨테이너를 --privileged 로 띄우거나 호스트(또는 WSL2)에서 돌린다"
+  fi
+}
+
 # 이 기계에서 샌드박스를 켤 수 있는가 — 안 되면 한 줄 (되면 빈 출력)
 sandbox_platform_problem() {
   local missing=()
@@ -190,7 +207,8 @@ sandbox_platform_problem() {
       esac
       command -v bwrap >/dev/null 2>&1 || missing+=(bubblewrap)
       command -v socat >/dev/null 2>&1 || missing+=(socat)
-      [[ ${#missing[@]} -eq 0 ]] || echo "샌드박스에 필요한 패키지가 없다: ${missing[*]} — sudo apt-get install bubblewrap socat (WSL1 은 안 된다, WSL2 를 쓴다)" ;;
+      [[ ${#missing[@]} -eq 0 ]] || { echo "샌드박스에 필요한 패키지가 없다: ${missing[*]} — sudo apt-get install bubblewrap socat (WSL1 은 안 된다, WSL2 를 쓴다)"; return 0; }
+      sandbox_bwrap_problem ;;
     *)
       echo "이 OS($(uname -s))에서는 샌드박스를 켤 수 없다 — macOS · Linux · WSL2 에서 돌린다" ;;
   esac
