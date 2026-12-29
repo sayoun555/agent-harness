@@ -48,8 +48,8 @@
     {
       "lane": "loop",
       "title": "묶음 검증자 띄우기",
-      "text": "검증자 하나를 띄운다. 연결된 MCP 의 화면 확인 지시가 있으면 harness-browser-reviewer, 없으면 harness-reviewer. 지시는 \"prompt review --batch --mode loop 를 실행하고 기능마다 대조표를 낸다\".",
-      "why": "화면 확인 검증자는 Playwright MCP 만 가져 켜진 MCP 를 모두 물려받는 기본 에이전트보다 시작 토큰이 작다(24,120 → 12,138, 1eb9036).",
+      "text": "검증자 하나를 띄운다. 연결된 MCP 의 화면 확인 지시가 있으면 harness-browser-reviewer, 없으면 harness-reviewer. 지시는 \"prompt review --batch --mode loop 를 실행하고 기능마다 대조표를 낸다\". 잰 검증자 문맥으로 한 번에 맡길 수(사전 점검의 reviewChunk = 예산 ÷ 기능당 검증 문맥 p75)를 넘으면 그만큼씩 나눠 검증자를 차례로 띄운다 — 지시 · 제출에 --ids(context-budget R4). 잰 기록이 없으면 나누지 않는다.",
+      "why": "화면 확인 검증자는 Playwright MCP 만 가져 켜진 MCP 를 모두 물려받는 기본 에이전트보다 시작 토큰이 작다(24,120 → 12,138, 1eb9036). 나누는 까닭: 검토 전 기능이 많으면 검증자 한 세션이 예산(기본 400K)을 넘어 압축 · 창 넘침이 난다. 시험: test_batch_review_splits_by_measured_review_context, 시뮬레이션 단독 실행 5.",
       "code": [
         "workflows/feature-loop.js:batchReviewPrompt"
       ],

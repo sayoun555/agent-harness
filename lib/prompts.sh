@@ -435,13 +435,16 @@ batch_review_header() {  # batch_review_header <mode>
   fi
 }
 
-emit_batch_review_prompt() {  # emit_batch_review_prompt [--mode standalone|loop] [--json]
-  local mode prompt ids
+emit_batch_review_prompt() {  # emit_batch_review_prompt [--mode standalone|loop] [--ids a,b] [--json]
+  local mode prompt ids only
   mode="$(flag_value --mode "$@")"
   mode="${mode:-standalone}"
   [[ "$mode" =~ ^($REVIEW_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 standalone · loop"
-  ids="$(unreviewed_ids | lines_to_json)"
-  prompt="$(batch_review_header "$mode"; bash "$HARNESS_HOME/commands/review.sh" --batch-context)"
+  # --ids: 검토 전 기능 가운데 이것만 — 루프가 묶음 검증을 문맥 예산으로 나눌 때(context-budget R4)
+  only="$(flag_value --ids "$@")"
+  [[ -z "$only" || "$only" =~ ^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$ ]] || die "$EXIT_USAGE" "--ids 는 쉼표로 이은 기능 id"
+  ids="$(unreviewed_ids | { if [[ -n "$only" ]]; then grep -Fx -f <(tr ',' '\n' <<<"$only") || true; else cat; fi; } | lines_to_json)"
+  prompt="$(batch_review_header "$mode"; bash "$HARNESS_HOME/commands/review.sh" --batch-context "$only")"
   emit_prompt "$(json_mode_of "$@")" "$(jq -cn --argjson ids "$ids" '{ids: $ids}')" "$prompt"
 }
 

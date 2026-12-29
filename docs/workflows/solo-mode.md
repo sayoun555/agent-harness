@@ -4,7 +4,7 @@
 
 ## 한 줄 요약
 
-`loop.mode` 가 `solo` 면 루프가 묶음마다 구현자 하나를 띄우고, 그 구현자가 첫 기능과 같은 종류의 기능을 `loop.soloBatch` 개(기본 auto — 잰 기능당 문맥으로 1 ~ 10)까지 차례로 구현 · 기록(게이트)한 뒤, 루프 끝에 검증자 하나가 검토 전 기능을 한꺼번에 보고 보고서를 남긴다.
+`loop.mode` 가 `solo` 면 루프가 묶음마다 구현자 하나를 띄우고, 그 구현자가 첫 기능과 같은 종류의 기능을 `loop.soloBatch` 개(기본 auto — 잰 기능당 문맥으로 1 ~ 10)까지 차례로 구현 · 기록(게이트)한 뒤, 루프 끝에 검증자가 검토 전 기능을 한꺼번에(잰 검증 문맥이 예산을 넘으면 나눠) 보고 보고서를 남긴다.
 
 ## 그림
 
@@ -23,7 +23,7 @@
 5. **구현자 → 기능마다 시작 · 구현** → `loop tick` → `feature next --like <첫 기능>`(같은 종류만) → `feature start ID --mode solo --criteria-seen 버전` → 구현. 멈춤 요청이면 stopped 로 끝낸다. `lib/prompts.sh:solo_feature_prompt` · `commands/feature/manage.sh:cmd_start`
 6. **하네스 → 기능마다 기록(게이트)** → `feature record ID --json` 이 게이트를 돌려 통과면 검토 전 passing. 실패면 구현자가 고쳐 다시 기록, 막힘이면 다음 기능. 묶음 안에서는 5 로. `commands/feature/record.sh:cmd_record` · `lib/features.sh:deferred_review_mode`
 7. **워크플로우 → 묶음 뒤 원장으로 결과** → 상태나 시도 수가 바뀐 기능마다 결과 한 줄. 하나도 안 바뀌면 stuck. 다음 묶음은 2 로. `workflows/feature-loop.js:runSolo` · `soloLedgerRows`
-8. **검증자 → 묶음 검증자 하나** → 검토 전 기능마다 대조표 파일. 사람 대신 정한 것 절도 본다. `workflows/feature-loop.js:reviewBatch` · `lib/prompts.sh:emit_batch_review_prompt`
+8. **검증자 → 묶음 검증자 하나** → 검토 전 기능마다 대조표 파일. 잰 검증 문맥이 예산을 넘으면 `reviewChunk` 씩 나눠 차례로(`--ids`). 사람 대신 정한 것 절도 본다. `workflows/feature-loop.js:reviewBatch` · `lib/prompts.sh:emit_batch_review_prompt`
 9. **하네스 → 묶음 제출 · 끝 점검 · 보고서** → 승인 · 반려, 통과 기능 acceptance 재실행, 보고서(`--mode solo`). 결과에 `assumed`. `commands/feature/gate.sh:cmd_review_batch` · `cmd_audit` · `commands/trace.sh:cmd_report`
 
 ## 코드 단위 — 무엇을 왜

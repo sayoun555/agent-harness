@@ -78,7 +78,7 @@
     {
       "lane": "agent",
       "title": "묶음 검증자 하나",
-      "text": "새 검증자 하나가 prompt review --batch --mode loop 를 실행해 기능마다 대조표를 .harness/verdicts/ID.json 에 저장하고 saved · summary 를 돌려준다. 연결된 런타임 MCP 가 있으면 화면 확인 정의로 띄워 앱을 실제로 본다.",
+      "text": "새 검증자 하나가 prompt review --batch --mode loop 를 실행해 기능마다 대조표를 .harness/verdicts/ID.json 에 저장하고 saved · summary 를 돌려준다. 연결된 런타임 MCP 가 있으면 화면 확인 정의로 띄워 앱을 실제로 본다. 잰 검증자 문맥으로 한 번에 맡길 수(사전 점검의 reviewChunk = 예산 ÷ 기능당 검증 문맥 p75)를 넘으면 그만큼씩 나눠 검증자를 차례로 띄운다 — 지시 · 제출에 --ids(context-budget R4). 잰 기록이 없으면 나누지 않는다.",
       "why": "경량도 구현자와 검증자는 나눈다 — 같은 에이전트는 자기 구현의 빈틈을 못 본다(research/autonomous-coding.md '검증'). 테스트 코드를 줄인 대신 화면 동작은 끝에서 실제로 본다(batch_review_header).",
       "code": [
         "workflows/feature-loop.js:batchReviewPrompt",

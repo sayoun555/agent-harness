@@ -261,11 +261,13 @@ review_recorded() {  # review_recorded <id> <json-mode> <args...>
 }
 
 # 검토 전으로 기록된 기능을 대조표 파일(.harness/verdicts/<id>.json)로 한꺼번에 판정한다 — 루프 끝 묶음 검증의 제출
-cmd_review_batch() {
-  local id results='[]' reply
+cmd_review_batch() {  # [--ids a,b] — 그 기능만 제출한다(나눈 묶음 검증, context-budget R4). 없으면 검토 전 전부
+  local id results='[]' reply only
   require_features_file
+  only=",$(flag_value --ids "$@"),"
   while IFS= read -r id; do
     [[ -z "$id" ]] && continue
+    [[ "$only" == ",," || "$only" == *",$id,"* ]] || continue
     if [[ ! -f "$(verdict_file_for "$id")" ]]; then
       results="$(jq -c --arg id "$id" '. + [{id: $id, result: "missing"}]' <<<"$results")"; continue
     fi

@@ -391,10 +391,10 @@ run_llm_review() {
 }
 
 # 경량 모드의 묶음 검증 컨텍스트. 기능마다 대조표 항목과 기능 컨텍스트, 기준은 앞 기능과 범위가 같으면 다시 싣지 않는다.
-print_batch_context() {
-  local id ids=() criteria seen=() index i found
+print_batch_context() {  # print_batch_context [쉼표로 이은 기능 id — 그 기능만(묶음 검증을 나눌 때, context-budget R4)]
+  local id ids=() criteria seen=() index i found only=",${1:-},"
   require_features_file
-  while IFS= read -r id; do [[ -n "$id" ]] && ids+=("$id"); done < <(unreviewed_ids)
+  while IFS= read -r id; do [[ -n "$id" ]] && { [[ -z "${1:-}" || "$only" == *",$id,"* ]] && ids+=("$id"); }; done < <(unreviewed_ids)
   [[ ${#ids[@]} -gt 0 ]] || { echo "검토 전으로 기록된 기능이 없다."; return 0; }
   cat "$HARNESS_HOME/review/protocol.md"
   echo
@@ -414,7 +414,7 @@ print_batch_context() {
 if [[ "${1:-}" == "--criteria" ]]; then
   print_review_criteria
 elif [[ "${1:-}" == "--batch-context" ]]; then
-  print_batch_context
+  print_batch_context "${2:-}"
 elif [[ "${1:-}" == "--context" ]]; then
   [[ -n "${2:-}" ]] || die "$EXIT_USAGE" "사용: harness review --context 기능ID"
   # 워크스페이스 프로젝트면 기준 · footgun · 대조표가 이 기능의 워크스페이스(선언 ∪ 건드린 곳) 것이다

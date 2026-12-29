@@ -202,6 +202,30 @@ solo_batch() {
   echo "$n"
 }
 
+# 기능 하나를 검증하는 데 쓴 검증자 문맥 — loop-usage 의 검증자 워커에서. 라벨에 기능이 있으면 그 최대, 묶음 검증("묶음 검증(n)")이면
+#   최대 ÷ n(어림). 최근 20개 (context-budget R4)
+review_context_samples() {
+  local file
+  file="$(trace_file)"
+  [[ -f "$file" ]] || return 0
+  grep '"event":"loop-usage"' "$file" 2>/dev/null | jq -r 'select(.available == true) | .workers[]?
+      | select((.role // "") | test("reviewer")) | select((.peakContext // 0) > 0)
+      | if .feature then .peakContext
+        else ((.label // "") | capture("묶음 검증\\((?<n>[0-9]+)\\)") | .n | tonumber) as $n | select($n > 0) | (.peakContext / $n | floor) end' 2>/dev/null \
+    | tail -n 20
+}
+
+# 묶음 검증 한 번에 맡길 기능 수 — 예산 ÷ 기능당 검증 문맥(p75). 잰 기록이 없으면 0(나누지 않는다 — 예전처럼 검증자 하나가 전부).
+#   왜 0: 검증자를 기능마다 띄우면 시작 비용이 기능 수만큼 든다. 현장 경량 모드의 묶음 검증은 최대 366K 로 예산(400K) 안이었다
+review_chunk() {
+  local p75 n
+  p75="$(review_context_samples | sort -n | awk '{ v[NR] = $1 } END { if (NR == 0) exit; i = int((NR * 3 + 3) / 4); if (i > NR) i = NR; print v[i] }')"
+  [[ "$p75" =~ ^[1-9][0-9]*$ ]] || { echo 0; return 0; }
+  n=$(( $(context_budget) / p75 ))
+  (( n < 1 )) && n=1
+  echo "$n"
+}
+
 # 묶음 크기를 왜 그렇게 정했나 — 사전 점검 · 보고서의 한 줄
 solo_batch_why() {
   local batch p75 count

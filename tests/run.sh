@@ -4858,6 +4858,30 @@ test_loop_end_keeps_attempt_when_stuck() {
 # ── 경량 모드 (loop.mode: light) ──────────────────────────────────
 use_light_mode() { jq '.loop = ((.loop // {}) + {mode: "light"})' .harness/project.json > p && mv p .harness/project.json; }
 
+# 묶음 검증을 문맥 예산으로 나눈다(context-budget R4): 지난 실행의 검증자 문맥(기능 라벨이면 그 최대, "묶음 검증(n)" 이면 최대 ÷ n)으로
+#   한 번에 맡길 기능 수를 정해 사전 점검이 넘긴다(잰 기록이 없으면 나누지 않는다). 나눈 검증은 --ids 로 그 기능만 보고 그 기능만 제출한다
+test_batch_review_splits_by_measured_review_context() {
+  use_light_mode && git commit -qam "경량"
+  add_feature sub "빼기" 'grep -q "const sub" src/math.js'
+  add_feature mul "곱하기" 'grep -q "const mul" src/math.js'
+  assert_eq "$(h feature preflight --json | jq -c 'has("reviewChunk")')" "false" "(잰 기록이 없으면 나누지 않는다)"
+  jq -cn '{ts: "2026-12-29T00:00:00Z", event: "loop-usage", available: true,
+           workers: [{label: "묶음 검증(4)", role: "harness-reviewer", peakContext: 600000}, {label: "검증:x#1", role: "harness-browser-reviewer", feature: "x", peakContext: 140000}]}' >> .harness/trace.jsonl
+  assert_eq "$(h feature preflight --json | jq -r .reviewChunk)" "2" "(기능당 150K · 140K → p75 150K, 400K ÷ 150K = 2)"
+  echo 'export const sub = (a, b) => a - b;' >> src/math.js; h feature record sub >/dev/null 2>&1
+  echo 'export const mul = (a, b) => a * b;' >> src/math.js; h feature record mul >/dev/null 2>&1
+  local prompt
+  prompt="$(h prompt review --batch --mode loop --ids mul)"
+  assert_contains "$prompt" "# 기능 mul"
+  assert_not_contains "$prompt" "# 기능 sub" "(--ids 밖의 기능은 싣지 않는다)"
+  assert_eq "$(h prompt review --batch --mode loop --ids mul --json | jq -c .ids)" '["mul"]'
+  mkdir -p .harness/verdicts
+  full_checklist mul > .harness/verdicts/mul.json
+  assert_eq "$(h feature review-batch --json --ids mul | jq -c '[.reviews[] | [.id, .result]]')" '[["mul","approve"]]' "(sub 은 대조표가 없어도 missing 으로 세지 않는다 — 다음 묶음 몫)"
+  assert_eq "$(field_of sub unreviewed)" "true"
+  assert_exit 2 bash "$HARNESS" prompt review --batch --ids 'a;b'
+}
+
 # 게이트만 통과하면 검토 전으로 기록하고, 루프 끝 묶음 검증이 승인하면 표시를 지우고 반려하면 다시 연다
 test_light_mode_records_gated_feature_and_batch_review_settles_it() {
   use_light_mode && git commit -qam "경량"

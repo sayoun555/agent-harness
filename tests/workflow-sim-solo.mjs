@@ -11,6 +11,8 @@
 // 실행 3  구현자가 원장을 하나도 바꾸지 못했다 → 같은 묶음을 되풀이하지 않고 stuck(no-progress)으로 멈춘다
 // 실행 4  묶음은 첫 기능과 같은 종류끼리만(context-budget R7) — a · b(일반) · c(Figma) · d(일반), 묶음 5 → (a, b) · (c) · (d).
 //         예전에는 원장 순서대로 섞어 a ~ d 를 한 묶음에, 남은 기능 하나라도 Figma 면 Figma 구현자로 띄웠다
+// 실행 5  묶음 검증을 문맥 예산으로 나눈다(context-budget R4) — 지난 실행의 검증자가 기능당 100K 를 썼고 예산이 150K 면
+//         검토 전 기능 셋을 하나씩 셋으로 나눠 검증자를 차례로 띄우고, 제출도 그 기능만 한다
 
 import { writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -208,7 +210,34 @@ async function runSoloSameKind() {
   }
 }
 
+// ── 실행 5 ─────────────────────────────────────────────────────────
+async function runSoloSplitReview() {
+  const project = makeProject({ loop: { ...SOLO.loop, soloBatch: 3, contextBudget: 150000 } })
+  for (const id of ['a', 'b', 'c']) addFeature(project, id, id, `test -f src/${id}.js`)
+  // 지난 실행의 기록: 묶음 검증 하나가 기능 둘에 최대 200K → 기능당 100K → 150K ÷ 100K = 1
+  writeFileSync(join(project, '.harness/trace.jsonl'), JSON.stringify({ ts: '2026-12-29T00:00:00Z', event: 'loop-usage', available: true,
+    workers: [{ label: '묶음 검증(2)', role: 'harness-reviewer', peakContext: 200000 }] }) + '\n', { flag: 'a' })
+  const reviewed = []
+  const review = (prompt) => {
+    const only = (prompt.match(/--ids ([^\s`]+)/) || [])[1]
+    assert.ok(only, '나눈 묶음 검증은 --ids 로 그 기능만 받는다')
+    reviewed.push(only)
+    return batchReviewer(project)(prompt)
+  }
+  try {
+    const { result, kinds } = await runWith(project, { implement: soloImplementer(project), review })
+    assert.equal(result.stopReason, 'all-done', JSON.stringify(result.steps))
+    assert.equal(kinds.batch, 3, '기능 셋 · 한 번에 하나 → 검증자 셋')
+    assert.deepEqual(reviewed, ['a', 'b', 'c'])
+    for (const id of ['a', 'b', 'c']) assert.equal(ledgerOf(project).find((f) => f.id === id).unreviewed, undefined, `${id}: 승인됐다`)
+    console.log('✓ 실행 5: 단독 — 묶음 검증을 문맥 예산으로 나눠 검증자를 차례로 띄운다')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}
+
 await runSoloNormal()
 await runSoloStopRequested()
 await runSoloNoProgress()
 await runSoloSameKind()
+await runSoloSplitReview()

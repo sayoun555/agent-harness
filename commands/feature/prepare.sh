@@ -476,13 +476,14 @@ cmd_preflight() {
     "$(jq -cn --argjson ok "$ok" --argjson problems "$problems_json" --argjson notes "$notes_json" --argjson mcp "$mcp_json" \
        --argjson parallel "$(cfg '.loop.parallel')" --argjson autoCommit "$(auto_commit_enabled && echo true || echo false)" \
        --argjson agents "$(plugin_agents_json "$mcp_json")" --argjson workspaces "$workspaces_json" --argjson effort "$(effort_json)" --argjson models "$(models_json)" --arg mode "$(cfg '.loop.mode')" \
-       --argjson usage "$PREFLIGHT_USAGE" --argjson soloBatch "$(solo_batch)" \
+       --argjson usage "$PREFLIGHT_USAGE" --argjson soloBatch "$(solo_batch)" --argjson reviewChunk "$(review_chunk)" \
        '{ok: $ok, problems: $problems, notes: $notes, mcp: $mcp, parallel: $parallel, autoCommit: $autoCommit, agents: $agents}
         + (if $usage.result == "ok" then {usage: ($usage | {summary, stop})} else {} end)
         + (if $workspaces == null then {} else {workspaces: $workspaces} end)
         + (if $effort == null then {} else {effort: $effort} end)
         + (if $models == null then {} else {models: $models} end)
-        + (if $mode == "light" then {mode: "light"} elif $mode == "solo" then {mode: "solo", soloBatch: $soloBatch} else {} end)')" \
+        + (if $mode == "light" then {mode: "light"} elif $mode == "solo" then {mode: "solo", soloBatch: $soloBatch} else {} end)
+        + (if ($mode == "light" or $mode == "solo") and $reviewChunk > 0 then {reviewChunk: $reviewChunk} else {} end)')" \
     "$([[ "$ok" == true ]] && echo "✅ preflight 통과" || { echo "⛔ preflight 실패"; printf '   - %s\n' "${PREFLIGHT_PROBLEMS[@]}"; })
 $([[ ${#PREFLIGHT_NOTES[@]} -gt 0 ]] && printf 'ℹ️ %s\n' "${PREFLIGHT_NOTES[@]}")
 $(mcp_status_text "$mcp_json")"

@@ -56,7 +56,7 @@
 
 1. **하네스 → 검토 전으로 기록** → `unreviewed: true` · `recordedChange{from, to}`. `commands/feature/record.sh:cmd_record`
 2. **루프 → 묶음 검증 할지** → 실행 첫머리(앞 실행이 남긴 검토 전)와 끝(이번 실행 몫). 끝은 계정 한도 · 토큰 예산 · 멈춤으로 끝났으면 다음 실행 첫머리로 미룬다 — 루프 몫으로 끝났으면 한다(현장 보고 AA1). `workflows/feature-loop.js:unreviewedIds` · `reviewBatch`
-3. **루프 → 묶음 검증자 띄우기** → 검증자 하나, "prompt review --batch --mode loop". `batchReviewPrompt`
+3. **루프 → 묶음 검증자 띄우기** → 검증자 하나, "prompt review --batch --mode loop". 잰 검증 문맥이 예산을 넘으면 `reviewChunk` 씩 나눠 차례로(`--ids`, context-budget R4). `batchReviewPrompt`
 4. **하네스 → 묶음 지시문** → 프로토콜 한 번, 기능마다 기준 묶음 · 항목 · 기록한 diff. `lib/prompts.sh:emit_batch_review_prompt` · `commands/review.sh:print_batch_context`
 5. **묶음 검증자 → 기능마다 대조표** → `.harness/verdicts/ID.json` 하나씩. `lib/prompts.sh:batch_review_header`
 6. **하네스 → review-batch 판정** → 파일이 없으면 missing, 있으면 같은 대조표 판정. `commands/feature/gate.sh:cmd_review_batch` · `review_recorded`

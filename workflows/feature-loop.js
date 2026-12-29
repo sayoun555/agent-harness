@@ -466,12 +466,13 @@ const BATCH_REVIEW_RESULT = {
   required: ['saved', 'summary'],
 }
 
-function batchReviewPrompt() {
+function batchReviewPrompt(ids) {
   const hints = runtimeHints.map((m) => m.reviewHint)
+  const only = ids ? ` --ids ${ids.join(',')}` : ''
   return [
     '너는 이 루프에서 기록된 기능들을 구현하지 않은 독립 검증자다.',
     WHERE,
-    `먼저 \`${HARNESS} prompt review --batch --mode loop\` 를 실행하고, 출력된 프로토콜대로 기능마다 대조표를 낸다.`,
+    `먼저 \`${HARNESS} prompt review --batch --mode loop${only}\` 를 실행하고, 출력된 프로토콜대로 기능마다 대조표를 낸다.`,
     hints.length ? ['', '[런타임 확인 — 연결된 MCP]', ...hints.map((h) => `- ${h}`)].join('\n') : '',
   ].filter(Boolean).join('\n')
 }
@@ -482,14 +483,28 @@ async function unreviewedIds() {
   return (Array.isArray(listed) ? listed : []).filter((f) => f.unreviewed).map((f) => f.id)
 }
 
-// 경량: 검토 전 기능을 독립 검증자 하나가 한꺼번에 보고, 하네스가 기능마다 판정한다 → [{id, result, reason}] | null
+// 경량 · 단독: 검토 전 기능을 독립 검증자가 한꺼번에 보고, 하네스가 기능마다 판정한다 → [{id, result, reason}] | null
+//   REVIEW_CHUNK(사전 점검 — 예산 ÷ 기능당 검증 문맥, context-budget R4)이 있으면 그만큼씩 나눠 검증자를 차례로 띄운다. 없으면 하나가 전부
 async function reviewBatch(unreviewed, label) {
+  if (REVIEW_CHUNK > 0 && unreviewed.length > REVIEW_CHUNK) {
+    let all = []
+    for (let i = 0; i < unreviewed.length; i += REVIEW_CHUNK) {
+      const part = await reviewChunk(unreviewed.slice(i, i + REVIEW_CHUNK), `${label} · ${i / REVIEW_CHUNK + 1}/${Math.ceil(unreviewed.length / REVIEW_CHUNK)}`)
+      if (!part) return all.length ? all : null
+      all = all.concat(part)
+    }
+    return all
+  }
+  return reviewChunk(unreviewed, label, false)
+}
+
+async function reviewChunk(ids, label, split = true) {
   currentPhase = 'Review'
   phase('Review')
   // 화면을 실제로 봐야 하면(연결된 MCP) 그 MCP 만 가진 화면 확인 검증자로 — 없으면 spawn 이 기본 에이전트로 띄운다
-  await spawn(batchReviewPrompt(), { label: `묶음 검증(${unreviewed.length})${label}`, phase: 'Review', schema: BATCH_REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') },
+  await spawn(batchReviewPrompt(split ? ids : null), { label: `묶음 검증(${ids.length})${label}`, phase: 'Review', schema: BATCH_REVIEW_RESULT, ...effortFor('reviewer'), ...modelFor('reviewer') },
     runtimeHints.length ? 'browserReviewer' : 'reviewer')
-  const submitted = await runHarness('feature review-batch --json', '묶음 제출')
+  const submitted = await runHarness(`feature review-batch --json${split ? ` --ids ${ids.join(',')}` : ''}`, '묶음 제출')
   const reviews = submitted && Array.isArray(submitted.reviews) ? submitted.reviews : null
   if (reviews) {
     const rejected = reviews.filter((r) => r.result === 'reject')
@@ -579,6 +594,7 @@ const MODE = preflight.mode === 'light' || preflight.mode === 'solo' ? preflight
 const LIGHT = MODE === 'light'
 const SOLO = MODE === 'solo'
 const DEFERRED = LIGHT || SOLO   // 검증을 루프 끝으로 미루는 모드 — 검토 전 기록 · 묶음 검증
+const REVIEW_CHUNK = Math.max(0, Number(preflight.reviewChunk) || 0)   // 묶음 검증 한 번의 기능 수(0 = 나누지 않는다, context-budget R4)
 if (SOLO) SOLO_BATCH = Math.max(1, Number(preflight.soloBatch) || 1)   // 사전 점검이 정한 수(auto 면 잰 값) — 없으면 넘치지 않는 쪽 1
 const PARALLEL = DEFERRED ? 1 : Math.max(1, Number((args && args.parallel) || preflight.parallel || 1))
 if (LIGHT) log('경량 모드: 구현자가 게이트까지 돌리고 검토 전으로 기록한다 — 독립 검증은 루프 끝에 한꺼번에')
