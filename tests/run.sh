@@ -2484,7 +2484,11 @@ test_solo_batch_follows_measured_context() {
   add_feature a "첫째" 'true'
   jq '.loop.mode = "solo"' .harness/project.json > p.tmp && mv p.tmp .harness/project.json && git commit -qam "단독"
   local out
+  # trace 는 있는데 loop-usage 가 아직 없다(계획이 남긴 사건만) — 단독을 처음 켠 프로젝트. grep 이 1 로 끝나 pipefail · set -e 로
+  #   사전 점검이 말없이 죽었다(T36 — grid 0.3.35 전체 실행이 시작도 못 하고 0/20)
+  echo '{"ts":"2026-12-29T00:00:00Z","event":"edit","feature":"a"}' >> .harness/trace.jsonl
   out="$(h feature preflight --json)"
+  assert_eq "$(jq -r .ok <<<"$out")" "true" "(loop-usage 가 없어도 사전 점검이 돈다)"
   assert_eq "$(jq -r .soloBatch <<<"$out")" "1" "(잰 기록이 없으면 1)"
   assert_contains "$(jq -r '.notes | join("\n")' <<<"$out")" "단독 묶음(구현자 하나가 맡는 기능 수): 1 — 기능당 문맥을 잰 기록이 없어 1"
   add_usage_samples 30000 40000 40000 40000

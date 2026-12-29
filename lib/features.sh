@@ -177,7 +177,8 @@ feature_context_samples() {
   local file
   file="$(trace_file)"
   [[ -f "$file" ]] || return 0
-  grep '"event":"loop-usage"' "$file" 2>/dev/null | jq -r 'select(.available == true) | .workers[]?
+  # loop-usage 가 아직 없으면 grep 이 1 로 끝난다 — pipefail · set -e 아래에서 부르는 쪽까지 멈추지 않게 삼킨다(T36)
+  { grep '"event":"loop-usage"' "$file" 2>/dev/null || true; } | jq -r 'select(.available == true) | .workers[]?
       | select((.role // "") | test("implementer")) | select((.peakContext // 0) > 0)
       | if .feature then .peakContext elif ((.recorded // []) | length) > 0 then (.peakContext / (.recorded | length) | floor) else empty end' 2>/dev/null \
     | tail -n 20
@@ -209,7 +210,7 @@ review_context_samples() {
   local file
   file="$(trace_file)"
   [[ -f "$file" ]] || return 0
-  grep '"event":"loop-usage"' "$file" 2>/dev/null | jq -r 'select(.available == true) | .workers[]?
+  { grep '"event":"loop-usage"' "$file" 2>/dev/null || true; } | jq -r 'select(.available == true) | .workers[]?
       | select((.role // "") | test("reviewer")) | select((.peakContext // 0) > 0)
       | if .feature then .peakContext
         else ((.label // "") | capture("묶음 검증\\((?<n>[0-9]+)\\)") | .n | tonumber) as $n | select($n > 0) | (.peakContext / $n | floor) end' 2>/dev/null \
