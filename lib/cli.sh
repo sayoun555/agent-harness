@@ -28,6 +28,13 @@ emit() {
   if [[ "$1" -eq 1 ]]; then printf '%s\n' "$2"; else printf '%s\n' "$3"; fi
 }
 
+# 지시문 출력 — JSON 이면 <작은 JSON 객체> + {prompt}, 아니면 지시문 그대로. 지시문은 jq 의 표준 입력으로 넘긴다:
+#   --arg 로 넘기면 Windows 의 명령줄 한도(약 3만 2천 자)를 넘어 "Argument list too long" 으로 비었다(diff 가 큰 검증 지시, T32).
+#   JSON 은 JSON 으로 받을 때만 만든다 — 전에는 글로 낼 때도 만들어 오류만 남겼다.
+emit_prompt() {  # emit_prompt <json 모드 0|1> <작은 JSON 객체> <지시문>
+  if [[ "$1" -eq 1 ]]; then printf '%s' "$3" | jq -Rsc --argjson extra "$2" '$extra + {prompt: .}'; else printf '%s\n' "$3"; fi
+}
+
 # 한 줄에 하나씩 → JSON 문자열 배열 (빈 줄 제외)
 lines_to_json() { jq -Rsc 'split("\n") | map(select(length > 0))'; }
 

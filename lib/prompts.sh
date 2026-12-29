@@ -315,7 +315,7 @@ emit_solo_prompt() {  # emit_solo_prompt [--limit N] [--json]
   CRITERIA_SECURITY=no
   version="$(criteria_version)"
   prompt="$(solo_session_prompt "$limit" "$version")"
-  emit "$(json_mode_of "$@")" "$(jq -cn --argjson n "$limit" --arg v "$version" --arg p "$prompt" '{limit: $n, criteriaVersion: $v, prompt: $p}')" "$prompt"
+  emit_prompt "$(json_mode_of "$@")" "$(jq -cn --argjson n "$limit" --arg v "$version" '{limit: $n, criteriaVersion: $v}')" "$prompt"
 }
 
 # 구현 프롬프트를 낼 때의 기준 버전을 원장에 남긴다. 검증 때 기준이 바뀌었으면 알린다.
@@ -385,7 +385,7 @@ emit_implement_prompt() {
   prompt="$(implement_prompt "$id" "$mode" "$(flag_value --criteria-seen "$@")")"
   [[ -n "$resumed" ]] && prompt="$resumed"$'\n\n'"$prompt"
   has_flag --start "$@" && remember_implementation_start "$id" "$mode"
-  emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg mode "$mode" --arg p "$prompt" '{id: $id, mode: $mode, prompt: $p}')" "$prompt"
+  emit_prompt "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg mode "$mode" '{id: $id, mode: $mode}')" "$prompt"
 }
 
 # ── 검증자 ──────────────────────────────────────────────────────────
@@ -439,7 +439,7 @@ emit_batch_review_prompt() {  # emit_batch_review_prompt [--mode standalone|loop
   [[ "$mode" =~ ^($REVIEW_MODES)$ ]] || die "$EXIT_USAGE" "--mode 는 standalone · loop"
   ids="$(unreviewed_ids | lines_to_json)"
   prompt="$(batch_review_header "$mode"; bash "$HARNESS_HOME/commands/review.sh" --batch-context)"
-  emit "$(json_mode_of "$@")" "$(jq -cn --argjson ids "$ids" --arg p "$prompt" '{ids: $ids, prompt: $p}')" "$prompt"
+  emit_prompt "$(json_mode_of "$@")" "$(jq -cn --argjson ids "$ids" '{ids: $ids}')" "$prompt"
 }
 
 # 검증자가 일을 시작한 때의 작업 트리를 남긴다(.harness/runs/review-start/<id>, 원장은 쓰지 않는다) — 판정을 제출할 때
@@ -495,7 +495,7 @@ RULES
 emit_plan_prompt() {  # emit_plan_prompt [--json]
   local prompt
   prompt="$(plan_rules)"
-  emit "$(json_mode_of "$@")" "$(jq -cn --arg p "$prompt" '{prompt: $p}')" "$prompt"
+  emit_prompt "$(json_mode_of "$@")" '{}' "$prompt"
 }
 
 test_owner_prompt() {  # test_owner_prompt <id>
@@ -535,7 +535,7 @@ emit_test_owner_prompt() {  # emit_test_owner_prompt <id> [--json]
   local id="$1" prompt; shift
   [[ "$(feature_field "$id" status)" == "$STATUS_DISPUTED" ]] || die "$EXIT_USAGE" "$id 는 이의 중(disputed)이 아니다 — 시험 주인이 판정할 것이 없다"
   prompt="$(test_owner_prompt "$id")"
-  emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg p "$prompt" '{id: $id, prompt: $p}')" "$prompt"
+  emit_prompt "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" '{id: $id}')" "$prompt"
 }
 
 emit_review_prompt() {  # emit_review_prompt <id> [--mode standalone|loop] [--json]
@@ -546,5 +546,5 @@ emit_review_prompt() {  # emit_review_prompt <id> [--mode standalone|loop] [--js
   set_feature_criteria_scope "$id"
   remember_review_start "$id"
   prompt="$(review_prompt "$id" "$mode")"
-  emit "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" --arg p "$prompt" '{id: $id, prompt: $p}')" "$prompt"
+  emit_prompt "$(json_mode_of "$@")" "$(jq -cn --arg id "$id" '{id: $id}')" "$prompt"
 }
