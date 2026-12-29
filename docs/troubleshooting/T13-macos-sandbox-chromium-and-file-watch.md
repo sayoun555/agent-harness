@@ -62,7 +62,7 @@ Watchpack Error … EMFILE: too many open files
 | nextjs 가 Playwright 에 `--single-process --no-zygote` 를 쓰게 안내 | 컨텍스트를 하나만 만들 수 있다(위 2). Playwright Test 의 시험마다 새 컨텍스트와 맞지 않는다. Chromium 이 지원하지 않는 모드이기도 하다 |
 | `allowMachLookup: ["*"]` | 등록이 아니라 조회만 연다 — Chromium 은 그대로 실패했다(위 3). 격리만 약해진다 |
 | e2e 명령을 `excludedCommands` 로 뺀다 | acceptance 는 에이전트가 직접 치는 명령이 아니라 `harness feature verify` 안에서 돈다. 빼려면 하네스 명령 전체를 빼야 하고, 그러면 게이트 전체가 샌드박스 밖이다 |
-| Firefox · WebKit 으로 바꾼다 | Firefox 도 `bootstrap_check_in` 에서 실패했다(위 1). WebKit 은 macOS XPC 서비스에 기대 같은 제약일 것으로 보지만 시험하지 않았다 |
+| Firefox · WebKit 으로 바꾼다 | Firefox 도 `bootstrap_check_in` 에서 실패했다(위 1). WebKit 은 macOS XPC 서비스에 기대 같은 제약일 것으로 보지만 시험하지 않았다(2026-12-29 시험 — 실패, 연구 S01 실험 1) |
 
 **확인.**
 - `test_sandbox_passes_toolchain_allowances`:
@@ -74,5 +74,9 @@ Watchpack Error … EMFILE: too many open files
 - 확인하지 못한 것:
   - Next 개발 서버 자체가 FSEvents 조회로 감시 오류 없이 도는지 — `fs.watch` 재귀 감시로만 봤다.
   - Linux · WSL2(bubblewrap)에서 Chromium — Mach 가 없어 이 제약은 없을 것으로 보지만 돌려 보지 않았다.
+- 2026-12-29 추가(모델 없이 sandbox-runtime 으로 — [연구 S01](../research/sandbox-mitigations/S01-macos-browser.md) · [S07](../research/sandbox-mitigations/S07-platforms.md)):
+  - macOS: 같은 Chromium 오류가 srt 기본 프로필에서 다시 났다. WebKit 도 실패했다(`com.apple.hiservices-xpcservice`).
+  - Linux(Docker 안의 Ubuntu 24.04, bubblewrap 0.9.0): Chromium · WebKit 은 떴다. Firefox 는 user namespace 를 못 만들어 실패했다. 맨 Ubuntu 호스트는 아직이다.
+  - 보완안: 브라우저 서버만 좁힌 프로필로 밖에 두면 샌드박스 안의 Playwright Test 4개가 통과했다(S01 실험 5).
 
 **배운 점.** 격리 안에서 "브라우저가 뜨는가" 와 "Playwright 시험 묶음이 도는가" 는 다르다. 우회가 단독 실행에서 되면, 실제 시험 러너의 쓰임새(시험마다 새 컨텍스트)로 한 번 더 돌린다.
