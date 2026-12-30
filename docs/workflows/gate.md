@@ -30,7 +30,7 @@
 2. **하네스 → 상태 · 소유권 확인** → pending · verified 가 아니거나, 범위 없이 기록 전인 다른 기능이 트리에 있으면 고치는 길을 출력하고 멈춘다. `lib/features.sh:require_status` · `lib/record.sh:require_sole_owner`
 3. **하네스 → 기준선 맞추기** → 되검사 표시를 지우고, 하네스 밖에서 커밋된 파일 · 통과 기능이 검증한 그대로인 파일을 기준선에 담는다. `lib/drift.sh:absorb_accepted_into_baseline`
 4. **하네스 → 범위 · 워크스페이스 정하기** → 범위(claim)가 있으면 그 파일만, 워크스페이스는 선언 ∪ 건드린 곳. `lib/record.sh:scope_of` · `lib/workspaces.sh:feature_workspaces`
-5. **하네스 → 크기 · check** → block-growth 정책이면 한도를 넘긴 파일, 그리고 바뀐 파일의 stub · 비밀값 · 금지 패턴을 막는다. 워크플로우 문서를 쓰는 기능이면 이어서 `flow check ID`([흐름](flow-docs.md)). `commands/feature/gate.sh:size_blocks_gate` · `commands/check.sh`
+5. **하네스 → 크기 · check** → block-growth 정책이면 한도를 넘긴 파일, 그리고 바뀐 파일에 새로 더한 stub · 비밀값 · 금지 패턴을 막는다. 워크플로우 문서를 쓰는 기능이면 이어서 `flow check ID`([흐름](flow-docs.md)). `commands/feature/gate.sh:size_blocks_gate` · `commands/check.sh`
 6. **빌드 도구 → 컴파일 · 포맷** → 워크스페이스마다 그 폴더에서, 빌드 잠금 안에서. `commands/feature/gate.sh:run_build_step` · `run_locked_step`
 7. **하네스 → 시험 약화 감시** → 케이스 · assertion 합계가 줄거나 skip 이 늘면 막는다. `commands/test-guard.sh`
 8. **빌드 도구 → acceptance** → 그 기능의 완료 기준 명령을 저장소 루트에서 한 번. 버그 수정이면 고친 코드를 빼고 한 번 더([bug-fix.md](bug-fix.md)). `commands/feature/gate.sh:run_gates`
@@ -85,7 +85,8 @@
 
 ### `commands/check.sh` (게이트 안에서)
 
-- **하는 일:** 범위가 있으면 그 파일, 없으면 기준 대비 바뀐 파일에서 stub 표시 · 하드코딩 비밀값 · 금지 패턴을 막고, 약한 표시 · 하드코딩 값은 경고만 한다.
+- **하는 일:** 범위가 있으면 그 파일, 없으면 기준 대비 바뀐 파일에서 stub 표시 · 하드코딩 비밀값 · 금지 패턴을 막고, 약한 표시 · 하드코딩 값은 경고만 한다. 막는 것은 새로 더한 줄뿐이다. 원래 있던 줄은 수만 알린다.
+- **왜 새로 더한 줄만:** 파일 전체를 보면 원래 있던 줄 때문에 무엇을 고쳐도 막힌다. 큰 기존 저장소에서 구현 13개가 모두 그렇게 막혔다([T39](../troubleshooting/T39-check-blocks-existing-code.md)). 시험: `test_check_blocks_only_newly_added_lines` · `test_check_lets_moved_lines_pass`.
 - **왜 게이트에도 두나:** 편집 훅은 Edit · Write 도구에만 걸린다. 구현자가 `cat > 파일 <<EOF` 처럼 셸로 쓴 파일은 검사를 거치지 않고 기록됐다 — 한 루프에 33번(현장 보고 Z3, [T12](../troubleshooting/T12-check-bypassed-by-shell-writes.md)). 시험: `test_gate_runs_check_on_files_written_any_way` · `test_gate_check_stops_stub_before_commit_hook`.
 
 ### `commands/feature/gate.sh:run_build_step` · `run_locked_step`

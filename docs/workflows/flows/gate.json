@@ -29,7 +29,7 @@
      "code": ["lib/record.sh:scope_of", "lib/workspaces.sh:feature_workspaces"],
      "out": "SCOPE · FEATURE_WORKSPACES"},
     {"lane": "harness", "title": "크기 · check",
-     "text": "크기: rules.sizePolicy 가 block-growth 면 이번에 한도를 넘긴 파일이 막는다(기본 warn 은 검증 문맥에만). check: 바뀐 파일의 stub 표시 · 비밀값 · 금지 패턴을 막는다. flow-docs 를 켰고 설계에 처리 흐름이 있는 기능이면 이어서 워크플로우 문서 검사(harness flow check ID).",
+     "text": "크기: rules.sizePolicy 가 block-growth 면 이번에 한도를 넘긴 파일이 막는다(기본 warn 은 검증 문맥에만). check: 바뀐 파일에 새로 더한 stub 표시 · 비밀값 · 금지 패턴을 막는다(원래 있던 줄은 수만 알린다). flow-docs 를 켰고 설계에 처리 흐름이 있는 기능이면 이어서 워크플로우 문서 검사(harness flow check ID).",
      "why": "몇 초 안에 끝나니 느린 빌드보다 먼저 돈다. check 를 게이트에도 둔 것은 편집 훅이 Edit · Write 에만 걸려, 셸로 쓴 파일이 한 루프에 33번 검사를 건너뛰었기 때문이다(T12, 현장 보고 Z3).",
      "code": ["commands/feature/gate.sh:size_blocks_gate", "commands/check.sh"],
      "out": "통과"},

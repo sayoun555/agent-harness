@@ -14,7 +14,8 @@
 
 강한 stub 마커·하드코딩 시크릿
 
-막는가: 차단
+막는가: 차단 — **새로 더한 줄에만.** 기준에 이미 있던 줄과 자리만 옮긴 줄은 막지 않고 수만 알린다. `--all` 의 기준은 하네스를 끼운 커밋이다(얕은 복제처럼 알 수 없으면 모두 막는다). 파일 전체를 보던 때는 이미 있던 큰 저장소에서 파일의 43% 를 고칠 수 없었다([T39](../troubleshooting/T39-check-blocks-existing-code.md)).
+추상 메서드에 `raise NotImplementedError` 를 쓰는 라이브러리처럼 규칙이 맞지 않으면 `rules.stubMarkerPattern` 을 프로젝트에서 바꾼다.
 
 ### `check` — 경고
 

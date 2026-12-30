@@ -57,5 +57,6 @@
 | [T36](T36-solo-preflight-dies-without-loop-usage.md) | 단독 모드 사전 점검이 loop-usage 없는 trace 에서 말없이 죽었다(grep 의 1 · pipefail · set -e) | 첫 단독 루프가 시작 못 함 — grid 0.3.35 0/20 | 표본 함수에서 `{ grep … || true; }` |
 | [T37](T37-windows-local-path-in-evidence.md) | Windows 에서 버그 재현 근거에 사용자 이름이 든 경로가 남았다 | Windows CI 406 통과 · 4 실패 | `lib/platform.sh:hide_local_paths` 가 경로의 네 모양을 모두 바꿈 |
 | [T38](T38-usage-wording-disables-stop.md) | Claude Code 2.1.356 이 /usage 문구를 바꾸자 한도에서 멈추는 보호가 말없이 꺼졌다 | 세션 · 전체 주간 줄이 빠지고 `Fable 0%` 만 읽힘 | `lib/usage.sh` 가 이름 · % 만 읽고, 못 읽은 줄은 요약에 알림 |
+| [T39](T39-check-blocks-existing-code.md) | 원래 있던 코드의 `NotImplementedError` 때문에 게이트가 모든 구현을 막았다 | 큰 기존 저장소에서 0/8(그냥 시키면 7/8) | `check` 가 새로 더한 줄만 막음 |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)

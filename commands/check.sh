@@ -5,10 +5,11 @@
 #   약한 마커(임시·추후·일단)·파일 크기·public 메서드 수·하드코딩 값 = 경고.
 #   금지된 import(rules.forbiddenImports) = 기본 경고, severity 가 block 이면 차단.
 #   의미 위반(설계·footgun)은 review 가 본다.
+#   차단은 새로 더한 줄에만 한다 — 기준에 이미 있던 줄 · 자리만 옮긴 줄은 막지 않고 수만 알린다(아래 "새로 더한 줄").
 #
 #   harness check            기준(HEAD 또는 기준선) 대비 바뀐 파일 — 다른 명령과 같은 비교
 #   harness check --staged   staged 파일 (pre-commit)
-#   harness check --all      전체 소스: 추적 중 + untracked(ignore 제외) (pre-push·CI)
+#   harness check --all      전체 소스: 추적 중 + untracked(ignore 제외) (pre-push·CI) — 기준은 하네스를 끼운 커밋
 #   harness check 파일...     지정 파일 (에디터 훅)
 #   HARNESS_STRICT=1         경고도 차단
 #   워크스페이스 프로젝트면 파일마다 그 파일의 워크스페이스 설정(규칙 · 패턴)으로 본다(lib/workspaces.sh).
@@ -49,7 +50,7 @@ candidate_files() {
 
 # ── 개별 검사: 위반이면 메시지를 출력하고 0 을 반환 ──────────────────
 find_stub_markers() {
-  [[ -n "$STUB_RE" ]] && grep -m 3 -nIE "$STUB_RE" "$1" 2>/dev/null
+  [[ -n "$STUB_RE" ]] && grep -nIE "$STUB_RE" "$1" 2>/dev/null
 }
 
 find_soft_markers() {
@@ -61,7 +62,7 @@ find_hardcoded_secrets() {
   local hits
   hits="$(grep -nIiE "$SECRET_RE" "$1" 2>/dev/null || true)"
   [[ -n "$hits" && -n "$SECRET_EXCLUDE_RE" ]] && hits="$(grep -viE "$SECRET_EXCLUDE_RE" <<<"$hits" || true)"
-  [[ -z "$hits" ]] || head -3 <<<"$hits"
+  [[ -z "$hits" ]] || printf '%s\n' "$hits"
 }
 
 line_count() { wc -l < "$1" | tr -d ' '; }
@@ -110,7 +111,8 @@ check_forbidden_imports() {  # check_forbidden_imports <file> [every-file-only]
     hits="$(grep -m 3 -nIE -- "$pattern" "$file" 2>/dev/null || true)"
     [[ -z "$hits" ]] && continue
     if [[ "$(jq -r '.severity // "warn"' <<<"$rule")" == "block" ]]; then
-      report_block "import:$(jq -r .id <<<"$rule")" "$file" "$(jq -r .message <<<"$rule")"$'\n'"$hits"
+      keep_new_lines "$file" "$(grep -nIE -- "$pattern" "$file" 2>/dev/null || true)"
+      [[ -z "$NEW_HITS" ]] || report_block "import:$(jq -r .id <<<"$rule")" "$file" "$(jq -r .message <<<"$rule")"$'\n'"$NEW_HITS"
     else
       printf '⚠️ [import:%s] %s — %s\n' "$(jq -r .id <<<"$rule")" "$file" "$(jq -r .message <<<"$rule")"
       sed 's/^/      /' <<<"$hits"
@@ -118,6 +120,58 @@ check_forbidden_imports() {  # check_forbidden_imports <file> [every-file-only]
     fi
   done <<<"$FORBIDDEN_IMPORTS"
   return 0
+}
+
+# ── 새로 더한 줄 ─────────────────────────────────────────────────────
+# 왜: 바뀐 파일을 통째로 보고 막으면, 하네스 없이 자란 저장소에서는 원래 있던 줄 때문에 무엇을 고쳐도 게이트를 지나가지 못한다.
+#   큰 공개 저장소에서 라이브러리 파일의 43%(정상적인 NotImplementedError)가 손댈 수 없는 파일이 됐고, 루프가 만든 구현 13개가
+#   모두 여기서 막혔다(docs/troubleshooting/T39). 게이트가 물을 것은 "이 변경이 미완성 · 비밀값을 더했나" 다.
+# 기준: 게이트 · 훅 · --staged 는 다른 명령과 같은 기준 트리(HEAD 또는 기준선). --all 은 하네스를 끼운 커밋(.harness/project.json 이
+#   처음 들어온 커밋)의 트리 — CI 에는 "이번 변경" 이 없다. 그 커밋을 알 수 없으면(커밋하지 않는 운용 · 얕은 복제) 예전처럼 모두 막는다.
+#   얕은 복제에서는 맨 끝 커밋이 모든 파일을 처음 더한 것처럼 보여, 그대로 믿으면 아무것도 막지 않게 된다.
+# 비교는 걸린 줄이 있을 때 한 번만 한다(대부분의 실행은 걸린 줄이 없다).
+CHECK_MODE="${1:-}"
+NEW_LINES=""; NEW_LINES_READY=0; NEW_HITS=""
+OLD_HITS=0; OLD_FILES=""
+
+attached_tree() {  # 하네스를 끼운 커밋의 트리. 알 수 없으면 빈 출력
+  local commit
+  has_head_commit && [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == false ]] || return 0
+  commit="$(git log --diff-filter=A --format=%H -- .harness/project.json 2>/dev/null | tail -n 1)"
+  [[ -n "$commit" ]] && git rev-parse "$commit^{tree}"
+  return 0
+}
+
+# 기준 → 지금의 차이에서 새로 더한 줄을 "경로<TAB>줄 번호" 로. 지운 줄과 글이 같은(앞뒤 공백 빼고) 더한 줄은 옮긴 것이라 뺀다 —
+#   지운 수만큼만 뺀다. 파일을 나누거나 함수를 옮기는 변경이 원래 있던 줄로 막히지 않게.
+load_new_lines() {
+  local base
+  NEW_LINES_READY=1
+  if [[ "$CHECK_MODE" == "--all" ]]; then base="$(attached_tree)"; else base="$(base_tree)"; fi
+  [[ -n "$base" ]] || base="$(empty_tree)"
+  NEW_LINES="$(temp_file)"
+  # 줄 수를 세어 읽는다 — 더한 줄의 글이 "++ b/…" 로 시작해도 파일 머리로 읽지 않는다
+  git -c core.quotePath=false diff --no-renames --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ -U0 \
+    "$base" "$(current_tree)" -- . "$HARNESS_PATHSPEC" | LC_ALL=C awk '
+    function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
+    minus > 0 && /^-/ { minus--; gone[trim(substr($0, 2))]++; next }
+    plus > 0 && /^\+/ { plus--; n++; where[n] = path "\t" line; text[n] = trim(substr($0, 2)); line++; next }
+    /^\+\+\+ / { path = substr($0, 7); sub(/\t$/, "", path); next }
+    /^@@ / { split($2, a, ","); split($3, b, ","); minus = (a[2] == "" ? 1 : a[2]); plus = (b[2] == "" ? 1 : b[2]); line = substr(b[1], 2) + 0 }
+    END { for (i = 1; i <= n; i++) if (gone[text[i]] > 0) gone[text[i]]--; else print where[i] }' > "$NEW_LINES"
+}
+
+# 걸린 줄("번호:글")에서 새로 더한 것만 NEW_HITS 로(세 줄까지). 원래 있던 것은 센다.
+keep_new_lines() {  # keep_new_lines <파일> <걸린 줄들>
+  local all
+  NEW_HITS=""
+  [[ -n "$2" ]] || return 0
+  [[ "$NEW_LINES_READY" -eq 1 ]] || load_new_lines
+  all="$(LC_ALL=C awk -v path="$1" 'NR == FNR { if (index($0, path "\t") == 1) new[substr($0, length(path) + 2)] = 1; next }
+    { n = $0; sub(/:.*/, "", n); if (n in new) print }' "$NEW_LINES" - <<<"$2")"
+  NEW_HITS="$(head -n 3 <<<"$all")"
+  local old=$(( $(wc -l <<<"$2") - $([[ -n "$all" ]] && wc -l <<<"$all" || echo 0) ))
+  [[ "$old" -eq 0 ]] || { OLD_HITS=$((OLD_HITS + old)); OLD_FILES="$OLD_FILES$1"$'\n'; }
 }
 
 # ── 실행 ────────────────────────────────────────────────────────────
@@ -133,7 +187,8 @@ report_block() {  # report_block <kind> <file> <evidence>
 
 check_file() {
   local file="$1" evidence lines
-  evidence="$(find_stub_markers "$file" || true)"
+  keep_new_lines "$file" "$(find_stub_markers "$file" || true)"
+  evidence="$NEW_HITS"
   [[ -n "$evidence" ]] && report_block "stub" "$file" "$evidence"
   evidence="$(find_soft_markers "$file" || true)"
   if [[ -n "$evidence" ]]; then
@@ -142,8 +197,9 @@ check_file() {
     warned=1
   fi
   warn_hardcodes "$file"
-  evidence="$(find_hardcoded_secrets "$file")"
-  [[ -n "$evidence" ]] && report_block "secret" "$file" "하드코딩 의심 — 환경 변수로 옮긴다."
+  keep_new_lines "$file" "$(find_hardcoded_secrets "$file")"
+  evidence="$(sed 's/:.*//' <<<"$NEW_HITS" | paste -sd, -)"   # 값은 찍지 않는다 — 출력이 원장 · 기록에 남는다
+  [[ -n "$evidence" ]] && report_block "secret" "$file" "하드코딩 의심(${evidence}번째 줄) — 환경 변수로 옮긴다."
   check_forbidden_imports "$file"
   if [[ -n "$MAX_PUBLIC_METHODS" ]]; then
     local methods
@@ -173,6 +229,10 @@ while IFS= read -r file; do
   fi
 done < <(candidate_files "$@")
 use_root_config
+[[ -z "$NEW_LINES" ]] || rm -f "$NEW_LINES"
+if [[ "$OLD_HITS" -gt 0 ]]; then
+  echo "ℹ️  원래 있던 차단 항목 ${OLD_HITS}줄(파일 $(sort -u <<<"$OLD_FILES" | awk 'NF' | wc -l | tr -d ' ')개)은 막지 않았다 — $([[ "$CHECK_MODE" == "--all" ]] && echo "하네스를 끼우기 전" || echo "이번 변경 전")부터 있던 줄이다"
+fi
 
 [[ "$checked" -eq 0 && "$others" -eq 0 ]] && { echo "⏭️  check: 검사할 소스 없음 (source.extensions)"; exit 0; }
 [[ "$warned" -eq 1 && "${HARNESS_STRICT:-0}" == "1" ]] && blocked=1

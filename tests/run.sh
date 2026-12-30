@@ -187,6 +187,82 @@ test_check_warns_on_size_without_blocking() {
   assert_exit 0 h check src/math.js
 }
 
+# 차단은 새로 더한 줄에만 한다(T39) — 하네스 없이 자란 저장소의 원래 있던 줄 때문에 무엇을 고쳐도 막히던 결함
+legacy_file() {  # 원래 있던 차단 항목 셋(빈 구현 · TODO · 비밀값 의심)이 든 파일을 기준에 넣는다
+  printf 'export function old() { throw new NotImplementedError(); }\n// TODO: 옛 메모\nconst apiKey = "legacy-value-0001";\nexport const size = 1;\n' > src/legacy.js
+  git add -A && git commit -qm "원래 있던 코드"
+}
+test_check_blocks_only_newly_added_lines() {
+  legacy_file
+  echo 'export const extra = 2;' >> src/legacy.js
+  local out
+  out="$(h check 2>&1)" || fail "원래 있던 줄 때문에 막았다: $out"
+  assert_contains "$out" "원래 있던 차단 항목 3줄(파일 1개)은 막지 않았다 — 이번 변경 전부터"
+  assert_exit 0 h check src/legacy.js "(편집 훅처럼 파일을 줘도 같다)"
+  git add -A; assert_exit 0 h check --staged
+  # 새로 더한 것은 줄 번호까지 짚어 막는다 — 글이 원래 있던 줄과 같아도
+  printf '// TODO: 옛 메모\nconst %s = "k3y-live-abcdef";\n' secret >> src/legacy.js   # 이름을 나눠 적는다 — 비밀값 검사 도구가 이 시험을 짚지 않게
+  out="$(h check 2>&1)" && fail "새로 더한 줄을 지나쳤다"
+  assert_contains "$out" "6:// TODO: 옛 메모"
+  assert_not_contains "$out" "2:// TODO: 옛 메모"
+  assert_contains "$out" "하드코딩 의심(7번째 줄)"
+  assert_not_contains "$out" "k3y-live" "(값은 찍지 않는다 — 출력이 기록에 남는다)"
+  git add -A; assert_exit 1 h check --staged
+}
+
+test_check_lets_moved_lines_pass() {
+  legacy_file
+  # 함수를 새 파일로 옮긴다(들여쓰기도 바뀐다) — 더한 것이 아니다
+  { echo 'export const box = {'; echo '  old() { throw new NotImplementedError(); },'; echo '};'; } > src/shape.js
+  git add -A && git commit -qm "모양"
+  delete_lines 'export function old' src/legacy.js
+  printf '    export function old() { throw new NotImplementedError(); }\n' > src/moved.js
+  assert_exit 0 h check
+  # 하나를 옮기며 둘로 늘리면 는 만큼은 새것이다
+  printf 'export function old() { throw new NotImplementedError(); }\n' >> src/moved.js
+  assert_exit 1 h check
+}
+
+# 커밋하지 않는 운용: 기준선 트리가 기준이다. 추적하지 않는 파일도 줄 단위로 견준다
+test_check_compares_lines_with_baseline_without_commits() {
+  use_ledger_mode
+  drop_all_commits
+  git rm -q -r --cached . >/dev/null
+  echo '// TODO: 원래 있던 것' > src/legacy.js
+  h feature preflight >/dev/null 2>&1
+  echo 'export const a = 1;' >> src/legacy.js
+  assert_exit 0 h check
+  echo '// TODO: 새것' >> src/legacy.js
+  assert_exit 1 h check
+}
+
+# --all(CI · pre-push · Stop 훅)의 기준은 하네스를 끼운 커밋이다. 그 커밋을 알 수 없으면(얕은 복제) 모두 막는다
+test_check_all_accepts_what_was_there_before_the_harness() {
+  local repo out
+  repo="$(mktemp -d)"; cp -R .harness "$repo/harness-copy"
+  ( cd "$repo" && git init -q -b main && git config user.email t@example.com && git config user.name t && mkdir src
+    printf '// TODO: 하네스 전\n' > src/a.js; git add src && git commit -qm "하네스 전"
+    mv harness-copy .harness && git add -A && git commit -qm "하네스를 끼움"
+    printf 'export const b = 1;\n' > src/b.js; git add -A && git commit -qm "뒤에 더함" )
+  out="$(cd "$repo" && bash "$HARNESS" check --all 2>&1)" || fail "하네스를 끼우기 전부터 있던 줄로 막았다: $out"
+  assert_contains "$out" "원래 있던 차단 항목 1줄(파일 1개)은 막지 않았다 — 하네스를 끼우기 전부터"
+  git clone -q --depth 1 "file://$repo" "$repo/shallow"
+  ( cd "$repo/shallow" && bash "$HARNESS" check --all >/dev/null 2>&1 ) && fail "얕은 복제에서 모든 줄을 원래 있던 것으로 봤다"
+  ( cd "$repo" && printf '// TODO: 끼운 뒤\n' >> src/b.js && git add -A && git commit -qm "끼운 뒤" )
+  ( cd "$repo" && bash "$HARNESS" check --all >/dev/null 2>&1 ) && fail "끼운 뒤에 커밋된 TODO 를 지나쳤다"
+  rm -rf "$repo"
+}
+
+# token="낱말" 은 이름표다(작업 이름 · CSS 변수) — 숫자가 섞인 값만 비밀값으로 의심한다
+test_check_word_tokens_are_not_secrets() {
+  printf 'export const a = f({ token: "value_counts" });\nconst token = "groupby-aggregate";\n' > src/names.js
+  assert_exit 0 h check src/names.js
+  printf 'const %s = "ghx-9f8e7d6c5b4a";\n' token > src/names.js
+  assert_exit 1 h check src/names.js
+  printf 'const password = "onlyletters";\n' > src/names.js
+  assert_exit 1 h check src/names.js "(다른 이름은 글자만이어도 의심한다)"
+}
+
 # ── test-guard ──────────────────────────────────────────────────────
 test_guard_passes_when_tests_grow() {
   printf 'test("zero", () => { expect(add(0, 1)).toBe(1); });\n' > tests/extra.test.js
