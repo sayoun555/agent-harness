@@ -17,4 +17,5 @@ find "$proj" -name '*.jsonl' -print0 | xargs -0 cat 2>/dev/null | jq -cnR '
      byModel: ($m | group_by(.model) | map({key: .[0].model, value: {
         requests: length,
         input: (map(.u.input_tokens // 0) | add), cacheWrite: (map(.u.cache_creation_input_tokens // 0) | add),
+        cacheWrite1h: (map(.u.cache_creation.ephemeral_1h_input_tokens // 0) | add),   # cacheWrite 안의 1시간 캐시 몫 — 단가가 입력의 2배다(5분은 1.25배)
         cacheRead: (map(.u.cache_read_input_tokens // 0) | add), output: (map(.u.output_tokens // 0) | add)}}) | from_entries)}'
