@@ -42,13 +42,14 @@ case "$cond" in
   light|standard|solo)
     bash "$harness_home/bin/harness" init --preset python --no-git-hooks --no-plugin > "$run/logs/init.log" 2>&1
     mode="$cond"; [[ "$cond" == standard ]] && mode=""
+    # requiresFiles 를 비운다 — 옛 두 과제는 setup.py 를 써서 프리셋의 pyproject.toml 조건에 걸려 전체 시험이 건너뛰어진다.
     # 서버 기준 · 점검은 라이브러리라 뺀다(프리셋의 안내대로). 포맷 도구는 이 저장소의 환경에 없다. 실행기는 기본(haiku) 그대로 — 사용자가 쓰는 설정을 잰다.
     d="$(jq -c '.loop.headless.claudeArgs' "$harness_home/presets/_defaults.json")"
     jq --arg m "$model" --arg s "$run/settings.json" --arg mode "$mode" --argjson d "$d" '
       .loop.mode = $mode | .loop.models = {runner: "haiku", implementer: $m, reviewer: $m} | .loop.headless.isolate = true
       | .loop.headless.claudeArgs = ($d + ["--model", $m, "--disallowedTools", "WebFetch,WebSearch", "--settings", $s])
       | .review.criteria = [] | .review.securityCriteria = [] | .design.baselineChecks = []
-      | .build = {testCommand: "./run-tests.sh", formatCommand: "", formatCheckCommand: ""}' .harness/project.json > p.json && mv p.json .harness/project.json
+      | .build = {testCommand: "./run-tests.sh", formatCommand: "", formatCheckCommand: "", requiresFiles: []}' .harness/project.json > p.json && mv p.json .harness/project.json
     git add -A && git commit -qm "harness init"
     planner="$(cat "$here/planner.md")"
     run_until claude -p "${planner/\{\{GOAL\}\}/$goal}" "${common[@]}" --permission-mode bypassPermissions --output-format json > "$run/logs/plan.json" 2> "$run/logs/plan.err"
