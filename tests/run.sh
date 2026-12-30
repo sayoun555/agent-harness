@@ -5515,6 +5515,7 @@ test_sandbox_browser_server_runs_browser_outside_with_narrow_profile() {
 
 # 쓸 수 없으면 까닭을 알리고(설치 전 · 서버 캐시가 샌드박스 쓰기 허용 안), 띄우지 못하면 모델을 부르기 전에 멈춘다
 test_sandbox_browser_server_problems_stop_before_model() {
+  [[ "$WINDOWS_SHELL" -eq 1 ]] && return 0   # 샌드박스는 네이티브 Windows 에서 켤 수 없다(sandbox_platform_problem). 다른 OS 인 척하는 이 시험은 Git Bash 의 경로 변환에 걸린다(T37)
   add_feature a "첫째" 'true'
   jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
   echo 'export default {}' > playwright.config.ts
@@ -5544,6 +5545,7 @@ test_sandbox_browser_server_problems_stop_before_model() {
 #   npx @playwright/mcp → sandbox-exec -f <프로필> node <하네스 캐시의 cli.js> … --isolated --no-sandbox --output-dir <임시>(실측: 셋이 없으면
 #   쓰기 막힘 · 겹친 샌드박스로 화면이 죽었다). 서버 코드는 모델 전에 받고, 못 받으면 모델을 부르지 않는다. 다른 모양의 정의는 감싸지 않고 알린다
 test_sandbox_wraps_browser_mcp_in_narrow_profile() {
+  [[ "$WINDOWS_SHELL" -eq 1 ]] && return 0   # 샌드박스는 네이티브 Windows 에서 켤 수 없다(sandbox_platform_problem). 다른 OS 인 척하는 이 시험은 Git Bash 의 경로 변환에 걸린다(T37)
   add_feature a "에이" 'true'
   recommend_playwright
   jq '.loop.headless.sandbox.enabled = true' .harness/project.json > p.tmp && mv p.tmp .harness/project.json
@@ -5599,6 +5601,7 @@ FAKE
 # 샌드박스를 켠 실행은 끝난 뒤 막힌 통신 · 쓰기를 대화 기록에서 모아 trace(loop-sandbox) · 보고서 · 끝 줄에 싣는다(연구 sandbox-mitigations S03).
 #   Bash 결과만 센다 — Read 로 그 블록이 적힌 문서를 읽은 결과는 세지 않는다. 하네스는 무엇도 열지 않는다
 test_sandbox_loop_reports_blocked_network_and_writes() {
+  [[ "$WINDOWS_SHELL" -eq 1 ]] && return 0   # 샌드박스는 네이티브 Windows 에서 켤 수 없다(sandbox_platform_problem). 다른 OS 인 척하는 이 시험은 Git Bash 의 경로 변환에 걸린다(T37)
   add_feature a "첫째" 'true'
   local bin cfg platform out ev report base
   cfg="$(mktemp -d)"
@@ -6362,6 +6365,34 @@ test_bug_gate_runs_acceptance_without_the_fix() {
   add_feature plain "그냥" 'test -f src/name.js'
   assert_exit 0 h feature verify plain
   assert_not_contains "$(h feature brief plain)" "[버그 수정]"
+}
+
+# 커밋되는 재현 근거에 개인 경로를 남기지 않는다 — Windows 는 한 폴더를 도구마다 다르게 적는다(T37). 가짜 cygpath 로 어느 OS 에서나 본다
+test_hide_local_paths_covers_windows_spellings() {
+  local tools out
+  tools="$(mktemp -d)"
+  cat > "$tools/cygpath" <<'FAKE'
+#!/usr/bin/env bash
+form="$1"; path="${*: -1}"
+rest="${path#C:}"; rest="${rest#/c}"
+case "$form" in
+  -m) printf 'C:%s\n' "$rest" ;;
+  -w) printf 'C:%s\n' "$rest" | tr / '\\' ;;
+  -u) printf '/c%s\n' "$rest" ;;
+esac
+FAKE
+  chmod +x "$tools/cygpath"
+  hidden() { PATH="$tools:$PATH" HOME=/c/Users/me bash -c 'source "$1/lib/platform.sh"; WINDOWS_SHELL=1; hide_local_paths "$2" C:/Users/me/app' _ "$ROOT" "$1"; }
+  assert_eq "$(hidden 'at C:/Users/me/app/src/a.js')" 'at src/a.js' "(git 의 모양)"
+  assert_eq "$(hidden 'at /c/Users/me/app/src/a.js')" 'at src/a.js' "(Git Bash 의 모양)"
+  assert_eq "$(hidden 'at C:\Users\me\app\src\a.js:1')" 'at src\a.js:1' "(node · java · python 의 모양)"
+  assert_eq "$(hidden 'at c:\Users\me\app\src\a.js:1')" 'at src\a.js:1' "(드라이브 글자가 소문자)"
+  assert_eq "$(hidden '{"file":"C:\\Users\\me\\app\\src\\a.js"}')" '{"file":"src\\a.js"}' "(JSON 에 담긴 모양)"
+  assert_eq "$(hidden 'cache C:\Users\me\.npm · /c/Users/me/.m2')" 'cache ~/.npm · ~/.m2' "(홈은 ~ 로)"
+  # 다른 OS 에서는 cygpath 를 부르지 않는다
+  assert_eq "$(HOME=/home/me bash -c 'source "$1/lib/platform.sh"; WINDOWS_SHELL=0; hide_local_paths "$2" /home/me/app' _ "$ROOT" 'at /home/me/app/src/a.js · /home/me/.npm')" \
+    'at src/a.js · ~/.npm'
+  rm -rf "$tools"
 }
 
 # R3: 고친 코드가 없는데 통과 · 고친 코드를 빼니 명령이 돌지 않음 — 둘 다 재현이 아니다. 지운 파일 · 이름에 [ ] 가 든 파일도 되살린다

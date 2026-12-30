@@ -84,7 +84,7 @@ run_without_fix() {  # run_without_fix <id> <명령>
 # 게이트 "재현": acceptance 가 통과한 뒤 부른다. 막으면 0 과 STEP_OUTPUT(사유), 지나가면 1 — 원장의 reproduction 에 근거를 남긴다.
 #   한 번 기록된 기능이 다시 열린 것(drift · audit · 묶음 검증 반려)은 보지 않는다 — 고친 코드가 이미 기준에 들어 있어 뺄 수 없고, 처음 기록할 때 봤다.
 reproduction_blocks() {  # reproduction_blocks <id>
-  local id="$1" acceptance why="" output home_mark="~/"   # 치환할 글을 따옴표로 바로 쓰면 bash 3.2(macOS)가 따옴표까지 남긴다
+  local id="$1" acceptance why="" output
   [[ -n "$(feature_field "$id" bug)" ]] || return 1
   was_recorded "$id" && return 1
   acceptance="$(feature_field "$id" acceptance)"
@@ -108,8 +108,7 @@ $([[ ${#FIX_TESTS[@]} -eq 0 ]] && echo "이 기능이 더한 시험 파일이 �
     return 0
   fi
   # 통과한 뒤에도 원장에 남아 커밋된다 — 저장소 · 홈의 절대 경로를 줄인다(스택 추적에 개인 경로가 실린다)
-  output="${STEP_OUTPUT//"$PROJECT_ROOT"\//}"
-  output="${output//"$HOME"\//$home_mark}"
+  output="$(hide_local_paths "$STEP_OUTPUT" "$PROJECT_ROOT")"
   [[ -z "${output//[[:space:]]/}" ]] && output="(명령이 아무것도 출력하지 않았다)"
   [[ ${#output} -gt 3000 ]] && output="…${output: -3000}"
   drop_step_log

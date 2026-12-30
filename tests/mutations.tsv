@@ -54,3 +54,4 @@ M51	commands/feature.sh	  restore_interrupted_fix	  :	bug_gate_restores_fix_afte
 M52	lib/reproduction.sh	    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && continue	    :	bug_gate_restores_fix_after_kill	버그 수정: 살아 있는 재현 확인을 다른 명령이 건드리지 않는다
 M53	lib/reproduction.sh	  was_recorded "$id" && return 1	  :	bug_mark_edit	버그 수정: 한 번 기록된 기능은 재현을 다시 보지 않는다
 M54	commands/feature/dispute.sh	  [[ -z "$not_run" ]] || { drop_step_log; die "$EXIT_USAGE" "$id 의 acceptance 가 돌지 않아 이의의 근거가 없다 — $not_run"; }	  :	dispute_needs_a_test_that_ran	시험 이의: 돌지 않은 시험은 근거가 아니다
+M55	lib/platform.sh	  [[ "$WINDOWS_SHELL" -eq 1 ]] || return 0	  return 0	hide_local_paths	근거의 개인 경로: Windows 의 네 모양을 모두 지운다(T37)
