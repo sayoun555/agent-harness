@@ -23,6 +23,8 @@ jq -n --arg d "$data" --arg run "$run" --arg u "$HOME/.cache/uv" '{permissions: 
 export DISABLE_AUTOUPDATER=1 PIP_INDEX_URL=http://127.0.0.1:9/simple UV_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.file:///nonexistent/.insteadOf GIT_CONFIG_VALUE_0=https://github.com/ \
   GIT_CONFIG_KEY_1=url.file:///nonexistent/.insteadOf GIT_CONFIG_VALUE_1=git@github.com:
+# 실행마다 임시 폴더를 따로 두고 끝나면 지운다 — 에이전트가 HDF 부하 시험을 하며 3.8GB 를 남긴 적이 있다. 짧은 경로인 까닭: 유닉스 소켓 경로는 104자까지다
+export TMPDIR; TMPDIR="$(mktemp -d /tmp/bl.XXXXXX)"; trap 'rm -rf "$TMPDIR"' EXIT
 export VIRTUAL_ENV="$run/env" PATH="$run/env/bin:$PATH"
 common=(--model "$model" --setting-sources project,local --disallowedTools WebFetch,WebSearch --settings "$run/settings.json")
 usage_now() { bash "$harness_home/bin/harness" usage --json 2>/dev/null | jq -c '[.limits[]? | {(.name): .percent}] | add' 2>/dev/null || echo null; }
