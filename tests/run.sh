@@ -954,6 +954,27 @@ test_usage_reads_limits_and_stop_threshold() {
   assert_contains "$(cat "$bin/args")" "--no-session-persistence" "(세션을 남기지 않는다)"
 }
 
+# /usage 는 사람이 읽는 글이라 판마다 바뀐다 — 2.1.356 은 % 와 리셋 사이에 지난 시간을 끼웠고, 그때 세션 · 전체 주간 줄이 빠져 멈춤 보호가 꺼졌다(T38)
+test_usage_reads_new_wording_and_reports_unread_lines() {
+  local bin out
+  bin="$(fake_usage_claude 'Current session: 93% used · 2h 40m of 5h · resets Dec 30 at 4:20pm (Asia/Seoul)
+Current week (all models): 6.5% used · day 1 of 7 · resets Jan 5, 2027 at 9pm (Asia/Seoul)
+Current week (Fable): 0% used · resets Jan 5, 2027 at 9pm (Asia/Seoul)
+
+  65%  Start fresh when you switch tasks')"
+  out="$(PATH="$bin:$PATH" h usage --json)"
+  assert_eq "$(jq -r '.summary' <<<"$out")" "세션 93% · 주간(전체) 6% · 주간(Fable) 0%"
+  assert_eq "$(jq -r '.stop' <<<"$out")" "true" "(세션 줄을 읽어야 멈춘다)"
+  assert_eq "$(jq -c '[.limits[].resets]' <<<"$out")" \
+    '["Dec 30 at 4:20pm (Asia/Seoul)","Jan 5, 2027 at 9pm (Asia/Seoul)","Jan 5, 2027 at 9pm (Asia/Seoul)"]'
+  # 또 바뀌어 한 줄을 읽지 못하면 조용히 빼지 않고 알린다
+  bin="$(fake_usage_claude 'Current session: about half used
+Current week (Fable): 0% used')"
+  out="$(PATH="$bin:$PATH" h usage --json)"
+  assert_contains "$(jq -r '.summary' <<<"$out")" "읽지 못한 한도 1줄"
+  assert_eq "$(jq -c '.limits' <<<"$out")" '[{"name":"Current week (Fable)","percent":0,"resets":null}]'
+}
+
 test_usage_stop_threshold_is_configurable() {
   local bin
   bin="$(fake_usage_claude "$SUBSCRIPTION_USAGE")"

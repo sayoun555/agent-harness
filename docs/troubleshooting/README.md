@@ -56,5 +56,6 @@
 | [T35](T35-ubuntu-bwrap-apparmor-nested-userns.md) | 맨 Ubuntu 24.04 에서 bubblewrap 은 도는데 샌드박스는 못 돌았다 — sysctl 만으로 모자람 | 사전 점검이 지나침 · seccomp 층 nested userns 실패 | 안쪽 한 겹 탐침 · sysctl + bwrap-userns-restrict 둘 다 안내 |
 | [T36](T36-solo-preflight-dies-without-loop-usage.md) | 단독 모드 사전 점검이 loop-usage 없는 trace 에서 말없이 죽었다(grep 의 1 · pipefail · set -e) | 첫 단독 루프가 시작 못 함 — grid 0.3.35 0/20 | 표본 함수에서 `{ grep … || true; }` |
 | [T37](T37-windows-local-path-in-evidence.md) | Windows 에서 버그 재현 근거에 사용자 이름이 든 경로가 남았다 | Windows CI 406 통과 · 4 실패 | `lib/platform.sh:hide_local_paths` 가 경로의 네 모양을 모두 바꿈 |
+| [T38](T38-usage-wording-disables-stop.md) | Claude Code 2.1.356 이 /usage 문구를 바꾸자 한도에서 멈추는 보호가 말없이 꺼졌다 | 세션 · 전체 주간 줄이 빠지고 `Fable 0%` 만 읽힘 | `lib/usage.sh` 가 이름 · % 만 읽고, 못 읽은 줄은 요약에 알림 |
 
 T1 ~ T4 의 공통 배경 · 실험 환경 · 끝까지 돌린 결과: [sandbox-loop.md](sandbox-loop.md)
